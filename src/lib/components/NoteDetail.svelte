@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { createPublicGsapContext, schedulePublicScrollTriggerRefresh } from '$lib/motion';
+  import { createPublicGsapContext } from '$lib/motion';
   import NoteGraph from '$lib/components/NoteGraph.svelte';
   import NoteGraphDialog from '$lib/components/NoteGraphDialog.svelte';
 
@@ -167,7 +167,6 @@
           .from(
             cover,
             {
-              autoAlpha: 0,
               y: 14,
               clipPath: 'inset(0 0 12% 0)',
               duration: 0.5,
@@ -192,7 +191,6 @@
         timeline.from(
           headerItems,
           {
-            autoAlpha: 0,
             y: 12,
             stagger: 0.055,
           },
@@ -211,21 +209,13 @@
 
         if (firstMajorBlocks.length > 0) {
           gsap.from(firstMajorBlocks, {
-            autoAlpha: 0,
             y: 12,
             duration: 0.4,
             stagger: 0.055,
             ease: 'power2.out',
-            scrollTrigger: {
-              trigger: articleBody,
-              start: 'top 88%',
-              once: true,
-            },
           });
         }
       }
-
-      schedulePublicScrollTriggerRefresh('layout');
     });
 
     return () => {

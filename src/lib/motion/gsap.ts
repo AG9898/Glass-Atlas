@@ -3,8 +3,6 @@ import { canUseSpatialMotion, prefersReducedMotion } from './preferences';
 
 export type PublicGsap = {
   gsap: typeof import('gsap').gsap;
-  ScrollTrigger: typeof import('gsap/ScrollTrigger').ScrollTrigger;
-  ScrollSmoother: typeof import('gsap/ScrollSmoother').ScrollSmoother;
   prefersReducedMotion: boolean;
   canUseSpatialMotion: boolean;
 };
@@ -17,30 +15,12 @@ let publicGsapPromise: Promise<PublicGsap | null> | null = null;
 export async function loadPublicGsap(): Promise<PublicGsap | null> {
   if (!browser) return null;
 
-  publicGsapPromise ??= Promise.all([
-    import('gsap'),
-    import('gsap/ScrollTrigger'),
-    import('gsap/ScrollSmoother'),
-  ]).then(([gsapModule, scrollTriggerModule, scrollSmootherModule]) => {
-      const { gsap } = gsapModule;
-      const { ScrollTrigger } = scrollTriggerModule;
-      const { ScrollSmoother } = scrollSmootherModule;
+  publicGsapPromise ??= import('gsap').then(({ gsap }) => ({
+    gsap,
+    prefersReducedMotion: prefersReducedMotion(),
+    canUseSpatialMotion: canUseSpatialMotion(),
+  }));
 
-      gsap.registerPlugin(ScrollTrigger, ScrollSmoother);
-
-      return {
-        gsap,
-        ScrollTrigger,
-        ScrollSmoother,
-        prefersReducedMotion: prefersReducedMotion(),
-        canUseSpatialMotion: canUseSpatialMotion(),
-      };
-    });
-
-  return publicGsapPromise;
-}
-
-export async function getLoadedPublicGsap(): Promise<PublicGsap | null> {
   return publicGsapPromise;
 }
 

@@ -2612,7 +2612,7 @@
       "id": "POLISH-08B",
       "title": "Remove the splash, page wipe, smooth scrolling and wave grid",
       "description": "Delete InitialLoadScreen, PageTransitionOverlay, WaveGridLoader and the smooth-scroll, page-transition, wave-grid and wave-grid-engine modules with their tests and layout wiring. Replace the chat's small wave spinner with a plain waiting line. Remove the smooth-scroll padding workaround and --ga-nav-height if nothing else needs them, and the chat's move-to-body workaround where native fixed positioning is enough. Keep the light/dark wipe and src/lib/motion/preferences.ts. Remove the three package once nothing imports it. Page-local GSAP reveals may stay until each page is rebuilt.",
-      "status": "todo",
+      "status": "done",
       "priority": "critical",
       "group_id": "POLISH",
       "depends_on": [

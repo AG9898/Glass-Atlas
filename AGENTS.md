@@ -515,3 +515,6 @@ Checked by comparing citation totals with the live site: they match, so there is
 
 ### 2026-12-22 — `light-dark()` tokens follow the nearest `color-scheme`, and the build rewrites them
 A custom property holding `light-dark(...)` is resolved on each element that uses it, so any `color-scheme` set below `<html>` (the old `select` rule did this) ignores a saved theme. `getPropertyValue('--ink')` returns the unresolved text, so canvas and WebGL code must read the computed `color` of an element instead. Tailwind's production build keeps `light-dark()` and adds plain fallbacks for `color-mix()`; check `build/client` after changing tokens.
+
+### 2026-12-22 — ScrollTrigger broke Back, and scroll-started fades hid text from find-in-page
+`ScrollTrigger.refresh()` writes the scroll position from its own cache, so after an in-app Back it overwrote the place SvelteKit had just restored. It is removed with the splash, page wipe, smooth scroll and wave grid (`POLISH-08B`); don't add it back. Page reveals now only move things: fading in server-rendered text makes it vanish and return on a hard load, and text hidden until scrolled can't be found with find-in-page. Streamed content also needs its height reserved (`.latest--loading` on home), or Back and anchors land short.

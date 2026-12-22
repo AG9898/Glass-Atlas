@@ -2,7 +2,7 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/stores';
   import NoteCard from '$lib/components/NoteCard.svelte';
-  import { createPublicGsapContext, schedulePublicScrollTriggerRefresh } from '$lib/motion';
+  import { createPublicGsapContext } from '$lib/motion';
   import { Select } from '$lib/components/ui';
   import type { UiSelectOption } from '$lib/components/ui';
   import { CATEGORIES } from '$lib/utils/note-taxonomy';
@@ -100,24 +100,20 @@
 
       if (rows.length > 0) {
         gsap.from(rows.slice(0, 16), {
-          autoAlpha: 0,
           y: 14,
           duration: 0.34,
           stagger: 0.045,
           ease: 'power2.out',
-          clearProps: 'transform,opacity,visibility',
+          clearProps: 'transform',
         });
       } else if (emptyState) {
         gsap.from(emptyState, {
-          autoAlpha: 0,
           y: 10,
           duration: 0.3,
           ease: 'power2.out',
-          clearProps: 'transform,opacity,visibility',
+          clearProps: 'transform',
         });
       }
-
-      schedulePublicScrollTriggerRefresh('layout');
     });
 
     return () => {

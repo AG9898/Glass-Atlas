@@ -9,7 +9,6 @@
   } from '$lib/utils/chat-format';
   import { canUseSpatialMotion, loadPublicGsap, type PublicGsap } from '$lib/motion';
   import { Dialog } from '$lib/components/ui';
-  import WaveGridLoader from '$lib/components/WaveGridLoader.svelte';
 
   type ChatRole = 'user' | 'assistant';
 
@@ -25,8 +24,6 @@
   const RATE_LIMIT_MESSAGE = 'Rate limit reached — try again in an hour.';
   const UNAVAILABLE_MESSAGE = 'Chat is unavailable right now. Please try again later.';
 
-  let { compact = false }: { compact?: boolean } = $props();
-
   let messages = $state<ChatMessage[]>([]);
   let input = $state('');
   let loading = $state(false);
@@ -37,12 +34,12 @@
   const EXPAND_EASE = 'power3.inOut';
   const BACKDROP_FADE_DURATION = 0.3;
 
+  let slotEl: HTMLElement | undefined;
   let rootEl: HTMLElement | undefined;
+  let backdropEl = $state<HTMLElement>();
   let expandToggle: HTMLButtonElement | undefined;
   let expanded = $state(false);
   let expandAnimating = false;
-  let placeholderEl: HTMLDivElement | null = null;
-  let backdropEl: HTMLDivElement | null = null;
   let motionRef: PublicGsap | null = null;
   let backgroundScrollLocked = false;
 
@@ -58,86 +55,49 @@
     };
   }
 
-  /**
-   * Blocks page scroll behind the expanded panel. When the public
-   * ScrollSmoother is active, pausing it is the reliable lock (it owns wheel
-   * scrolling); the overflow toggle covers the reduced-motion/no-smoother case.
-   */
+  /** Stops the page scrolling behind the expanded panel. Padding replaces the scrollbar so nothing shifts. */
   function setBackgroundScrollLocked(locked: boolean): void {
+    const root = document.documentElement;
+    root.style.paddingRight = locked ? `${window.innerWidth - root.clientWidth}px` : '';
+    root.style.overflow = locked ? 'hidden' : '';
     backgroundScrollLocked = locked;
-    const smoother = motionRef?.ScrollSmoother.get();
-    if (smoother) {
-      smoother.paused(locked);
-    } else {
-      document.documentElement.style.overflow = locked ? 'hidden' : '';
-    }
   }
 
   /**
-   * Expands the chat into a centered fixed-position rectangle. The section is
-   * reparented to `document.body` first because it normally lives inside the
-   * transformed `#smooth-content` wrapper, where `position: fixed` would
-   * resolve against the smoother's transform instead of the viewport (see
-   * AGENTS.md / PageTransitionOverlay). A same-size placeholder keeps the hero
-   * grid cell from collapsing while the panel is out of flow.
+   * Expands the chat into a centered fixed-position rectangle. The section stays
+   * where it is in the page: `.ga-chat-slot` holds its place while it is out of
+   * flow. No ancestor may keep a `transform`, or `position: fixed` would resolve
+   * against that element instead of the viewport.
    */
   async function expandChat(): Promise<void> {
     if (expanded || expandAnimating || !rootEl) return;
     expandAnimating = true;
 
     motionRef ??= await loadPublicGsap();
-    const parent = rootEl?.parentElement;
-    if (!motionRef || !rootEl || !parent) {
+    if (!motionRef || !rootEl) {
       expandAnimating = false;
       return;
     }
 
     const { gsap } = motionRef;
-    const startRect = rootEl.getBoundingClientRect();
-    const savedScrollTop = messagesViewport?.scrollTop ?? 0;
+    const { top, left, width, height } = rootEl.getBoundingClientRect();
 
-    placeholderEl = document.createElement('div');
-    placeholderEl.setAttribute('aria-hidden', 'true');
-    placeholderEl.style.inlineSize = `${startRect.width}px`;
-    placeholderEl.style.blockSize = `${startRect.height}px`;
-    parent.insertBefore(placeholderEl, rootEl);
-
-    backdropEl = document.createElement('div');
-    backdropEl.className = 'ga-chat-backdrop';
-    backdropEl.addEventListener('click', () => void collapseChat());
-    document.body.append(backdropEl);
-    document.body.append(rootEl);
-
-    gsap.set(rootEl, {
-      position: 'fixed',
-      top: startRect.top,
-      left: startRect.left,
-      width: startRect.width,
-      height: startRect.height,
-      margin: 0,
-      zIndex: 51,
-    });
-
-    expanded = true;
-    // Reparenting resets the scroll container and drops focus — restore both.
-    if (messagesViewport) messagesViewport.scrollTop = savedScrollTop;
-    expandToggle?.focus({ preventScroll: true });
+    gsap.set(rootEl, { position: 'fixed', top, left, width, height, zIndex: 51 });
     setBackgroundScrollLocked(true);
+    expanded = true;
+    await tick();
+    // A navigation can collapse the panel while the backdrop renders.
+    if (!expanded || !rootEl || !backdropEl) return;
 
     const target = getExpandedTargetRect();
 
     if (!canUseSpatialMotion(window)) {
-      gsap.set(backdropEl, { opacity: 1 });
       gsap.set(rootEl, target);
       expandAnimating = false;
       return;
     }
 
-    gsap.fromTo(
-      backdropEl,
-      { opacity: 0 },
-      { opacity: 1, duration: BACKDROP_FADE_DURATION, ease: 'power2.out' },
-    );
+    gsap.from(backdropEl, { opacity: 0, duration: BACKDROP_FADE_DURATION, ease: 'power2.out' });
     gsap.to(rootEl, {
       ...target,
       duration: EXPAND_DURATION,
@@ -148,83 +108,56 @@
     });
   }
 
-  async function collapseChat(): Promise<void> {
-    if (!expanded || expandAnimating || !rootEl || !placeholderEl || !motionRef) return;
-    expandAnimating = true;
-
-    const { gsap } = motionRef;
-    // Background scroll is locked while expanded, so the placeholder's
-    // viewport rect is stable and is exactly where the fixed panel must land.
-    const targetRect = placeholderEl.getBoundingClientRect();
+  function collapseChat(): void {
+    if (!expanded || expandAnimating || !rootEl || !slotEl || !motionRef) return;
 
     if (!canUseSpatialMotion(window)) {
       restoreCollapsedState();
-      expandAnimating = false;
       return;
     }
+
+    expandAnimating = true;
+    const { gsap } = motionRef;
+    // Background scroll is locked while expanded, so the slot's viewport rect
+    // is stable and is exactly where the fixed panel must land.
+    const { top, left, width, height } = slotEl.getBoundingClientRect();
 
     if (backdropEl) {
       gsap.to(backdropEl, { opacity: 0, duration: BACKDROP_FADE_DURATION, ease: 'power2.in' });
     }
     gsap.to(rootEl, {
-      top: targetRect.top,
-      left: targetRect.left,
-      width: targetRect.width,
-      height: targetRect.height,
+      top,
+      left,
+      width,
+      height,
       duration: EXPAND_DURATION,
       ease: EXPAND_EASE,
-      onComplete: () => {
-        restoreCollapsedState();
-        expandAnimating = false;
-      },
+      onComplete: restoreCollapsedState,
     });
   }
 
-  /** Puts the section back into its original flow position and removes the overlay chrome. */
+  /** Puts the section back into the page flow, stopping any animation still running. */
   function restoreCollapsedState(): void {
-    const savedScrollTop = messagesViewport?.scrollTop ?? 0;
-    if (rootEl && motionRef) {
-      motionRef.gsap.set(rootEl, { clearProps: 'position,top,left,width,height,margin,zIndex' });
+    if (motionRef) {
+      if (backdropEl) motionRef.gsap.killTweensOf(backdropEl);
+      if (rootEl) {
+        motionRef.gsap.killTweensOf(rootEl);
+        motionRef.gsap.set(rootEl, { clearProps: 'position,top,left,width,height,zIndex' });
+      }
     }
-    if (rootEl && placeholderEl) {
-      placeholderEl.replaceWith(rootEl);
-    } else {
-      placeholderEl?.remove();
-    }
-    placeholderEl = null;
-    backdropEl?.remove();
-    backdropEl = null;
     setBackgroundScrollLocked(false);
+    expandAnimating = false;
     expanded = false;
-    if (messagesViewport) messagesViewport.scrollTop = savedScrollTop;
     expandToggle?.focus({ preventScroll: true });
   }
 
-  /**
-   * Instantly restores the collapsed state with no animation. Needed on
-   * navigation/unmount: the expanded section lives in `document.body`,
-   * outside this component's subtree, so SvelteKit's page teardown would
-   * otherwise strand it there as a fixed overlay with no live listeners left
-   * to close it. Reparenting it back before teardown lets Svelte remove it
-   * with the rest of the page.
-   */
-  function forceCollapseNow(): void {
-    if (!expanded) return;
-    if (motionRef && rootEl) {
-      motionRef.gsap.killTweensOf(rootEl);
-      if (backdropEl) motionRef.gsap.killTweensOf(backdropEl);
-    }
-    expandAnimating = false;
-    restoreCollapsedState();
-  }
-
   beforeNavigate(() => {
-    forceCollapseNow();
+    if (expanded) restoreCollapsedState();
   });
 
   function onToggleExpand(): void {
     if (expanded) {
-      void collapseChat();
+      collapseChat();
     } else {
       void expandChat();
     }
@@ -234,7 +167,7 @@
     if (event.key !== 'Escape' || event.defaultPrevented) return;
     if (!expanded || expandAnimating) return;
     event.preventDefault();
-    void collapseChat();
+    collapseChat();
   }
 
   function onWindowResize(): void {
@@ -244,15 +177,9 @@
 
   $effect(() => {
     return () => {
-      // Unmount while expanded (fallback for teardown paths that don't fire
-      // `beforeNavigate`): put the section back into the component subtree so
-      // Svelte's DOM removal actually takes it out, then drop any remaining
-      // overlay chrome and release the scroll lock.
-      forceCollapseNow();
-      backdropEl?.remove();
-      backdropEl = null;
-      placeholderEl?.remove();
-      placeholderEl = null;
+      // Unmounting without a navigation: the scroll lock sits on <html>, so
+      // Svelte's own cleanup does not undo it.
+      if (rootEl) motionRef?.gsap.killTweensOf(rootEl);
       if (backgroundScrollLocked) setBackgroundScrollLocked(false);
     };
   });
@@ -463,121 +390,122 @@
 
 <svelte:window onkeydown={onWindowKeydown} onresize={onWindowResize} />
 
-<section
-  class="ga-chat"
-  class:ga-chat--compact={compact}
-  class:ga-chat--expanded={expanded}
-  bind:this={rootEl}
->
-  <header class="ga-chat__header">
-    <div class="ga-chat__header-text">
-      <p class="ga-chat__label">Grounded Chat</p>
-      <p class="ga-chat__hint">Answers stream from the note index only.</p>
-    </div>
-    <button
-      type="button"
-      class="ga-chat__expand-toggle ga-focus-ring"
-      aria-expanded={expanded}
-      aria-label={expanded ? 'Collapse chat' : 'Expand chat'}
-      title={expanded ? 'Collapse chat' : 'Expand chat'}
-      bind:this={expandToggle}
-      onclick={onToggleExpand}
-    >
-      {#if expanded}
-        <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <path d="M14 6.5H9.5V2M9.5 6.5 14 2M2 9.5h4.5V14M6.5 9.5 2 14" stroke="currentColor" stroke-width="1.5" />
-        </svg>
-      {:else}
-        <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <path d="M9.5 2H14v4.5M14 2 9.5 6.5M6.5 14H2V9.5M2 14l4.5-4.5" stroke="currentColor" stroke-width="1.5" />
-        </svg>
-      {/if}
-    </button>
-  </header>
-
-  <div class="ga-chat__messages" role="log" aria-live="polite" bind:this={messagesViewport}>
-    {#if messages.length === 0}
-      <div class="ga-chat__empty">
-        <p class="ga-chat__empty-text">Ask a question to begin a grounded search.</p>
-        <button
-          type="button"
-          class="ga-chat__suggestion ga-focus-ring"
-          disabled={loading}
-          onclick={() => void sendMessage(SUGGESTED_CHAT_PROMPT)}
-        >
-          <span class="ga-chat__suggestion-eyebrow">Try it</span>
-          <span class="ga-chat__suggestion-text">{SUGGESTED_CHAT_PROMPT}</span>
-        </button>
+<div class="ga-chat-slot" bind:this={slotEl}>
+  {#if expanded}
+    <div
+      class="ga-chat-backdrop"
+      role="presentation"
+      bind:this={backdropEl}
+      onclick={collapseChat}
+    ></div>
+  {/if}
+  <section
+    class="ga-chat"
+    class:ga-chat--expanded={expanded}
+    bind:this={rootEl}
+  >
+    <header class="ga-chat__header">
+      <div class="ga-chat__header-text">
+        <p class="ga-chat__label">Grounded Chat</p>
+        <p class="ga-chat__hint">Answers stream from the note index only.</p>
       </div>
-    {:else}
-      {#each messages as message}
-        <article class="ga-chat__message" class:ga-chat__message--assistant={message.role === 'assistant'}>
-          <p class="ga-chat__message-label">{message.role === 'user' ? 'You' : 'Atlas'}</p>
-          {#if message.role === 'assistant' && message.content === SEARCHING_MESSAGE}
-            <p class="ga-chat__message-content ga-chat__message-content--searching">
-              <span class="ga-chat__searching-spinner"><WaveGridLoader variant="compact" /></span>
-              <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-              {@html renderChatMessageHtml(message.content)}
-            </p>
-          {:else}
+      <button
+        type="button"
+        class="ga-chat__expand-toggle ga-focus-ring"
+        aria-expanded={expanded}
+        aria-label={expanded ? 'Collapse chat' : 'Expand chat'}
+        title={expanded ? 'Collapse chat' : 'Expand chat'}
+        bind:this={expandToggle}
+        onclick={onToggleExpand}
+      >
+        {#if expanded}
+          <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M14 6.5H9.5V2M9.5 6.5 14 2M2 9.5h4.5V14M6.5 9.5 2 14" stroke="currentColor" stroke-width="1.5" />
+          </svg>
+        {:else}
+          <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M9.5 2H14v4.5M14 2 9.5 6.5M6.5 14H2V9.5M2 14l4.5-4.5" stroke="currentColor" stroke-width="1.5" />
+          </svg>
+        {/if}
+      </button>
+    </header>
+
+    <div class="ga-chat__messages" role="log" aria-live="polite" bind:this={messagesViewport}>
+      {#if messages.length === 0}
+        <div class="ga-chat__empty">
+          <p class="ga-chat__empty-text">Ask a question to begin a grounded search.</p>
+          <button
+            type="button"
+            class="ga-chat__suggestion ga-focus-ring"
+            disabled={loading}
+            onclick={() => void sendMessage(SUGGESTED_CHAT_PROMPT)}
+          >
+            <span class="ga-chat__suggestion-eyebrow">Try it</span>
+            <span class="ga-chat__suggestion-text">{SUGGESTED_CHAT_PROMPT}</span>
+          </button>
+        </div>
+      {:else}
+        {#each messages as message}
+          <article class="ga-chat__message" class:ga-chat__message--assistant={message.role === 'assistant'}>
+            <p class="ga-chat__message-label">{message.role === 'user' ? 'You' : 'Atlas'}</p>
             <p class="ga-chat__message-content">
               <!-- eslint-disable-next-line svelte/no-at-html-tags -->
               {@html renderChatMessageHtml(message.content)}
             </p>
-          {/if}
-          {#if message.sources && message.sources.length > 0}
-            {@const sources = message.sources}
-            <div class="ga-chat__source-control">
-              <Dialog
-                title="Sources"
-                description="Notes referenced in this answer."
-                triggerClass="ga-chat__source-trigger"
-                closeText="Close"
-              >
-                {#snippet trigger()}
-                  Sources <span class="ga-chat__source-count">({sources.length})</span>
-                {/snippet}
-                {#snippet children()}
-                  <ul class="ga-chat__source-list">
-                    {#each sources as source (source.slug)}
-                      <li class="ga-chat__source-item">
-                        <a href={`/notes/${source.slug}`} class="ga-chat__source-title">{source.title}</a>
-                        <p class="ga-chat__source-snippet">
-                          <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-                          {@html source.snippet}
-                        </p>
-                      </li>
-                    {/each}
-                  </ul>
-                {/snippet}
-              </Dialog>
-            </div>
-          {/if}
-        </article>
-      {/each}
+            {#if message.sources && message.sources.length > 0}
+              {@const sources = message.sources}
+              <div class="ga-chat__source-control">
+                <Dialog
+                  title="Sources"
+                  description="Notes referenced in this answer."
+                  triggerClass="ga-chat__source-trigger"
+                  closeText="Close"
+                >
+                  {#snippet trigger()}
+                    Sources <span class="ga-chat__source-count">({sources.length})</span>
+                  {/snippet}
+                  {#snippet children()}
+                    <ul class="ga-chat__source-list">
+                      {#each sources as source (source.slug)}
+                        <li class="ga-chat__source-item">
+                          <a href={`/notes/${source.slug}`} class="ga-chat__source-title">{source.title}</a>
+                          <p class="ga-chat__source-snippet">
+                            <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+                            {@html source.snippet}
+                          </p>
+                        </li>
+                      {/each}
+                    </ul>
+                  {/snippet}
+                </Dialog>
+              </div>
+            {/if}
+          </article>
+        {/each}
+      {/if}
+    </div>
+
+    {#if error}
+      <p class="ga-chat__error" role="status">{error}</p>
     {/if}
-  </div>
 
-  {#if error}
-    <p class="ga-chat__error" role="status">{error}</p>
-  {/if}
-
-  <form class="ga-chat__composer" onsubmit={onSubmit}>
-    <label class="ga-chat__sr-only" for="chat-input">Ask grounded question</label>
-    <input
-      id="chat-input"
-      class="ga-chat__input ga-focus-ring"
-      type="text"
-      placeholder={PLACEHOLDER}
-      bind:value={input}
-      disabled={loading}
-      autocomplete="off"
-    />
-    <button class="ga-chat__submit" type="submit" disabled={loading || input.trim().length === 0}>
-      {loading ? 'Sending' : 'Send'}
-    </button>
-  </form>
-</section>
+    <form class="ga-chat__composer" onsubmit={onSubmit}>
+      <label class="ga-chat__sr-only" for="chat-input">Ask grounded question</label>
+      <input
+        id="chat-input"
+        class="ga-chat__input ga-focus-ring"
+        type="text"
+        placeholder={PLACEHOLDER}
+        bind:value={input}
+        disabled={loading}
+        autocomplete="off"
+      />
+      <button class="ga-chat__submit" type="submit" disabled={loading || input.trim().length === 0}>
+        {loading ? 'Sending' : 'Send'}
+      </button>
+    </form>
+  </section>
+</div>
 
 <style>
   .ga-chat {
@@ -586,11 +514,12 @@
     gap: 0;
     border: var(--line-std) solid var(--color-line-3);
     background: var(--color-surface-1);
-    inline-size: min(100%, 790px);
-    block-size: 770px;
+    inline-size: 100%;
+    block-size: 100%;
   }
 
-  .ga-chat--compact {
+  /* Carries the size, so the page keeps the space while the chat is expanded. */
+  .ga-chat-slot {
     inline-size: min(100%, 790px);
     block-size: 770px;
   }
@@ -639,14 +568,11 @@
   }
 
   /*
-   * The backdrop element is created programmatically in `expandChat()` and
-   * appended to `document.body`, outside this component's template — scoped
-   * styles cannot reach it without `:global`. Scrim color mirrors
-   * `.ga-dialog-overlay` in app.css; it sits below the sources Dialog
-   * (overlay z-index 60) so sources opened from the expanded panel stack
-   * above it.
+   * Scrim color mirrors `.ga-dialog-overlay` in app.css. It sits below the
+   * sources Dialog (overlay z-index 60) so sources opened from the expanded
+   * panel stack above it.
    */
-  :global(.ga-chat-backdrop) {
+  .ga-chat-backdrop {
     position: fixed;
     inset: 0;
     z-index: 50;
@@ -675,7 +601,6 @@
     display: grid;
     align-content: start;
     min-height: 0;
-    overscroll-behavior: contain;
     scrollbar-gutter: stable both-edges;
   }
 
@@ -763,20 +688,6 @@
 
   .ga-chat__message-content :global(em) {
     font-style: italic;
-  }
-
-  .ga-chat__message-content--searching {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-  }
-
-  .ga-chat__searching-spinner {
-    display: block;
-    inline-size: 1.35rem;
-    block-size: 1.35rem;
-    flex-shrink: 0;
-    border: var(--line-thin) solid var(--color-line-2);
   }
 
   .ga-chat__message-content :global(.ga-chat__note-link) {
@@ -925,7 +836,7 @@
   }
 
   @media (max-width: 900px) {
-    .ga-chat {
+    .ga-chat-slot {
       inline-size: 100%;
       block-size: min(770px, calc(100vh - 13rem));
     }

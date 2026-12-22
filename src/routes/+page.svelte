@@ -1,7 +1,7 @@
 <script lang="ts">
   import Chat from '$lib/components/Chat.svelte';
   import NoteCard from '$lib/components/NoteCard.svelte';
-  import { createPublicGsapContext, schedulePublicScrollTriggerRefresh } from '$lib/motion';
+  import { createPublicGsapContext } from '$lib/motion';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
@@ -24,8 +24,12 @@
     ];
   }
 
-  // Hero content (rule, copy, chat panel) never depends on `data.landing`, so its
-  // entrance animation can run as soon as the shell mounts — same as before.
+  // The hero never depends on `data.landing`, so its entrance runs as soon as the shell
+  // mounts. The chat panel is left out: a transform kept on its parent would break the
+  // expanded panel's `position: fixed`.
+  //
+  // Reveals on this site only move things. The server-rendered text is already on screen
+  // when they start, so fading or hiding it would make it vanish and come back.
   $effect(() => {
     const shell = landingShell;
     if (!shell) return;
@@ -38,8 +42,7 @@
       gsap
         .timeline({ defaults: { duration: 0.42, ease: 'power3.out' } })
         .from('[data-motion="hero-rule"]', { scaleX: 0, duration: 0.56 }, 0)
-        .from('[data-motion="hero-copy"]', { autoAlpha: 0, y: 12, stagger: 0.07 }, 0.08)
-        .from('[data-motion="hero-chat"]', { autoAlpha: 0, y: 16, duration: 0.48 }, 0.16);
+        .from('[data-motion="hero-copy"]', { y: 12, stagger: 0.07 }, 0.08);
     });
 
     return () => {
@@ -47,10 +50,9 @@
     };
   });
 
-  // Stats and latest-notes stream in via `data.landing` (see +page.server.ts) instead
-  // of blocking the page shell, so their entrance animation can only run once that
-  // content actually exists in the DOM — track resolution rather than firing once
-  // from mount the way a fully-synchronous load would allow.
+  // Stats stream in via `data.landing` (see +page.server.ts) instead of blocking the
+  // page shell, so their entrance can only run once they exist in the DOM: track
+  // resolution rather than firing on mount.
   let landingResolved = $state(false);
 
   $effect(() => {
@@ -71,26 +73,7 @@
     const setup = createPublicGsapContext(shell, ({ gsap, canUseSpatialMotion }) => {
       if (!canUseSpatialMotion) return;
 
-      gsap.set('[data-motion="latest-rule"]', { transformOrigin: 'left center' });
-
-      gsap
-        .timeline({ defaults: { duration: 0.34, ease: 'power2.out' } })
-        .from('[data-motion="stat"]', { autoAlpha: 0, y: 10, stagger: 0.05 }, 0);
-
-      gsap
-        .timeline({
-          defaults: { duration: 0.4, ease: 'power2.out' },
-          scrollTrigger: {
-            trigger: '[data-motion-section="latest"]',
-            start: 'top 82%',
-            once: true,
-          },
-        })
-        .from('[data-motion="latest-rule"]', { scaleX: 0, duration: 0.5 }, 0)
-        .from('[data-motion="latest-heading"]', { autoAlpha: 0, y: 10 }, 0.08)
-        .from('[data-motion="latest-note"]', { autoAlpha: 0, y: 14, stagger: 0.06 }, 0.18);
-
-      schedulePublicScrollTriggerRefresh('layout');
+      gsap.from('[data-motion="stat"]', { y: 10, duration: 0.34, ease: 'power2.out', stagger: 0.05 });
     });
 
     return () => {
@@ -112,8 +95,8 @@
     <span class="motion-rule motion-rule--top" data-motion="hero-rule" aria-hidden="true"></span>
     <span class="motion-rule motion-rule--bottom" data-motion="hero-rule" aria-hidden="true"></span>
 
-    <aside id="chat" class="hero-chat" aria-label="Grounded chat panel" data-motion="hero-chat">
-      <Chat compact />
+    <aside id="chat" class="hero-chat" aria-label="Grounded chat panel">
+      <Chat />
     </aside>
 
     <div class="hero-copy">
@@ -135,7 +118,7 @@
       {/each}
     </section>
 
-    <section class="latest" aria-labelledby="latest-title" data-motion-section="latest">
+    <section class="latest latest--loading" aria-labelledby="latest-title">
       <header class="latest-header">
         <span class="motion-rule motion-rule--latest" aria-hidden="true"></span>
         <p class="latest-eyebrow">Archive</p>
@@ -153,9 +136,9 @@
       {/each}
     </section>
 
-    <section class="latest" aria-labelledby="latest-title" data-motion-section="latest">
-      <header class="latest-header" data-motion="latest-heading">
-        <span class="motion-rule motion-rule--latest" data-motion="latest-rule" aria-hidden="true"></span>
+    <section class="latest" aria-labelledby="latest-title">
+      <header class="latest-header">
+        <span class="motion-rule motion-rule--latest" aria-hidden="true"></span>
         <p class="latest-eyebrow">Archive</p>
         <h2 id="latest-title">The latest field notes.</h2>
       </header>
@@ -171,7 +154,7 @@
       {/if}
     </section>
   {:catch}
-    <section class="latest" aria-labelledby="latest-title" data-motion-section="latest">
+    <section class="latest" aria-labelledby="latest-title">
       <header class="latest-header">
         <span class="motion-rule motion-rule--latest" aria-hidden="true"></span>
         <p class="latest-eyebrow">Archive</p>
@@ -350,6 +333,12 @@
     padding-top: 2rem;
   }
 
+  /* About as tall as seven notes, so going back to this page, or opening it at an
+     anchor, can reach the right place before the notes have streamed in. */
+  .latest--loading {
+    min-height: 100rem;
+  }
+
   .latest-header {
     position: relative;
     margin-bottom: 0;
@@ -411,6 +400,10 @@
       justify-self: stretch;
     }
 
+    .latest--loading {
+      min-height: 125rem;
+    }
+
     .stats {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -432,6 +425,10 @@
     h1 {
       font-size: clamp(2rem, 10vw, 3rem);
       line-height: 1;
+    }
+
+    .latest--loading {
+      min-height: 172rem;
     }
 
     .stats {

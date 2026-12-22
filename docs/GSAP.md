@@ -27,11 +27,14 @@ The light/dark switch keeps its left-to-right wipe through the View Transitions 
 ## 3) How to Build It
 
 - CSS transitions and keyframes first, `IntersectionObserver` to start the list-row moment, and the Web Animations API for the map glide (measure, change, animate from the old place).
-- Only add GSAP if a moment can't be built that way, and record why here. When nothing imports `gsap` or `three`, remove the packages.
+- Only add GSAP if a moment can't be built that way, and record why here. When nothing imports `gsap`, remove the package.
 - Check reduced motion through the shared helper in `src/lib/motion/preferences.ts`. Don't write a new media query check in each component.
 - Set the final state in CSS and animate *from* the start state, so a failed or skipped script leaves the page correct.
+- Never hide or fade in text that the server already rendered. It is on screen before scripts run, so it would vanish and come back.
 - Stop observers and animations when a component is removed.
-- Don't move a live component to another place in the page to escape a parent's `transform`. With smooth scroll gone, `position: fixed` works normally.
+- Don't move a live component to another place in the page to escape a parent's `transform`. `position: fixed` works normally as long as no element around it keeps a `transform`, so don't animate a parent of the chat panel.
+
+**Still using GSAP:** the short slides on home, `/notes` and note pages, and the chat's expand button. They go when each page is rebuilt (`PUBLIC-08A`, `PUBLIC-08B`, `PUBLIC-09A`, `CHAT-10A`), and `POLISH-09A` removes what is left. Until then they only move things a few pixels, and `createPublicGsapContext()` in `src/lib/motion/gsap.ts` loads and cleans them up. Don't add ScrollTrigger back: it resets the scroll position when it refreshes, which broke the Back button.
 
 ## 4) Checking It
 

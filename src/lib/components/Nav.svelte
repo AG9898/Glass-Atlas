@@ -9,9 +9,8 @@
   // Dark mode state
   let isDark = $state(false);
 
-  // Root element ref: measured so the public smooth-scroll layer (which GSAP
-  // ScrollSmoother pins to `position: fixed; inset: 0`, ignoring this element's
-  // own height) can reserve matching top space via the --ga-nav-height var.
+  // Root element ref: measured into --ga-nav-height, which /node-view uses to size its
+  // graph. Remove both with that page (PUBLIC-08C).
   let navRoot: HTMLElement | null = $state(null);
 
   onMount(() => {
@@ -44,8 +43,8 @@
     }
   }
 
-  // Wipes the new theme in left-to-right via the View Transitions API (same clip-path
-  // wave idiom as PageTransitionOverlay — see the ::view-transition-* rules in app.css),
+  // Wipes the new theme in left-to-right via the View Transitions API (see the
+  // ::view-transition-* rules in app.css),
   // instead of an instant color swap. Falls back to an instant swap when the API is
   // unsupported or reduced motion is preferred; app.css also force-disables the
   // animation under prefers-reduced-motion as a defense-in-depth backstop.
@@ -169,8 +168,6 @@
 
 <style>
   .ga-nav {
-    position: relative;
-    z-index: 40;
     border-bottom: 2px solid var(--color-line-3);
     background: var(--color-bg);
     font-family: var(--site);

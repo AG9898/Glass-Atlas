@@ -27,7 +27,6 @@
 <article
   class="note-row"
   aria-label={note.title}
-  data-motion="latest-note"
   data-note-motion="row"
 >
   <div class="row-meta">

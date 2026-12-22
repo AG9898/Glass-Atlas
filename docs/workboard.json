@@ -3014,7 +3014,7 @@
       "id": "CHAT-09C",
       "title": "Follow-up questions and the open note",
       "description": "Add recent history, two-step retrieval for follow-ups, and awareness of the open note to POST /api/chat, following steps 2 to 5 under Chat request in the Phase 8 target. Follow-up handling is done in code with no extra model request. Update the prompt text in personality.ts so earlier answers are context and never evidence.",
-      "status": "todo",
+      "status": "done",
       "priority": "high",
       "group_id": "CHAT",
       "depends_on": [

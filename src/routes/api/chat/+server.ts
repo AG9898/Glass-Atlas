@@ -14,6 +14,7 @@ import { streamChatCompletion } from '$lib/server/ai/openrouter';
 import { SYSTEM_PROMPT } from '$lib/server/personality';
 import {
   consumeChatRateLimit,
+  getOpenNote,
   listPublishedNoteCatalog,
   recordCitations,
 } from '$lib/server/db/notes';
@@ -23,7 +24,8 @@ import {
   saveChatExchange,
 } from '$lib/server/db/chat-messages';
 import { describeError } from '$lib/server/db/describe-error';
-import { SUGGESTED_CHAT_PROMPT } from '$lib/utils/chat-format';
+import { recentExchanges, toEarlierTurns, type Exchange } from '$lib/server/chat-follow-up';
+import { isSafeNoteSlug, SUGGESTED_CHAT_PROMPT } from '$lib/utils/chat-format';
 
 const RATE_LIMIT_MAX_DEFAULT = 50;
 const RATE_LIMIT_WINDOW_MINUTES_DEFAULT = 1440;
@@ -246,12 +248,10 @@ function readAnswerText(events: string): string {
 }
 
 /** Saves a finished answer. A save that fails or hangs never affects the answer. */
-async function saveFinishedAnswer(
-  exchange: Parameters<typeof saveChatExchange>[0],
-): Promise<void> {
+async function saveFinishedAnswer(save: () => Promise<void>): Promise<void> {
   let timeout: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([
-    saveChatExchange(exchange).catch((err: unknown) => {
+    save().catch((err: unknown) => {
       console.error('[chat] Failed to save an answer:', describeError(err));
     }),
     new Promise<void>((resolve) => {
@@ -259,6 +259,25 @@ async function saveFinishedAnswer(
     }),
   ]);
   clearTimeout(timeout);
+}
+
+/** The note the visitor is reading. Anything but a published note's slug gives null, without a trace. */
+async function findOpenNote(noteSlug: unknown): Promise<Awaited<ReturnType<typeof getOpenNote>>> {
+  if (typeof noteSlug !== 'string' || !isSafeNoteSlug(noteSlug)) return null;
+  return getOpenNote(noteSlug).catch((err: unknown) => {
+    console.error('[chat] Failed to look up the open note:', describeError(err));
+    return null;
+  });
+}
+
+/** The recent conversation. Without it the question is still answered, on its own. */
+async function loadRecentExchanges(sessionHash: string): Promise<Exchange[]> {
+  try {
+    return recentExchanges(await listChatMessages(sessionHash));
+  } catch (err: unknown) {
+    console.error('[chat] Failed to load earlier messages:', describeError(err));
+    return [];
+  }
 }
 
 function setChatSessionCookie(
@@ -332,6 +351,7 @@ export const POST: RequestHandler = async ({ request, cookies, url, platform }) 
 
   // --- 1. Parse and validate request body ---
   let message: string;
+  let noteSlug: unknown;
   try {
     const body: unknown = await request.json();
     if (
@@ -342,6 +362,7 @@ export const POST: RequestHandler = async ({ request, cookies, url, platform }) 
       throw new Error('Missing required field: message');
     }
     message = (body as Record<string, unknown>).message as string;
+    noteSlug = (body as Record<string, unknown>).noteSlug;
   } catch {
     return new Response(JSON.stringify({ error: 'Invalid request body' }), {
       status: 400,
@@ -396,11 +417,15 @@ export const POST: RequestHandler = async ({ request, cookies, url, platform }) 
   const onInterrupted = () => {
     interrupted = true;
   };
+  const openNoteLookup = findOpenNote(noteSlug);
   // Every kind of answer goes out through here, so every finished one is saved.
   const reply = (stream: ReadableStream<Uint8Array>, sources: ChatSource[] = []) => {
     const save = async (answer: string) => {
       if (interrupted || !answer.trim()) return;
-      await saveFinishedAnswer({ sessionHash, question: message, answer, sources, askedAt });
+      await saveFinishedAnswer(async () => {
+        const noteSlug = (await openNoteLookup)?.slug ?? null;
+        await saveChatExchange({ sessionHash, question: message, answer, sources, noteSlug, askedAt });
+      });
     };
     const body = finishAnswer(stream, sources, save, hasLeft);
     return new Response(body, {
@@ -461,12 +486,19 @@ export const POST: RequestHandler = async ({ request, cookies, url, platform }) 
     }
   }
 
-  // --- 5. Build RAG context ---
+  // --- 5. Load the recent conversation and the open note, then build RAG context ---
+  const [exchanges, openNote] = await Promise.all([
+    loadRecentExchanges(sessionHash),
+    openNoteLookup,
+  ]);
+  // "Thanks" says nothing about what a follow-up refers to.
+  const previous = exchanges.filter(({ question }) => !detectSocialIntent(question)).pop() ?? null;
+
   // Embedding the query calls OpenRouter, so an expired key or an outage
   // surfaces here before the LLM call is ever attempted.
   let assembledCtx: Awaited<ReturnType<typeof assembleContext>>;
   try {
-    assembledCtx = await assembleContext(message);
+    assembledCtx = await assembleContext(message, { previous, openNote });
   } catch (err: unknown) {
     const detail = describeError(err);
     console.error('[chat] Retrieval error:', detail);
@@ -494,12 +526,14 @@ export const POST: RequestHandler = async ({ request, cookies, url, platform }) 
   const sources = buildChatSources(citedNotes);
 
   // --- 8. Assemble messages for LLM ---
+  // Earlier turns carry no evidence. All of it is in the last message.
   const limitedCoveragePrefix =
     assembledCtx.confidence.tier === 'borderline' ? `${LIMITED_COVERAGE_INSTRUCTION}\n\n` : '';
   const userContent = `${limitedCoveragePrefix}${context}\n\nUser question: ${message}`;
 
   const messages = [
     { role: 'system' as const, content: SYSTEM_PROMPT },
+    ...toEarlierTurns(exchanges),
     { role: 'user' as const, content: userContent },
   ];
 

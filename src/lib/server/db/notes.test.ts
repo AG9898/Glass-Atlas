@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SQL } from 'drizzle-orm';
+import { PgDialect } from 'drizzle-orm/pg-core';
 
 const dbMock = vi.hoisted(() => ({
   select: vi.fn(),
@@ -14,6 +16,7 @@ import {
   buildLexicalSearchTerms,
   consumeChatRateLimit,
   getNoteConnections,
+  getOpenNote,
   getRelatedNotes,
   getNoteChunkCount,
   getTotalCitations,
@@ -427,6 +430,42 @@ describe('notes DB query helpers', () => {
     const [whereExpression] = chain.where.mock.calls[0];
     expect(deepContainsValue(whereExpression, 'published')).toBe(true);
     expect(deepContainsValue(whereExpression, 'current')).toBe(true);
+  });
+
+  it('searchChunksBySimilarity can stay inside one note, and still only a published one', async () => {
+    const chain = createSelectChunkChain([]);
+    dbMock.select.mockReturnValue(chain);
+
+    await searchChunksBySimilarity([0.1, 0.2, 0.3], 2, 'only-this-note');
+    await searchChunksBySimilarity([0.1, 0.2, 0.3], 2);
+
+    const [[inOneNote], [everywhere]] = chain.where.mock.calls;
+    expect(deepContainsValue(inOneNote, 'only-this-note')).toBe(true);
+    expect(deepContainsValue(inOneNote, 'published')).toBe(true);
+    expect(deepContainsValue(inOneNote, 'current')).toBe(true);
+    expect(deepContainsValue(everywhere, 'only-this-note')).toBe(false);
+  });
+
+  it('getOpenNote asks for a published note only, so a draft looks like no note at all', async () => {
+    const chain = createSourceLookupChain([]);
+    dbMock.select.mockReturnValue(chain);
+
+    await expect(getOpenNote('a-draft')).resolves.toBeNull();
+    const query = new PgDialect().sqlToQuery(chain.where.mock.calls[0][0] as SQL);
+    expect(query.sql).toBe(
+      '("glass_atlas"."notes"."slug" = $1 and "glass_atlas"."notes"."status" = $2)',
+    );
+    expect(query.params).toEqual(['a-draft', 'published']);
+  });
+
+  it('getOpenNote gives no embedding while the semantic index is out of date', async () => {
+    dbMock.select
+      .mockReturnValueOnce(createSourceLookupChain([noteRow]))
+      .mockReturnValueOnce(createSourceLookupChain([{ ...noteRow, updatedAt: new Date() }]));
+
+    const { slug, title, takeaway, embedding } = noteRow;
+    await expect(getOpenNote(slug)).resolves.toEqual({ slug, title, takeaway, embedding });
+    await expect(getOpenNote(slug)).resolves.toEqual({ slug, title, takeaway, embedding: null });
   });
 
   it('searchChunksBySimilarity skips the database when limit is zero', async () => {

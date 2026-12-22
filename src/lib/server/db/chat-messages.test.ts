@@ -5,7 +5,7 @@ import { drizzle } from 'drizzle-orm/pg-proxy';
  * A stand-in for the table. The helpers build real SQL, which is matched word
  * for word here, so a query that lost its session or age condition fails.
  */
-type Row = { id: number; hash: string; role: string; content: string; note: null; extras: string | null; at: string };
+type Row = { id: number; hash: string; role: string; content: string; note: string | null; extras: string | null; at: string };
 
 const table = vi.hoisted(() => ({
   rows: [] as Row[],
@@ -46,13 +46,22 @@ vi.mock('./index', () => ({
       return { rows: found.map((r) => [r.role, r.content, r.note, r.extras && JSON.parse(r.extras), r.at]) };
     }
     if (sql.startsWith(`insert into ${T}`)) {
-      const id = table.rows.length + 1;
-      const [hash, role, content, at, hash2, role2, content2, extras, at2] =
-        params.length === 9 ? p : [...p.slice(0, 7), null, p[7]];
-      table.rows.push(
-        { id, hash: hash!, role: role!, content: content!, note: null, extras: null, at: at! },
-        { id: id + 1, hash: hash2!, role: role2!, content: content2!, note: null, extras, at: at2! },
-      );
+      const [columns, ...rows] = [...sql.matchAll(/\(("id".*?|default.*?)\)/g)].map((m) => m[1].split(', '));
+      for (const values of rows) {
+        const value = (column: string) => {
+          const written = values[columns.indexOf(`"${column}"`)];
+          return written.startsWith('$') ? p[Number(written.slice(1)) - 1] : null;
+        };
+        table.rows.push({
+          id: table.rows.length + 1,
+          hash: value('session_hash')!,
+          role: value('role')!,
+          content: value('content')!,
+          note: value('note_slug'),
+          extras: value('extras'),
+          at: value('created_at')!,
+        });
+      }
       return { rows: [] };
     }
     throw new Error(`Unexpected query: ${sql}`);
@@ -67,12 +76,18 @@ const SOURCES = [{ slug: 'note-a', title: 'Note A', snippet: 'An excerpt.' }];
 let chat: typeof import('./chat-messages');
 let errors: ReturnType<typeof vi.spyOn>;
 
-function save(sessionHash: string, question = 'A question', sources = SOURCES) {
+function save(
+  sessionHash: string,
+  question = 'A question',
+  sources = SOURCES,
+  noteSlug: string | null = null,
+) {
   return chat.saveChatExchange({
     sessionHash,
     question,
     answer: `Answer to: ${question}`,
     sources,
+    noteSlug,
     askedAt: new Date(),
   });
 }
@@ -113,6 +128,18 @@ describe('reading and deleting a conversation', () => {
     await save('visitor-1', 'Hello', []);
 
     expect((await chat.listChatMessages('visitor-1'))[1].extras).toBeNull();
+  });
+
+  it('stores the note that was open with both the question and the answer', async () => {
+    await save('visitor-1', 'What is this note about?', SOURCES, 'note-a');
+    await save('visitor-1', 'Hello', []);
+
+    expect((await chat.listChatMessages('visitor-1')).map((m) => m.noteSlug)).toEqual([
+      'note-a',
+      'note-a',
+      null,
+      null,
+    ]);
   });
 
   it('keeps visitors apart', async () => {

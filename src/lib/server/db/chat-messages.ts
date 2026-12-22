@@ -39,15 +39,17 @@ export async function saveChatExchange(exchange: {
   question: string;
   answer: string;
   sources: ChatSource[];
+  noteSlug: string | null;
   askedAt: Date;
 }): Promise<void> {
-  const { sessionHash, question, answer, sources, askedAt } = exchange;
+  const { sessionHash, question, answer, sources, noteSlug, askedAt } = exchange;
   await db.insert(chatMessages).values([
-    { sessionHash, role: 'user', content: question, createdAt: askedAt },
+    { sessionHash, role: 'user', content: question, noteSlug, createdAt: askedAt },
     {
       sessionHash,
       role: 'assistant',
       content: answer,
+      noteSlug,
       extras: sources.length > 0 ? { sources } : null,
       createdAt: askedAt,
     },

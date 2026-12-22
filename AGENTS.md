@@ -67,6 +67,7 @@ src/
       chat.ts            — embedding search + prompt assembly
       note-page.ts       — everything the note page shows; the only check on who sees a draft
       markdown.ts        — note bodies to HTML; mermaid-render.ts and svg-box.ts draw diagrams
+      chat-follow-up.ts  — recent conversation, and which questions are follow-ups
       personality.ts     — personality block (edit here, never inline in chat.ts)
     components/
       NoteCard.svelte
@@ -545,3 +546,6 @@ On Bun 1.3.13, running the built server as production does, a `ReadableStream` r
 
 ### 2026-12-22 — Error messages can contain what a visitor typed
 Drizzle's `DrizzleQueryError` message lists the query's parameters, and OpenRouter's refusals can quote the input. Logging `err.message` on the chat path therefore logs the visitor's words, so use `describeError()` and `readProviderError()` there.
+
+### 2026-12-22 — Adding note titles to a search query makes every question look covered
+Searching with the previous question and titles added put "best pasta recipe" at 0.41 from the documentation note, well inside high confidence; on its own it is 0.90 from every note. So follow-ups are judged by the question's own distance, never by comparing the two searches. Also, "What is this note about?" matches no useful passage: use the passages closest to the note's own embedding, which needs no OpenRouter call.

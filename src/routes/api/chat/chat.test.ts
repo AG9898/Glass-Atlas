@@ -28,9 +28,14 @@ vi.mock('$lib/server/personality', () => ({
 
 vi.mock('$lib/server/db/notes', () => ({
   consumeChatRateLimit: vi.fn(),
+  getOpenNote: vi.fn(),
   listPublishedNoteCatalog: vi.fn(),
   recordCitations: vi.fn(),
+  searchChunksBySimilarity: vi.fn(),
+  searchNotesByLexical: vi.fn(),
 }));
+
+vi.mock('$lib/server/embeddings', () => ({ embedText: vi.fn() }));
 
 vi.mock('$lib/server/db/chat-messages', () => ({
   deleteChatMessages: vi.fn(),
@@ -50,10 +55,14 @@ import {
   buildCatalogFallbackResponse,
 } from '$lib/server/chat';
 import { streamChatCompletion } from '$lib/server/ai/openrouter';
+import { embedText } from '$lib/server/embeddings';
 import {
   consumeChatRateLimit,
+  getOpenNote,
   listPublishedNoteCatalog,
   recordCitations,
+  searchChunksBySimilarity,
+  searchNotesByLexical,
 } from '$lib/server/db/notes';
 import {
   deleteChatMessages,
@@ -68,6 +77,7 @@ const mockBuildFallbackResponse = vi.mocked(buildFallbackResponse);
 const mockBuildChatSources = vi.mocked(buildChatSources);
 const mockStreamChatCompletion = vi.mocked(streamChatCompletion);
 const mockConsumeChatRateLimit = vi.mocked(consumeChatRateLimit);
+const mockGetOpenNote = vi.mocked(getOpenNote);
 const mockRecordCitations = vi.mocked(recordCitations);
 const mockDetectCatalogIntent = vi.mocked(detectCatalogIntent);
 const mockBuildCatalogContext = vi.mocked(buildCatalogContext);
@@ -183,6 +193,7 @@ beforeEach(() => {
     windowStart: new Date('2026-05-01T00:00:00.000Z'),
     resetAt: new Date('2026-05-01T01:00:00.000Z'),
   });
+  mockGetOpenNote.mockResolvedValue(null);
   mockRecordCitations.mockResolvedValue(undefined);
   // Default: not a catalog question — normal retrieval path.
   mockDetectCatalogIntent.mockReturnValue(null);
@@ -363,7 +374,10 @@ describe('POST /api/chat', () => {
   it('calls assembleContext with the user message', async () => {
     await callPost(makeEvent({ message: 'What is RAG?' }));
 
-    expect(mockAssembleContext).toHaveBeenCalledWith('What is RAG?');
+    expect(mockAssembleContext).toHaveBeenCalledWith('What is RAG?', {
+      previous: null,
+      openNote: null,
+    });
   });
 
   it('records citations for cited slugs (fire-and-forget)', async () => {
@@ -866,6 +880,7 @@ describe('POST /api/chat saving', () => {
       question: QUESTION,
       answer: 'They come home. "Ünïcode"\n\nTwo.',
       sources,
+      noteSlug: null,
       askedAt: expect.any(Date),
     });
     expect(saved.sessionHash).toMatch(/^[a-f0-9]{64}$/);
@@ -1057,6 +1072,218 @@ describe('POST /api/chat saving', () => {
       '[chat] Retrieval error:',
       'Database query failed: fetch failed',
     );
+  });
+});
+
+describe('POST /api/chat in a conversation', () => {
+  const SOURCES = [{ slug: 'pigeons', title: 'Homing Pigeons', snippet: 'They come home.' }];
+  const OPEN_NOTE = { slug: 'pigeons', title: 'Homing Pigeons', takeaway: 'They come home.', embedding: [9] };
+  /** In an earlier answer only. No note says it. */
+  const OLD_CLAIM = 'Pigeons can read maps.';
+
+  function saved(question: string, answer: string, sources = SOURCES): SavedChatMessage[] {
+    const base = { noteSlug: null, createdAt: new Date() };
+    return [
+      { role: 'user', content: question, extras: null, ...base },
+      { role: 'assistant', content: answer, extras: sources.length > 0 ? { sources } : null, ...base },
+    ];
+  }
+
+  const ask = (message: string, noteSlug?: unknown) =>
+    callPost(makeEvent({ message, noteSlug }, createCookies({ chat_session: TOKEN_A })));
+  const sentMessages = () => mockStreamChatCompletion.mock.calls[0][0];
+
+  let errors: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockStreamChatCompletion.mockImplementation(async () => makeUpstreamStream('An answer.'));
+  });
+  afterEach(() => {
+    expect(JSON.stringify(errors.mock.calls)).not.toMatch(/pigeon/i);
+    errors.mockRestore();
+    vi.unstubAllGlobals();
+    delete mockEnv.OPENROUTER_API_KEY;
+  });
+
+  /** The real search and prompt assembly over one published passage. */
+  async function useRealRetrieval() {
+    const real = await vi.importActual<typeof import('$lib/server/chat')>('$lib/server/chat');
+    mockAssembleContext.mockImplementation(real.assembleContext);
+    mockHasSufficientCoverage.mockImplementation(real.hasSufficientCoverage);
+    mockBuildChatSources.mockImplementation(real.buildChatSources);
+    vi.mocked(embedText).mockImplementation(async (query) => (query.includes('Homing') ? [1] : [2]));
+    vi.mocked(searchNotesByLexical).mockResolvedValue([]);
+    vi.mocked(searchChunksBySimilarity).mockImplementation(async ([kind]) => [
+      {
+        id: 1,
+        noteSlug: 'pigeons',
+        noteTitle: 'Homing Pigeons',
+        sectionHeading: null,
+        sectionIndex: 0,
+        chunkIndex: 0,
+        chunkText: 'Pigeons find their way home.',
+        distance: kind === 2 ? 0.9 : 0.3,
+      },
+    ]);
+  }
+
+  it('sends earlier messages as turns before the question, and evidence only with the question', async () => {
+    await useRealRetrieval();
+    mockListChatMessages.mockResolvedValue([
+      ...saved('Hello', 'Hey.', []),
+      ...saved('What do you know about homing pigeons?', OLD_CLAIM),
+    ]);
+
+    const res = await ask('How do they do that?');
+
+    expect(await readStreamBody(res)).toContain('"sources":[{"slug":"pigeons"');
+    const messages = sentMessages();
+    expect(messages.slice(0, -1)).toEqual([
+      { role: 'system', content: 'Test system prompt.' },
+      { role: 'user', content: 'Hello' },
+      { role: 'assistant', content: 'Hey.' },
+      { role: 'user', content: 'What do you know about homing pigeons?' },
+      { role: 'assistant', content: OLD_CLAIM },
+    ]);
+    // The evidence is what was retrieved now, so the old claim isn't in it.
+    expect(messages[messages.length - 1]).toEqual({
+      role: 'user',
+      content:
+        'Retrieved notes:\n\nSlug: pigeons\nTitle: Homing Pigeons\n' +
+        'Evidence to paraphrase (rewrite in your own words, do not copy wording): Pigeons find their way home.' +
+        '\n\nUser question: How do they do that?',
+    });
+  });
+
+  it('sends no more than 8 earlier messages and 6,000 characters of them', async () => {
+    mockListChatMessages.mockResolvedValue(
+      Array.from({ length: 50 }, (_, i) => saved(`${i} `.padEnd(900, 'q'), 'a'.repeat(3000))).flat(),
+    );
+
+    await ask('And then?');
+
+    const earlier = sentMessages().slice(1, -1);
+    expect(earlier.map((turn) => turn.role)).toEqual(['user', 'assistant', 'user', 'assistant', 'user', 'assistant']);
+    expect(earlier[0].content).toMatch(/^47 /);
+    expect(earlier.map((turn) => turn.content).join('').length).toBeLessThanOrEqual(6000);
+  });
+
+  it('follows up on the last real question, not on small talk', async () => {
+    mockListChatMessages.mockResolvedValue([
+      ...saved('What do you know about homing pigeons?', 'A lot.'),
+      ...saved('Thanks!', 'Anytime.', []),
+    ]);
+
+    await ask('How do they do that?');
+
+    expect(mockAssembleContext.mock.calls[0][1]?.previous).toMatchObject({
+      question: 'What do you know about homing pigeons?',
+      notes: SOURCES,
+    });
+  });
+
+  it('answers "what is this note about?" from the open note, and saves which one it was', async () => {
+    await useRealRetrieval();
+    mockGetOpenNote.mockResolvedValue(OPEN_NOTE);
+
+    await readStreamBody(await ask('What is this note about?', 'pigeons'));
+
+    expect(mockGetOpenNote).toHaveBeenCalledWith('pigeons');
+    expect(sentMessages()[1].content).toMatch(/^Open note: "Homing Pigeons" \(slug: pigeons\)/);
+    expect(mockSaveChatExchange.mock.calls[0][0].noteSlug).toBe('pigeons');
+  });
+
+  it.each([
+    ['curated', 'How does this site work?', () => {}],
+    ['social', 'hello', () => {}],
+    ['catalog', 'What is your latest note?', () => mockDetectCatalogIntent.mockReturnValue('recent')],
+  ])('keeps the %s lane as it was: no earlier turns, no search', async (_name, message, arrange) => {
+    arrange();
+    mockGetOpenNote.mockResolvedValue(OPEN_NOTE);
+    mockListChatMessages.mockResolvedValue(saved('What about pigeons?', OLD_CLAIM));
+
+    await readStreamBody(await ask(message, 'pigeons'));
+
+    expect(mockListChatMessages).not.toHaveBeenCalled();
+    expect(mockAssembleContext).not.toHaveBeenCalled();
+    expect(JSON.stringify(mockStreamChatCompletion.mock.calls)).not.toContain(OLD_CLAIM);
+    expect(mockSaveChatExchange.mock.calls[0][0].noteSlug).toBe('pigeons');
+  });
+
+  it('treats an unknown, draft or malformed noteSlug exactly like none', async () => {
+    await useRealRetrieval();
+    const outcome = async (noteSlug?: unknown) => {
+      vi.clearAllMocks();
+      const res = await ask('What does this note say about Homing Pigeons?', noteSlug);
+      const body = await readStreamBody(res);
+      return JSON.stringify([
+        res.status,
+        [...res.headers],
+        body,
+        { ...mockSaveChatExchange.mock.calls[0][0], askedAt: null },
+        mockAssembleContext.mock.calls,
+        mockStreamChatCompletion.mock.calls[0][0],
+        errors.mock.calls,
+      ]);
+    };
+    const without = await outcome();
+
+    // `getOpenNote` gives null for a draft and for a slug that doesn't exist.
+    expect(await outcome('secret-draft')).toBe(without);
+    expect(mockGetOpenNote).toHaveBeenCalledTimes(1);
+    for (const malformed of ["x' OR 1=1", '../admin', '', 7, null, {}, ['pigeons']]) {
+      expect(await outcome(malformed)).toBe(without);
+      expect(mockGetOpenNote).not.toHaveBeenCalled();
+    }
+  });
+
+  it('still answers when the earlier messages or the open note cannot be loaded', async () => {
+    const failure = new DrizzleQueryError('select', ['pigeons'], new Error('fetch failed'));
+    mockListChatMessages.mockRejectedValue(failure);
+    mockGetOpenNote.mockRejectedValue(failure);
+
+    const res = await ask('What about pigeons?', 'pigeons');
+
+    expect(await readStreamBody(res)).toContain('An answer.');
+    expect(mockAssembleContext).toHaveBeenCalledWith('What about pigeons?', { previous: null, openNote: null });
+    expect(errors.mock.calls.map(([, reason]) => reason)).toEqual(Array(2).fill('Database query failed: fetch failed'));
+  });
+
+  it('does not keep a finished answer open for an open note that is slow to look up', async () => {
+    vi.useFakeTimers();
+    try {
+      mockGetOpenNote.mockReturnValue(new Promise(() => {}));
+      const body = ask('hello', 'pigeons').then(readStreamBody);
+      await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1));
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(await body).toContain('I can chat');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('makes one model request for a follow-up, one more only if the first model fails, and none when nothing is covered', async () => {
+    await useRealRetrieval();
+    const real = await vi.importActual<typeof import('$lib/server/ai/openrouter')>('$lib/server/ai/openrouter');
+    mockStreamChatCompletion.mockImplementation(real.streamChatCompletion);
+    mockEnv.OPENROUTER_API_KEY = 'test-key';
+    mockListChatMessages.mockResolvedValue(saved('What do you know about homing pigeons?', OLD_CLAIM));
+    mockGetOpenNote.mockResolvedValue(OPEN_NOTE);
+    const answer = () =>
+      new Response('data: {"choices":[{"delta":{"content":"Home."}}]}\n\ndata: [DONE]\n\n');
+    const requests = async (message: string, ...replies: (() => Response)[]) => {
+      const fetchMock = vi.fn();
+      for (const reply of replies) fetchMock.mockImplementationOnce(async () => reply());
+      vi.stubGlobal('fetch', fetchMock);
+      const res = await ask(message, 'pigeons');
+      await readStreamBody(res);
+      return fetchMock.mock.calls.length;
+    };
+
+    expect(await requests('How do they do that?', answer)).toBe(1);
+    expect(await requests('What is this note about?', answer)).toBe(1);
+    expect(await requests('Why?', () => new Response('', { status: 429 }), answer)).toBe(2);
+    expect(await requests('What is the best pasta recipe?')).toBe(0);
   });
 });
 

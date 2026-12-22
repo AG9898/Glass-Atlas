@@ -96,6 +96,15 @@ export type RetrievedNoteChunk = {
   distance: number;
 };
 
+/** The note a chat visitor is reading. Always a published one. */
+export type OpenNote = {
+  slug: string;
+  title: string;
+  takeaway: string | null;
+  /** Null while the semantic index is out of date, because its passages are too. */
+  embedding: number[] | null;
+};
+
 export type ConsumeChatRateLimitInput = {
   sessionHash: string;
   maxMessages: number;
@@ -226,6 +235,27 @@ export async function listPublishedNoteCatalog(): Promise<PublishedNoteCatalogEn
 export async function getNoteBySlug(slug: string): Promise<Note | null> {
   const [row] = await db.select().from(notes).where(eq(notes.slug, slug));
   return row ? toNote(row) : null;
+}
+
+/** The published note with this slug. A draft gives null, exactly like a slug that doesn't exist. */
+export async function getOpenNote(slug: string): Promise<OpenNote | null> {
+  const [row] = await db
+    .select({
+      slug: notes.slug,
+      title: notes.title,
+      takeaway: notes.takeaway,
+      embedding: notes.embedding,
+      semanticIndexStatus: notes.semanticIndexStatus,
+      semanticIndexedAt: notes.semanticIndexedAt,
+      semanticIndexSourceUpdatedAt: notes.semanticIndexSourceUpdatedAt,
+      updatedAt: notes.updatedAt,
+    })
+    .from(notes)
+    .where(and(eq(notes.slug, slug), eq(notes.status, 'published')));
+  if (!row) return null;
+
+  const { title, takeaway } = row;
+  return { slug: row.slug, title, takeaway, embedding: hasCurrentSemanticIndex(row) ? row.embedding : null };
 }
 
 /** Inserts a new note and syncs its wiki-links. Returns the created note. */
@@ -722,10 +752,11 @@ export async function getNoteChunkCount(noteSlug: string): Promise<number> {
   return row?.value ?? 0;
 }
 
-/** Cosine similarity search over published note chunks. */
+/** Cosine similarity search over published note chunks, or over one note's with `noteSlug`. */
 export async function searchChunksBySimilarity(
   embedding: number[],
   limit: number,
+  noteSlug?: string,
 ): Promise<RetrievedNoteChunk[]> {
   const safeLimit = Math.max(0, Math.floor(limit));
   if (safeLimit === 0) return [];
@@ -744,7 +775,13 @@ export async function searchChunksBySimilarity(
     })
     .from(noteChunks)
     .innerJoin(notes, eq(noteChunks.noteSlug, notes.slug))
-    .where(and(eq(notes.status, 'published'), currentSemanticIndexCondition()))
+    .where(
+      and(
+        eq(notes.status, 'published'),
+        currentSemanticIndexCondition(),
+        noteSlug === undefined ? undefined : eq(noteChunks.noteSlug, noteSlug),
+      ),
+    )
     .orderBy(sql`${noteChunks.embedding} <=> ${vectorLiteral}::vector`)
     .limit(safeLimit);
 

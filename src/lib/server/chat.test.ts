@@ -433,6 +433,188 @@ describe('assembleContext — confidence tiers', () => {
   });
 });
 
+/**
+ * Follow-ups. Distances are the ones measured on the published notes
+ * (2026-12-22): a question's own, and with the previous question and titles added.
+ */
+describe('assembleContext in a conversation', () => {
+  const DOCS = { slug: 'docs', title: 'Documentation Is Agent Infrastructure' };
+  const previous = { question: 'Why does documentation matter?', notes: [DOCS] };
+  const openNote = { ...DOCS, takeaway: 'Repo docs are for agents too.', embedding: [9] };
+
+  /** Which notes each search finds, best first. "With previous" is any query of more than one line. */
+  function arrange(alone: [string, number][], withPrevious: [string, number][] = [['docs', 0.36]]) {
+    const chunks = (found: [string, number][]) =>
+      found.map(([slug, distance], i) => ({
+        ...chunkA1,
+        id: i,
+        noteSlug: slug,
+        noteTitle: slug === 'docs' ? DOCS.title : `Title of ${slug}`,
+        chunkText: `Passage from ${slug}.`,
+        distance,
+      }));
+    mockEmbedText.mockImplementation(async (query) => (query.includes('\n') ? [2] : [1]));
+    mockSearchChunks.mockImplementation(async ([kind], _limit, slug) => {
+      if (slug) return chunks([[slug, kind === 9 ? 0.35 : 0.6]]);
+      return chunks(kind === 2 ? withPrevious : alone);
+    });
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockSearchLexical.mockResolvedValue([]);
+  });
+
+  it('searches for a question that only points back with the previous question and titles', async () => {
+    arrange([['terminal', 0.8]]);
+
+    const result = await assembleContext('what about the second one?', { previous });
+
+    expect(result.citedSlugs).toEqual(['docs']);
+    expect(result.confidence.tier).toBe('high');
+    expect(mockEmbedText.mock.calls).toEqual([
+      ['what about the second one?\nWhy does documentation matter?\nDocumentation Is Agent Infrastructure'],
+    ]);
+  });
+
+  it('answers a follow-up that matched nothing by itself, but as limited coverage', async () => {
+    arrange([['persistent', 0.756]]);
+
+    const result = await assembleContext('Any downsides?', { previous });
+
+    expect(result.citedSlugs).toEqual(['docs']);
+    expect(result.confidence.tier).toBe('borderline');
+  });
+
+  it('keeps the best note of the question itself beside the notes just discussed', async () => {
+    arrange([['loop', 0.651]], [['docs', 0.36], ['integration', 0.4]]);
+    const vague = await assembleContext('Does that work for a small team?', { previous });
+    expect(vague.citedSlugs).toEqual(['docs', 'loop', 'integration']);
+    expect(vague.confidence.tier).toBe('borderline');
+
+    arrange([['context', 0.479]]);
+    const compare = await assembleContext('How does that compare with infinite context?', { previous });
+    expect(compare.citedSlugs).toEqual(['context', 'docs']);
+    expect(compare.confidence.tier).toBe('high');
+  });
+
+  it('never lists a note twice or goes over five notes', async () => {
+    const five: [string, number][] = [['docs', 0.3], ['a', 0.31], ['b', 0.32], ['c', 0.33], ['loop', 0.34]];
+    arrange([['loop', 0.6]], five);
+
+    const { citedSlugs } = await assembleContext('Does that scale?', { previous });
+
+    expect(citedSlugs).toEqual(['docs', 'loop', 'a', 'b', 'c']);
+  });
+
+  it.each([
+    ['What do you think about infinite context windows?', 'context', 0.481, 'high'],
+    ['Do you prefer the terminal or an app?', 'terminal', 0.52, 'borderline'],
+    ['Tell me about MCP', 'integration', 0.65, 'borderline'],
+    ['Infinite context windows?', 'context', 0.45, 'high'],
+  ])('leaves the notes just discussed out of a new topic: %s', async (question, slug, distance, tier) => {
+    arrange([[slug, distance]]);
+
+    const result = await assembleContext(question, { previous });
+
+    expect(result.citedSlugs).toEqual([slug]);
+    expect(result.confidence.tier).toBe(tier);
+  });
+
+  it('reads a question that points nowhere as a follow-up only if the last note is the closest one', async () => {
+    const question = 'What tools are needed for the server?';
+    arrange([['docs', 0.706]]);
+    expect(hasSufficientCoverage(await assembleContext(question, { previous }))).toBe(true);
+    arrange([['loop', 0.706]]);
+    expect(hasSufficientCoverage(await assembleContext(question, { previous }))).toBe(false);
+  });
+
+  it.each([
+    ['What is the best pasta recipe for a weeknight dinner?', 0.902],
+    ['Pasta recipes?', 0.897],
+    ['Is it going to rain tomorrow?', 0.899],
+    ['How long does it take to boil an egg?', 0.945],
+  ])('still finds nothing for an unrelated question: %s', async (question, distance) => {
+    arrange([['docs', distance]]);
+
+    for (const situation of [{ previous }, { openNote }, { previous, openNote }]) {
+      expect(hasSufficientCoverage(await assembleContext(question, situation))).toBe(false);
+    }
+  });
+
+  it('finds nothing for a follow-up to a question that was not covered', async () => {
+    arrange([['loop', 0.8]], [['loop', 0.9]]);
+    const pasta = { question: 'What is the best pasta recipe?', notes: [] };
+
+    for (const question of ['why?', 'Any downsides?']) {
+      const result = await assembleContext(question, { previous: pasta });
+      expect(hasSufficientCoverage(result)).toBe(false);
+    }
+  });
+
+  it('answers "what is this note about?" from the open note alone, with no search', async () => {
+    arrange([['inspiration', 0.553]]);
+
+    for (const situation of [{ openNote }, { openNote, previous }]) {
+      const result = await assembleContext('What is this note about?', situation);
+      expect(hasSufficientCoverage(result)).toBe(true);
+      expect(result.confidence.tier).toBe('high');
+      expect(result.citedNotes).toEqual([{ ...DOCS, snippet: 'Passage from docs.' }]);
+      expect(result.context).toBe(
+        'Open note: "Documentation Is Agent Infrastructure" (slug: docs). The visitor is reading it now.\n\n' +
+          'Retrieved notes:\n\nSlug: docs\nTitle: Documentation Is Agent Infrastructure\n' +
+          'Takeaway to synthesize: Repo docs are for agents too.\nSection: Overview\n' +
+          'Evidence to paraphrase (rewrite in your own words, do not copy wording): Passage from docs.',
+      );
+    }
+    expect(mockEmbedText).not.toHaveBeenCalled();
+    expect(mockSearchChunks).toHaveBeenCalledWith([9], 2, 'docs');
+  });
+
+  it('uses only the takeaway of an open note whose index is out of date', async () => {
+    const result = await assembleContext('What is this note about?', {
+      openNote: { ...openNote, embedding: null },
+    });
+
+    expect(mockSearchChunks).not.toHaveBeenCalled();
+    expect(result.context).toContain('Repo docs are for agents too.');
+    expect(hasSufficientCoverage(result)).toBe(true);
+  });
+
+  it('adds another note to a "this note" question only for a clear match', async () => {
+    arrange([['integration', 0.588]]);
+    const security = await assembleContext('What does this note say about security?', { openNote });
+    expect(security.citedSlugs).toEqual(['docs']);
+    expect(security.confidence.tier).toBe('borderline');
+
+    arrange([['loop', 0.36]]);
+    const compare = await assembleContext('How does this note differ from The Loop?', { openNote });
+    expect(compare.citedSlugs).toEqual(['docs', 'loop']);
+  });
+
+  it('gives the model the open note with any other answer, but cites it only if it was found', async () => {
+    arrange([['context', 0.481]]);
+    const elsewhere = await assembleContext('What about infinite context windows?', { openNote });
+    expect(elsewhere.citedSlugs).toEqual(['context']);
+    expect(elsewhere.context).toContain('Open note: "Documentation Is Agent Infrastructure"');
+    expect(elsewhere.context).toContain('Passage from docs.');
+
+    arrange([['context', 0.481], ['docs', 0.49]]);
+    const both = await assembleContext('What about infinite context windows?', { openNote });
+    expect(both.citedSlugs).toEqual(['context', 'docs']);
+    expect(both.context.match(/Slug: docs/g)).toHaveLength(1);
+  });
+
+  it('takes the open note as the subject when the conversation has not started', async () => {
+    arrange([['loop', 0.651]]);
+
+    const result = await assembleContext('Does that work for a small team?', { openNote });
+
+    expect(mockEmbedText).toHaveBeenCalledWith(`Does that work for a small team?\n${DOCS.title}`);
+    expect(result.citedSlugs).toEqual(['docs', 'loop']);
+  });
+});
+
 describe('buildSemanticSearchQuery', () => {
   it('adds site-specific aliases for common creator and AI phrasing', () => {
     const result = buildSemanticSearchQuery("How does Aden use RAG and LLM's on this site?");

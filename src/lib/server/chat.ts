@@ -1,10 +1,14 @@
 import { embedText } from './embeddings';
 import { searchChunksBySimilarity, searchNotesByLexical } from './db/notes';
-import type { RetrievedNoteChunk, RetrievedLexicalNote } from './db/notes';
+import type { OpenNote, RetrievedNoteChunk, RetrievedLexicalNote } from './db/notes';
+import { readQuestion, type PreviousQuestion } from './chat-follow-up';
 import { isSafeNoteSlug, buildSourceSnippet } from '$lib/utils/chat-format';
 
 /** Maximum number of chunk candidates to retrieve from pgvector. */
 const CHUNK_CANDIDATES = 20;
+
+/** More for a follow-up, so one long note can't crowd out the others just discussed. */
+const FOLLOW_UP_CHUNK_CANDIDATES = 60;
 
 /** Maximum lexical note candidates to retrieve per query. */
 const LEXICAL_CANDIDATES = 10;
@@ -26,6 +30,13 @@ export const SEMANTIC_CONFIDENCE_THRESHOLDS = {
   highMaxDistance: 0.5,
   borderlineMaxDistance: 0.68,
 } as const;
+
+/**
+ * A question further than this from every note has nothing to do with them, so
+ * it is never read as a follow-up. Measured on the published notes: unrelated
+ * questions start at 0.90, and real follow-ups end at 0.80.
+ */
+const FOLLOW_UP_MAX_DISTANCE = 0.85;
 
 export type CitedNote = {
   /** URL-safe slug identifying the note. */
@@ -136,41 +147,172 @@ export function buildChatSources(citedNotes: CitedNote[]): ChatSource[] {
   return citedNotes.filter((note) => isSafeNoteSlug(note.slug) && note.snippet.length > 0);
 }
 
+/** A note as evidence: its best passages, its takeaway, or both. */
+type NoteEvidence = {
+  slug: string;
+  title: string;
+  takeaway: string | null;
+  chunks: RetrievedNoteChunk[];
+};
+
+type SearchResult = {
+  queryEmbedding: number[];
+  /** Best first, at most MAX_NOTES_IN_CONTEXT. */
+  notes: NoteEvidence[];
+  confidence: RetrievalConfidence;
+};
+
+/**
+ * Finds the evidence for a question.
+ *
+ * `previous` is the visitor's last question and the notes its answer used. It
+ * lets a follow-up be searched for with its context; see `searchInContext`.
+ * `openNote` is the note the visitor is reading. "This note" questions are
+ * answered from it. Otherwise its two best passages are added to whatever was
+ * found, but it isn't cited unless the search found it too.
+ *
+ * Full note bodies are never passed to the LLM — only a takeaway and at most
+ * two passages per note. Context labels deliberately frame retrieved text as
+ * evidence to paraphrase rather than prose to copy.
+ */
+export async function assembleContext(
+  question: string,
+  {
+    previous = null,
+    openNote = null,
+  }: { previous?: PreviousQuestion | null; openNote?: OpenNote | null } = {},
+): Promise<AssembledContext> {
+  const { hasTopic, asksAboutOpenNote } = readQuestion(question, previous !== null);
+
+  if (openNote && asksAboutOpenNote) return assembleOpenNoteContext(question, openNote, hasTopic);
+
+  // With no conversation yet, "does it scale?" on a note page is about that note.
+  const context = previous ?? (openNote && { question: '', notes: [openNote] });
+  const { notes, confidence, queryEmbedding } = await searchInContext(question, context);
+  if (!openNote || confidence.tier === 'low') return buildContext(notes, confidence);
+
+  const reading = await findOpenNoteEvidence(openNote, queryEmbedding);
+  const wasFound = notes.some((note) => note.slug === openNote.slug);
+  return buildContext(
+    wasFound ? notes.map((note) => (note.slug === openNote.slug ? reading : note)) : notes,
+    confidence,
+    { openNote, uncited: wasFound ? [] : [reading] },
+  );
+}
+
+/** Evidence for a question about the note on screen, which always counts as covered. */
+async function assembleOpenNoteContext(
+  question: string,
+  openNote: OpenNote,
+  hasTopic: boolean,
+): Promise<AssembledContext> {
+  if (!hasTopic) {
+    // "What is this note about?" matches no passage in particular, so take the
+    // ones closest to the note as a whole.
+    const reading = await findOpenNoteEvidence(openNote, openNote.embedding);
+    const confidence: RetrievalConfidence = {
+      tier: 'high',
+      bestSemanticDistance: reading.chunks[0]?.distance ?? null,
+      lexicalMatchCount: 0,
+    };
+    return buildContext([reading], confidence, { openNote });
+  }
+
+  const found = await search(question);
+  const reading = await findOpenNoteEvidence(openNote, found.queryEmbedding);
+  const own = classifyRetrievalConfidence(reading.chunks, found.confidence.lexicalMatchCount);
+  // A clear match elsewhere is there to compare with: "how does this note differ from…".
+  const other = found.confidence.tier === 'high' ? found.notes[0] : undefined;
+  return buildContext(
+    other && other.slug !== openNote.slug ? [reading, other] : [reading],
+    { ...own, tier: own.tier === 'high' ? 'high' : 'borderline' },
+    { openNote },
+  );
+}
+
+async function findOpenNoteEvidence(
+  { slug, title, takeaway }: OpenNote,
+  embedding: number[] | null,
+): Promise<NoteEvidence> {
+  const chunks = embedding
+    ? await searchChunksBySimilarity(embedding, MAX_CHUNKS_PER_NOTE, slug)
+    : [];
+  return { slug, title, takeaway, chunks };
+}
+
+/**
+ * Searches for a question, and again with the previous question and the titles
+ * of the notes it used when it looks like a follow-up.
+ *
+ * The two distances can't be compared: adding titles brings any question close
+ * to those notes, even one about pasta. So the question on its own decides.
+ * Whichever search is preferred, the other's best note is kept beside it when
+ * the visitor may mean both ("how does that compare with…").
+ */
+async function searchInContext(
+  question: string,
+  previous: PreviousQuestion | null,
+): Promise<SearchResult> {
+  if (!previous) return search(question);
+
+  const { hasTopic, refersBack, isShort } = readQuestion(question, true);
+  const titles = previous.notes.map((note) => note.title);
+  const searchWithPrevious = () =>
+    search(
+      [question, previous.question, ...titles].filter(Boolean).join('\n'),
+      FOLLOW_UP_CHUNK_CANDIDATES,
+    );
+
+  if (!hasTopic) return searchWithPrevious();
+
+  const pointsBack = refersBack || isShort;
+  const [alone, together] = await Promise.all([
+    search(question),
+    pointsBack ? searchWithPrevious() : null,
+  ]);
+  const { tier, bestSemanticDistance } = alone.confidence;
+
+  if (bestSemanticDistance === null || bestSemanticDistance > FOLLOW_UP_MAX_DISTANCE) return alone;
+  if (tier === 'high' && !refersBack) return alone;
+  // Nothing points back, but the closest note is the one the last answer was about.
+  if (!pointsBack && alone.notes[0].slug !== previous.notes[0]?.slug) return alone;
+
+  const followUp = together ?? (await searchWithPrevious());
+  if (followUp.confidence.tier === 'low') return alone;
+  if (tier === 'high') return withSecondNote(alone, followUp.notes[0]);
+
+  return {
+    ...(tier === 'borderline' ? withSecondNote(followUp, alone.notes[0]) : followUp),
+    // The question itself matched no note well, so the answer has to say so.
+    confidence: { ...followUp.confidence, tier: 'borderline' },
+  };
+}
+
+function withSecondNote(result: SearchResult, second: NoteEvidence): SearchResult {
+  const [first, ...rest] = result.notes;
+  if (first.slug === second.slug) return result;
+  const others = rest.filter((note) => note.slug !== second.slug);
+  return { ...result, notes: [first, second, ...others].slice(0, MAX_NOTES_IN_CONTEXT) };
+}
+
 /**
  * Embeds `query`, then runs semantic (pgvector cosine) and lexical/topic
  * (title/tags/category ILIKE) retrieval in parallel against published notes.
  * Candidate sets are fused: semantic chunks are grouped by note and ranked by
  * best-chunk cosine distance; lexical-only notes (not already in the semantic
  * set) are appended in lexical order. The combined list is capped at
- * MAX_NOTES_IN_CONTEXT distinct notes.
- *
- * Full note bodies are never passed to the LLM — only bounded evidence for
- * synthesis is included per semantic note; lexical-only notes contribute only
- * their title and takeaway line. Context labels deliberately frame retrieved
- * text as evidence to paraphrase rather than prose to copy.
+ * MAX_NOTES_IN_CONTEXT distinct notes. Lexical-only notes contribute only
+ * their title and takeaway line.
  */
-export async function assembleContext(query: string): Promise<AssembledContext> {
+async function search(query: string, chunkCandidates = CHUNK_CANDIDATES): Promise<SearchResult> {
   const semanticQuery = buildSemanticSearchQuery(query);
   const queryEmbedding = await embedText(semanticQuery);
 
   // Run both retrieval branches in parallel for latency efficiency.
   const [chunks, lexicalNotes] = await Promise.all([
-    searchChunksBySimilarity(queryEmbedding, CHUNK_CANDIDATES),
+    searchChunksBySimilarity(queryEmbedding, chunkCandidates),
     searchNotesByLexical(query, LEXICAL_CANDIDATES),
   ]);
-
-  if (chunks.length === 0 && lexicalNotes.length === 0) {
-    return {
-      context: '',
-      citedSlugs: [],
-      citedNotes: [],
-      confidence: {
-        tier: 'low',
-        bestSemanticDistance: null,
-        lexicalMatchCount: 0,
-      },
-    };
-  }
 
   // ----- Semantic candidate set -----
   // Group chunks by note slug in cosine-distance order (best first).
@@ -197,37 +339,44 @@ export async function assembleContext(query: string): Promise<AssembledContext> 
     }
   }
 
-  // ----- Assemble context -----
-  const snippets: string[] = [];
-  const citedNotes: CitedNote[] = [];
-
-  // Semantic entries first (ranked by cosine similarity).
-  for (const [slug, noteChunks] of chunksBySlug) {
-    snippets.push(formatChunkSnippet(slug, noteChunks));
-    citedNotes.push({
-      slug,
-      title: noteChunks[0].noteTitle,
-      snippet: buildSourceSnippet(noteChunks[0].chunkText),
-    });
-  }
-
-  // Lexical-only entries appended after semantic entries.
-  for (const note of lexicalOnlyNotes) {
-    snippets.push(formatLexicalSnippet(note));
-    citedNotes.push({
-      slug: note.slug,
-      title: note.title,
-      snippet: buildSourceSnippet(note.takeaway ?? note.title),
-    });
-  }
-
-  const context = `Retrieved notes:\n\n${snippets.join('\n\n---\n\n')}`;
-  const citedSlugs = citedNotes.map((n) => n.slug);
   return {
-    context,
-    citedSlugs,
-    citedNotes,
+    queryEmbedding,
+    notes: [
+      ...[...chunksBySlug].map(([slug, noteChunks]) => ({
+        slug,
+        title: noteChunks[0].noteTitle,
+        takeaway: null,
+        chunks: noteChunks,
+      })),
+      ...lexicalOnlyNotes.map(({ slug, title, takeaway }) => ({ slug, title, takeaway, chunks: [] })),
+    ],
     confidence: classifyRetrievalConfidence(chunks, lexicalNotes.length),
+  };
+}
+
+/** Writes the evidence as one prompt block. `uncited` notes are in it but not in the sources. */
+function buildContext(
+  notes: NoteEvidence[],
+  confidence: RetrievalConfidence,
+  { openNote, uncited = [] }: { openNote?: OpenNote; uncited?: NoteEvidence[] } = {},
+): AssembledContext {
+  if (notes.length === 0) return { context: '', citedSlugs: [], citedNotes: [], confidence };
+
+  const evidence = [...notes, ...uncited].map(formatEvidence).join('\n\n---\n\n');
+  const opening = openNote
+    ? `Open note: "${openNote.title}" (slug: ${openNote.slug}). The visitor is reading it now.\n\n`
+    : '';
+  const citedNotes = notes.map(({ slug, title, takeaway, chunks }) => ({
+    slug,
+    title,
+    snippet: buildSourceSnippet(chunks[0]?.chunkText ?? takeaway ?? title),
+  }));
+
+  return {
+    context: `${opening}Retrieved notes:\n\n${evidence}`,
+    citedSlugs: citedNotes.map((note) => note.slug),
+    citedNotes,
+    confidence,
   };
 }
 
@@ -275,13 +424,14 @@ function classifyRetrievalConfidence(
 }
 
 /**
- * Formats the retrieved chunks for a single note as a compact excerpt block.
- * Includes the note slug, title, and one or more chunk excerpts with their
- * section headings. Never sends the full body.
+ * Formats one note as a compact block: slug, title, takeaway if there is one,
+ * and passages with their section headings. Never sends the full body.
  */
-function formatChunkSnippet(slug: string, chunks: RetrievedNoteChunk[]): string {
-  const { noteTitle } = chunks[0];
-  const lines: string[] = [`Slug: ${slug}`, `Title: ${noteTitle}`];
+function formatEvidence({ slug, title, takeaway, chunks }: NoteEvidence): string {
+  const lines: string[] = [`Slug: ${slug}`, `Title: ${title}`];
+  if (takeaway) {
+    lines.push(`Takeaway to synthesize: ${takeaway}`);
+  }
 
   for (const chunk of chunks) {
     if (chunk.sectionHeading) {
@@ -290,19 +440,6 @@ function formatChunkSnippet(slug: string, chunks: RetrievedNoteChunk[]): string 
     lines.push(`Evidence to paraphrase (rewrite in your own words, do not copy wording): ${chunk.chunkText.trim()}`);
   }
 
-  return lines.join('\n');
-}
-
-/**
- * Formats a lexical-only note match (title + optional takeaway).
- * Used when a note matches lexical/topic search but has no semantic chunks in
- * the top-k cosine results. Never sends the full body.
- */
-function formatLexicalSnippet(note: RetrievedLexicalNote): string {
-  const lines: string[] = [`Slug: ${note.slug}`, `Title: ${note.title}`];
-  if (note.takeaway) {
-    lines.push(`Takeaway to synthesize: ${note.takeaway}`);
-  }
   return lines.join('\n');
 }
 

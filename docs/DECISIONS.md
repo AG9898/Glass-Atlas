@@ -77,6 +77,13 @@ Tracks open questions and resolved design decisions for Glass Atlas.
 **Alternatives rejected:** An always-on index in every prompt was rejected because it changes grounding conditions on paths that currently work, to fix a problem only the low tier has. Extending it to the borderline path was rejected for the same reason. Allowing a hedged one-line answer from a takeaway was rejected because a summary used to answer a question is evidence regardless of hedging, and it would overstate coverage. Two-step re-retrieval (model picks a slug, server fetches that note's chunks, model answers grounded) was rejected for now as the most useful but most expensive option: it adds an LLM round-trip to the slowest path on a provider documented as intermittently failing (RESOLVED-25, `CHAT-08A`) — it remains the natural upgrade if the steer proves valuable. A `sources` popup on this path was rejected because it would redefine source metadata from "notes this answer was grounded in" to "notes that were nearby".
 **Affects:** `src/lib/server/chat.ts`, `src/routes/api/chat/+server.ts`, `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/CONVENTIONS.md`, `docs/TESTING.md`
 **Assumptions recorded:** The index is not filtered by semantic-index freshness, consistent with the catalog lane — so the steer can point at a note that a follow-up question cannot yet answer about, if that note is mid-reindex. The index includes category and tags, since topical surface is what makes a steer accurate, at roughly 15% more block size.
+**Implemented (2026-12-22, `CHAT-09F`):** Until then the site still sent the fixed string. Settled while building it:
+- **Conversation:** the model gets the visitor's earlier questions but not earlier answers, which hold evidence-like text. The open note isn't named either.
+- **Failures:** the fixed reply replaces anything that ends before its first word. After that a reply can't be replaced, so one that breaks off is shown as it is and not saved.
+- **Links:** checked on the server while streaming, on this path only. The other paths still link any well-formed slug the model writes.
+- **Fixed reply:** picks notes by whole tags, not by titles or takeaways, whose everyday words matched the wrong notes.
+- **Index size:** seven notes are about 730 tokens.
+- **Small talk:** matched as whole phrases, because parts of longer questions got a canned reply. "What is this site about?" now reaches the catalog lane, as RESOLVED-27 intended.
 
 ### RESOLVED-27 — Chat Catalog Lane for Collection-Level Questions
 

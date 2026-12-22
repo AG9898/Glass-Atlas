@@ -3097,7 +3097,8 @@
       "priority": "high",
       "group_id": "CHAT",
       "depends_on": [
-        "CHAT-09D"
+        "CHAT-09D",
+        "CHAT-09F"
       ],
       "blocked_by": [],
       "acceptance_criteria": [
@@ -3473,6 +3474,47 @@
         "src/",
         "docs/",
         "package.json"
+      ],
+      "commands": [
+        "npm run test:run",
+        "npm run lint",
+        "npm run check",
+        "npm run build"
+      ]
+    },
+    {
+      "id": "CHAT-09F",
+      "title": "Point to nearby notes when a question is not covered",
+      "description": "Build RESOLVED-28, which was documented but never implemented. When retrieval fails the confidence gate, give the model a metadata index of the published notes and have it point to the closest ones, with a fixed reply built from the same index if the model fails. Never answer the question itself. Also fix the social-intent match for identity questions, which catches any message containing 'what are you', such as 'What are your thoughts on agents?'.",
+      "status": "done",
+      "priority": "high",
+      "group_id": "CHAT",
+      "depends_on": [
+        "CHAT-09C"
+      ],
+      "blocked_by": [],
+      "acceptance_criteria": [
+        "A question no note covers gets a reply that says so plainly and links the closest notes with [[slug|Title]] links, or stops there when nothing is close",
+        "The index holds published-note metadata only, never bodies or chunk text, and drafts never appear in it",
+        "The prompt forbids answering the question from a takeaway, and the not-covered path sends no sources event and records no citations",
+        "A model failure, an empty reply or an error inside the stream gives the fixed reply built from the index",
+        "Each visitor message makes at most one model request, plus the existing fallback retry; the high and borderline paths are unchanged",
+        "'Who are you?' and 'What are you?' still get the introduction, while 'What are your thoughts on agents?' goes through retrieval",
+        "Docs match what shipped"
+      ],
+      "docs": [
+        "docs/ARCHITECTURE.md",
+        "docs/CONVENTIONS.md",
+        "docs/DECISIONS.md",
+        "docs/TESTING.md"
+      ],
+      "files": [
+        "src/lib/server/chat.ts",
+        "src/lib/server/personality.ts",
+        "src/routes/api/chat/+server.ts",
+        "src/lib/server/chat.test.ts",
+        "src/routes/api/chat/chat.test.ts",
+        "src/lib/server/db/notes.ts"
       ],
       "commands": [
         "npm run test:run",

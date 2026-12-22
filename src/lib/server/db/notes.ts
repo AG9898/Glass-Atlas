@@ -48,12 +48,13 @@ export type Note = {
   updatedAt: Date;
 };
 
-/** Published-note metadata row used by the chat catalog lane. */
+/** A published note's metadata, for the chat's catalog and not-covered replies and for the note page. */
 export type PublishedNoteCatalogEntry = {
   slug: string;
   title: string;
   takeaway: string | null;
   category: string | null;
+  tags: string[] | null;
   /** Publication date, falling back to creation date. */
   publishedAt: Date | null;
 };
@@ -212,9 +213,9 @@ export async function listNotes(filter?: ListNotesFilter): Promise<Note[]> {
  * Lightweight metadata listing of published notes, newest first.
  *
  * Powers the chat catalog lane, which answers questions about the collection
- * itself (most recent note, how many notes, what topics exist). Selects only
- * the columns that lane needs — notably not `body` or `embedding` — so a
- * catalog answer never loads full note prose or vectors.
+ * itself (most recent note, how many notes, what topics exist), and the reply
+ * that points to nearby notes when a question is not covered. Never select
+ * `body` or `embedding` here: neither may load full note prose or vectors.
  *
  * Unlike chat retrieval, this is not filtered by semantic-index freshness:
  * it reports what is published on the site, and its fields are read live from
@@ -227,6 +228,7 @@ export async function listPublishedNoteCatalog(): Promise<PublishedNoteCatalogEn
       title: notes.title,
       takeaway: notes.takeaway,
       category: notes.category,
+      tags: notes.tags,
       publishedAt: sql<Date | null>`coalesce(${notes.publishedAt}, ${notes.createdAt})`,
     })
     .from(notes)
@@ -238,6 +240,7 @@ export async function listPublishedNoteCatalog(): Promise<PublishedNoteCatalogEn
     title: row.title,
     takeaway: row.takeaway,
     category: row.category,
+    tags: row.tags,
     publishedAt: row.publishedAt ? new Date(row.publishedAt) : null,
   }));
 }

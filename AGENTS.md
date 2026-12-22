@@ -552,3 +552,6 @@ Searching with the previous question and titles added put "best pasta recipe" at
 
 ### 2026-12-22 — A stored passage can carry the wrong heading
 The code that cuts notes up for search reads `# Something` inside a code block as a heading, so `section_heading` is wrong for the text after it, until the next real heading. Five quotable passages in two published notes have this. For links and anything shown to a visitor, take the section from the note's Markdown, as `chat-components.ts` does. Fixing the cutting itself means reindexing every note.
+
+### 2026-12-22 — A question no note covers now reaches the model, but with nothing to answer from
+This replaces the 2026-05-01 rule that the confidence gate must skip the model. The model gets the published notes' metadata and may only point to notes, so never add a body, a retrieved passage or an earlier answer to that prompt. The adapter counts white space as an answer that has started, so any path with a fixed reply has to wait for the first word before sending anything.

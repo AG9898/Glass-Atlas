@@ -16,13 +16,11 @@ import { searchChunksBySimilarity, searchNotesByLexical } from './db/notes';
 import {
   assembleContext,
   hasSufficientCoverage,
-  buildFallbackResponse,
   buildChatSources,
   buildSemanticSearchQuery,
   detectCatalogIntent,
   buildCatalogContext,
   buildCatalogFallbackResponse,
-  INSUFFICIENT_COVERAGE_RESPONSE,
   SEMANTIC_CONFIDENCE_THRESHOLDS,
 } from './chat';
 
@@ -715,43 +713,6 @@ describe('assembleContext — synthesis prompt wording', () => {
   });
 });
 
-describe('INSUFFICIENT_COVERAGE_RESPONSE', () => {
-  it('is a non-empty string written in first person', () => {
-    expect(typeof INSUFFICIENT_COVERAGE_RESPONSE).toBe('string');
-    expect(INSUFFICIENT_COVERAGE_RESPONSE.length).toBeGreaterThan(0);
-    // The canned response must use first-person voice ("I")
-    expect(INSUFFICIENT_COVERAGE_RESPONSE).toMatch(/\bI\b/);
-  });
-
-  it('does not contain speculative or fabricated content markers', () => {
-    // Must not claim to know or answer from general knowledge
-    const lowerCased = INSUFFICIENT_COVERAGE_RESPONSE.toLowerCase();
-    expect(lowerCased).not.toContain('according to');
-    expect(lowerCased).not.toContain('based on my knowledge');
-  });
-});
-
-describe('buildFallbackResponse', () => {
-  it('returns no-coverage response with a steer when no cited notes are provided', () => {
-    const result = buildFallbackResponse();
-    expect(result).toContain(INSUFFICIENT_COVERAGE_RESPONSE);
-    expect(result).toContain('Try asking for a specific topic');
-  });
-
-  it('omits related-note links so low-confidence nearest neighbors are not surfaced', () => {
-    const result = buildFallbackResponse('tell me about orbital mechanics');
-
-    expect(result).toContain(INSUFFICIENT_COVERAGE_RESPONSE);
-    expect(result).not.toContain('*Related notes:');
-    expect(result).not.toContain('[[');
-  });
-
-  it('uses question-sensitive wording when the user message is a question', () => {
-    const result = buildFallbackResponse('Do you have a note about this?');
-    expect(result).toContain('I have not documented that exact question yet.');
-  });
-});
-
 describe('assembleContext — citedNotes', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -897,6 +858,7 @@ describe('detectCatalogIntent', () => {
     'what articles have you written',
     'What have you written about?',
     'What topics do you cover?',
+    'What is this site about?',
   ])('classifies %j as a listing question', (message) => {
     expect(detectCatalogIntent(message)).toBe('list');
   });

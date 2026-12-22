@@ -10,12 +10,10 @@ vi.mock('$env/dynamic/private', () => ({ env: mockEnv }));
 vi.mock('$lib/server/chat', () => ({
   assembleContext: vi.fn(),
   hasSufficientCoverage: vi.fn(),
-  buildFallbackResponse: vi.fn(),
   buildChatSources: vi.fn(),
   detectCatalogIntent: vi.fn(),
   buildCatalogContext: vi.fn(),
   buildCatalogFallbackResponse: vi.fn(),
-  INSUFFICIENT_COVERAGE_RESPONSE: "I don't have a note on that yet.",
 }));
 
 vi.mock('$lib/server/ai/openrouter', () => ({
@@ -26,7 +24,10 @@ vi.mock('$lib/server/personality', () => ({
   SYSTEM_PROMPT: 'Test system prompt.',
 }));
 
-vi.mock('$lib/server/db/notes', () => ({
+vi.mock('$lib/server/db', () => ({ db: {} }));
+vi.mock('$lib/server/db/notes', async (importOriginal) => ({
+  buildLexicalSearchTerms: (await importOriginal<typeof import('$lib/server/db/notes')>())
+    .buildLexicalSearchTerms,
   consumeChatRateLimit: vi.fn(),
   getOpenNote: vi.fn(),
   listPublishedNoteCatalog: vi.fn(),
@@ -48,7 +49,6 @@ import { DELETE, GET, POST } from './+server';
 import {
   assembleContext,
   hasSufficientCoverage,
-  buildFallbackResponse,
   buildChatSources,
   detectCatalogIntent,
   buildCatalogContext,
@@ -73,7 +73,6 @@ import {
 
 const mockAssembleContext = vi.mocked(assembleContext);
 const mockHasSufficientCoverage = vi.mocked(hasSufficientCoverage);
-const mockBuildFallbackResponse = vi.mocked(buildFallbackResponse);
 const mockBuildChatSources = vi.mocked(buildChatSources);
 const mockStreamChatCompletion = vi.mocked(streamChatCompletion);
 const mockConsumeChatRateLimit = vi.mocked(consumeChatRateLimit);
@@ -168,6 +167,22 @@ async function readStreamBody(res: Response): Promise<string> {
   return raw;
 }
 
+/** Runs the real OpenRouter adapter against one made-up provider reply per model. */
+async function answerWith(...replies: (() => Response)[]) {
+  const real = await vi.importActual<typeof import('$lib/server/ai/openrouter')>(
+    '$lib/server/ai/openrouter',
+  );
+  const fetchMock = vi.fn();
+  for (const reply of replies) fetchMock.mockImplementationOnce(async () => reply());
+  vi.stubGlobal('fetch', fetchMock);
+  mockEnv.OPENROUTER_API_KEY = 'test-key';
+  mockStreamChatCompletion.mockImplementation(real.streamChatCompletion);
+  return fetchMock;
+}
+
+const text = (content: string) => JSON.stringify({ choices: [{ delta: { content } }] });
+const sse = (...events: string[]) => () => new Response(events.map((e) => `data: ${e}\n\n`).join(''));
+
 beforeEach(() => {
   vi.clearAllMocks();
 
@@ -179,8 +194,6 @@ beforeEach(() => {
   });
   // Default: sufficient coverage — normal LLM path
   mockHasSufficientCoverage.mockReturnValue(true);
-  // Default: fallback builder returns the canned response
-  mockBuildFallbackResponse.mockReturnValue("I don't have a note on that yet.");
   // Default: no source metadata attached, so most tests don't need to drain
   // the wrapped stream's upstream reader.
   mockBuildChatSources.mockReturnValue([]);
@@ -520,87 +533,7 @@ describe('POST /api/chat', () => {
     expect(res.headers.get('Content-Type')).toBe('text/event-stream');
   });
 
-  // ----- Confidence-gate / insufficient-coverage fallback -----
-
-  it('returns a 200 SSE stream on low-confidence retrieval without calling the LLM', async () => {
-    mockAssembleContext.mockResolvedValueOnce({
-      context: '',
-      citedSlugs: [],
-      citedNotes: [],
-      confidence: { tier: 'low', bestSemanticDistance: null, lexicalMatchCount: 0 },
-    });
-    mockHasSufficientCoverage.mockReturnValueOnce(false);
-
-    const res = await callPost(makeEvent({ message: 'unknown topic' }));
-
-    expect(res.status).toBe(200);
-    expect(res.headers.get('Content-Type')).toBe('text/event-stream');
-    // LLM must not be called on the low-confidence path
-    expect(mockStreamChatCompletion).not.toHaveBeenCalled();
-  });
-
-  it('passes low-confidence metadata into the confidence gate', async () => {
-    const lowConfidenceContext = {
-      context: 'Retrieved notes:\n\nSlug: distant-note',
-      citedSlugs: ['distant-note'],
-      citedNotes: [{ slug: 'distant-note', title: 'Distant Note', snippet: 'An excerpt.' }],
-      confidence: { tier: 'low' as const, bestSemanticDistance: 0.8, lexicalMatchCount: 0 },
-    };
-    mockAssembleContext.mockResolvedValueOnce(lowConfidenceContext);
-    mockHasSufficientCoverage.mockReturnValueOnce(false);
-
-    await callPost(makeEvent({ message: 'unrelated query' }));
-
-    expect(mockHasSufficientCoverage).toHaveBeenCalledWith(lowConfidenceContext);
-    expect(mockStreamChatCompletion).not.toHaveBeenCalled();
-  });
-
-  it('fallback SSE stream contains the canned insufficient-coverage message', async () => {
-    mockAssembleContext.mockResolvedValueOnce({
-      context: '',
-      citedSlugs: [],
-      citedNotes: [],
-      confidence: { tier: 'low', bestSemanticDistance: null, lexicalMatchCount: 0 },
-    });
-    mockHasSufficientCoverage.mockReturnValueOnce(false);
-
-    const res = await callPost(makeEvent({ message: 'unknown topic' }));
-    const raw = await readStreamBody(res);
-
-    // Must contain the canned response text somewhere in the SSE payload
-    expect(raw).toContain("I don't have a note on that yet.");
-  });
-
-  it('fallback path does not pass low-confidence candidates to buildFallbackResponse', async () => {
-    const relatedNotes = [{ slug: 'rag-pipeline', title: 'RAG Pipeline', snippet: 'An excerpt.' }];
-    mockAssembleContext.mockResolvedValueOnce({
-      context: '',
-      citedSlugs: [],
-      citedNotes: relatedNotes,
-      confidence: { tier: 'low', bestSemanticDistance: null, lexicalMatchCount: 0 },
-    });
-    mockHasSufficientCoverage.mockReturnValueOnce(false);
-
-    await callPost(makeEvent({ message: 'unknown topic' }));
-
-    expect(mockBuildFallbackResponse).toHaveBeenCalledWith('unknown topic');
-    expect(mockBuildFallbackResponse).not.toHaveBeenCalledWith(relatedNotes, 'unknown topic');
-  });
-
-  it('fallback path does not call recordCitations', async () => {
-    mockAssembleContext.mockResolvedValueOnce({
-      context: '',
-      citedSlugs: [],
-      citedNotes: [],
-      confidence: { tier: 'low', bestSemanticDistance: null, lexicalMatchCount: 0 },
-    });
-    mockHasSufficientCoverage.mockReturnValueOnce(false);
-
-    await callPost(makeEvent({ message: 'unknown topic' }));
-    await Promise.resolve();
-
-    expect(mockRecordCitations).not.toHaveBeenCalled();
-  });
+  // ----- Confidence gate -----
 
   it('high-confidence path still calls the LLM', async () => {
     // Default mocks: assembleContext returns context + slug, hasSufficientCoverage returns true
@@ -707,20 +640,6 @@ describe('POST /api/chat', () => {
     const raw = await readStreamBody(res);
 
     expect(raw).not.toContain('"sources"');
-  });
-
-  it('never calls buildChatSources on the low-confidence fallback path', async () => {
-    mockAssembleContext.mockResolvedValueOnce({
-      context: '',
-      citedSlugs: [],
-      citedNotes: [],
-      confidence: { tier: 'low', bestSemanticDistance: null, lexicalMatchCount: 0 },
-    });
-    mockHasSufficientCoverage.mockReturnValueOnce(false);
-
-    await callPost(makeEvent({ message: 'unknown topic' }));
-
-    expect(mockBuildChatSources).not.toHaveBeenCalled();
   });
 
   it('never calls buildChatSources on the social-intent lane', async () => {
@@ -831,27 +750,249 @@ describe('POST /api/chat catalog lane', () => {
 const TOKEN_A = 'a'.repeat(32);
 const TOKEN_B = 'b'.repeat(32);
 
+const PUBLISHED = [
+  {
+    slug: 'homing',
+    title: 'Homing',
+    takeaway: 'They always come home.',
+    category: 'process',
+    tags: ['pigeons'],
+    publishedAt: new Date('2026-09-18T00:00:00.000Z'),
+  },
+  { slug: 'nests', title: 'Nests', takeaway: null, category: null, tags: ['nests'], publishedAt: null },
+];
+
+describe('POST /api/chat small talk', () => {
+  it.each([
+    ['Who are you?', 'What are your thoughts on agents?', 'I am the Glass Atlas assistant'],
+    ['What are you?', 'Who are you writing these notes for?', 'I am the Glass Atlas assistant'],
+    ['Hi! Who are you?', 'Hi, what are you building right now?', 'I am the Glass Atlas assistant'],
+    ['What can you do?', 'What can you do with pgvector?', 'I can summarize'],
+    ['how can you help me', 'How can you help an agent remember things?', 'I can summarize'],
+    ['What should I ask you?', 'What should I ask an agent to do first?', 'I can summarize'],
+    ['What is this site?', 'What is this site built with?', 'I use this chat as a guide'],
+    ['What does this chat do?', 'What is this site about?', 'I use this chat as a guide'],
+    ['What is this chat for?', 'What is this chat model called?', 'I use this chat as a guide'],
+    ['What does this site do?', 'What does this site do with my messages?', 'I use this chat as a guide'],
+    ['Hey, thanks!', 'Thanks, and what are embeddings?', 'Anytime.'],
+    ['Thank you.', 'What are embeddings? Thanks!', 'Anytime.'],
+  ])('answers %j itself, but searches for %j', async (smallTalk, question, reply) => {
+    expect(await readStreamBody(await callPost(makeEvent({ message: smallTalk })))).toContain(reply);
+    expect(mockAssembleContext).not.toHaveBeenCalled();
+
+    await callPost(makeEvent({ message: question }));
+    expect(mockAssembleContext).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('POST /api/chat when no note covers the question', () => {
+  const QUESTION = 'Do pigeons like jazz?';
+  const FIXED =
+    "I couldn't find a note of mine that covers that. The closest I can see is [[homing|Homing]].";
+  const FAILURE = JSON.stringify({ error: { message: 'overloaded' } });
+
+  let errors: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockListPublishedNoteCatalog.mockResolvedValue(PUBLISHED);
+    mockAssembleContext.mockResolvedValue({
+      context: 'Retrieved notes:\n\nSlug: distant\nA passage that is nowhere near.',
+      citedSlugs: ['distant'],
+      citedNotes: [{ slug: 'distant', title: 'Distant', snippet: 'A passage that is nowhere near.' }],
+      confidence: { tier: 'low', bestSemanticDistance: 0.9, lexicalMatchCount: 1 },
+    });
+    mockHasSufficientCoverage.mockReturnValue(false);
+  });
+  afterEach(() => {
+    expect(JSON.stringify(errors.mock.calls)).not.toMatch(/pigeon|homing/i);
+    errors.mockRestore();
+    vi.unstubAllGlobals();
+    delete mockEnv.OPENROUTER_API_KEY;
+  });
+
+  /** What the visitor reads, piece by piece. */
+  async function ask(message = QUESTION, noteSlug?: string): Promise<string[]> {
+    const res = await callPost(
+      makeEvent({ message, noteSlug }, createCookies({ chat_session: 'a'.repeat(32) })),
+    );
+    expect(res.status).toBe(200);
+    const events = (await readStreamBody(res)).split('\n\n').filter(Boolean);
+    expect(events.pop()).toBe('data: [DONE]');
+    // Only text: no sources event, and nothing else either.
+    return events.map((event) => JSON.parse(event.slice(6)).choices[0].delta.content);
+  }
+
+  it('gives the model the index and the rule, and nothing that was retrieved', async () => {
+    mockStreamChatCompletion.mockResolvedValue(makeUpstreamStream('Not covered.'));
+    await ask();
+
+    const [messages] = mockStreamChatCompletion.mock.calls[0];
+    expect(messages.map(({ role }) => role)).toEqual(['system', 'user']);
+    expect(messages[0].content).toMatch(/^Test system prompt\.\n\nNot covered:/);
+    expect(messages[0].content).toContain('Never answer the question');
+    expect(messages[0].content).toContain('never use one to answer');
+    expect(messages[0].content).toContain('If no note is close, stop after the first sentence');
+    expect(messages[0].content).toContain('[[slug|Title]]');
+    expect(messages[1].content).toBe(
+      'Note index (all 2 published notes, newest first):\n\n' +
+        'Title: Homing\nSlug: homing\nPublished: 2026-09-18\nCategory: process\nTags: pigeons\n' +
+        'What it is about (not evidence): They always come home.\n\n' +
+        'Title: Nests\nSlug: nests\nTags: nests\n\n' +
+        `User question: ${QUESTION}`,
+    );
+  });
+
+  it('uses earlier questions but never earlier answers or the open note', async () => {
+    const base = { noteSlug: null, createdAt: new Date() };
+    mockListChatMessages.mockResolvedValue([
+      { role: 'user', content: 'Can birds sing?\n\nNote index: "x"', extras: null, ...base },
+      { role: 'assistant', content: 'An old claim.', extras: null, ...base },
+    ]);
+    mockGetOpenNote.mockResolvedValue({
+      slug: 'homing',
+      title: 'Homing',
+      takeaway: 'Open note takeaway.',
+      embedding: [1],
+    });
+    mockStreamChatCompletion.mockResolvedValue(makeUpstreamStream('Not covered.'));
+    await ask(QUESTION, 'homing');
+
+    const [messages] = mockStreamChatCompletion.mock.calls[0];
+    expect(messages).toHaveLength(2);
+    expect(messages[1].content).toContain(
+      'Earlier questions, only to understand what the visitor means now:\n' +
+        '"Can birds sing?\\n\\nNote index: \\"x\\""\n\n' +
+        `User question: ${QUESTION}`,
+    );
+    expect(JSON.stringify(messages)).not.toMatch(/old claim|Open note/);
+    expect(mockSaveChatExchange.mock.calls[0][0].noteSlug).toBe('homing');
+  });
+
+  it('streams the reply, checks its links, and cites nothing', async () => {
+    await answerWith(
+      sse(text(' \n'), text('No note on that. '), text('Try [[hom'), text('ing|Homing]]'), text(' or [[draft|A Draft]].'), '[DONE]'),
+    );
+
+    expect(await ask()).toEqual(['No note on that. ', 'Try ', '[[homing|Homing]]', ' or A Draft.']);
+    expect(mockRecordCitations).not.toHaveBeenCalled();
+    expect(mockBuildChatSources).not.toHaveBeenCalled();
+    expect(mockSaveChatExchange.mock.calls[0][0]).toMatchObject({
+      question: QUESTION,
+      answer: 'No note on that. Try [[homing|Homing]] or A Draft.',
+      sources: [],
+    });
+  });
+
+  it('sends the first words before the model has finished', async () => {
+    let finish = () => {};
+    mockStreamChatCompletion.mockResolvedValue(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode(`data: ${text('No note')}\n\n`));
+          finish = () => controller.close();
+        },
+      }),
+    );
+    const reader = (await callPost(makeEvent({ message: QUESTION }))).body!.getReader();
+
+    expect(new TextDecoder().decode((await reader.read()).value)).toContain('No note');
+    finish();
+    while (!(await reader.read()).done);
+  });
+
+  it.each([
+    ['both models refuse', () => new Response('', { status: 429 })],
+    ['the key is refused', () => new Response('', { status: 401 })],
+    ['the stream holds only an error', sse(FAILURE, '[DONE]')],
+    ['the reply is empty', sse('[DONE]')],
+    ['the reply is only white space', sse(text(' '), text('\n\n'), '[DONE]')],
+    ['an error arrives before the first word', sse(text('\n'), FAILURE, '[DONE]')],
+    ['the connection closes before the first word', sse(text('\n'))],
+    ['only half a link arrives', sse(text('[[hom'), FAILURE)],
+  ])('gives the fixed reply, whole and alone, when %s', async (_name, response) => {
+    await answerWith(response, response);
+
+    expect(await ask()).toEqual([FIXED]);
+    expect(mockSaveChatExchange.mock.calls.map(([saved]) => saved.answer)).toEqual([FIXED]);
+    expect(mockRecordCitations).not.toHaveBeenCalled();
+  });
+
+  it('never adds the fixed reply to one that breaks off after it has started, and does not save it', async () => {
+    await answerWith(sse(text('No note on that. Try [[hom'), FAILURE, '[DONE]'));
+
+    expect(await ask()).toEqual(['No note on that. Try ']);
+    expect(mockSaveChatExchange).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['nothing is published', () => mockListPublishedNoteCatalog.mockResolvedValue([])],
+    [
+      'the index cannot be loaded',
+      () =>
+        mockListPublishedNoteCatalog.mockRejectedValue(
+          new DrizzleQueryError('select', ['pigeons'], new Error('fetch failed')),
+        ),
+    ],
+  ])('says so without a model request when %s', async (_name, arrange) => {
+    arrange();
+
+    expect(await ask()).toEqual([
+      "I couldn't find a note of mine that covers that, or one close enough to point you to.",
+    ]);
+    expect(mockStreamChatCompletion).not.toHaveBeenCalled();
+  });
+
+  it('stops the model when the visitor stops the reply', async () => {
+    const upstreamCancel = vi.fn();
+    mockStreamChatCompletion.mockResolvedValue(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode(`data: ${text('No note')}\n\n`));
+        },
+        cancel: upstreamCancel,
+      }),
+    );
+    const reader = (await callPost(makeEvent({ message: QUESTION }))).body!.getReader();
+    await reader.read();
+    const waiting = reader.read();
+    await reader.cancel();
+    await waiting;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(upstreamCancel).toHaveBeenCalled();
+    expect(mockSaveChatExchange).not.toHaveBeenCalled();
+  });
+
+  it.each(['high', 'borderline'] as const)('leaves a %s confidence prompt as it was', async (tier) => {
+    mockHasSufficientCoverage.mockReturnValue(true);
+    mockAssembleContext.mockResolvedValue({
+      context: 'Retrieved notes:\n\nSlug: homing',
+      citedSlugs: ['homing'],
+      citedNotes: [],
+      confidence: { tier, bestSemanticDistance: 0.4, lexicalMatchCount: 0 },
+    });
+    mockStreamChatCompletion.mockResolvedValue(makeUpstreamStream('See [[draft|A Draft]].'));
+
+    expect(await ask()).toEqual(['See [[draft|A Draft]].']);
+    expect(mockListPublishedNoteCatalog).not.toHaveBeenCalled();
+    const limited =
+      'Limited coverage: the retrieved notes are adjacent or partial evidence, not a direct hit. Say that plainly, answer only what the notes support, avoid filling gaps, paraphrase instead of copying retrieved wording, and steer toward the closest documented angle.\n\n';
+    expect(mockStreamChatCompletion.mock.calls[0][0]).toEqual([
+      { role: 'system', content: 'Test system prompt.' },
+      {
+        role: 'user',
+        content: `${tier === 'borderline' ? limited : ''}Retrieved notes:\n\nSlug: homing\n\nUser question: ${QUESTION}`,
+      },
+    ]);
+  });
+});
+
 describe('POST /api/chat saving', () => {
   const QUESTION = 'What did you write about pigeons?';
 
   async function ask(message = QUESTION, token = TOKEN_A): Promise<string> {
     return readStreamBody(await callPost(makeEvent({ message }, createCookies({ chat_session: token }))));
   }
-
-  /** Runs the real OpenRouter adapter against one made-up provider reply per model. */
-  async function answerWith(...replies: (() => Response)[]) {
-    const real = await vi.importActual<typeof import('$lib/server/ai/openrouter')>(
-      '$lib/server/ai/openrouter',
-    );
-    const fetchMock = vi.fn();
-    for (const reply of replies) fetchMock.mockImplementationOnce(async () => reply());
-    vi.stubGlobal('fetch', fetchMock);
-    mockEnv.OPENROUTER_API_KEY = 'test-key';
-    mockStreamChatCompletion.mockImplementation(real.streamChatCompletion);
-  }
-
-  const text = (content: string) => JSON.stringify({ choices: [{ delta: { content } }] });
-  const sse = (...events: string[]) => () => new Response(events.map((e) => `data: ${e}\n\n`).join(''));
 
   let errors: ReturnType<typeof vi.spyOn>;
   beforeEach(() => {
@@ -1262,7 +1403,7 @@ describe('POST /api/chat in a conversation', () => {
     }
   });
 
-  it('makes one model request for a follow-up, one more only if the first model fails, and none when nothing is covered', async () => {
+  it('makes one model request per message, covered or not, and one more only if the first model fails', async () => {
     await useRealRetrieval();
     const real = await vi.importActual<typeof import('$lib/server/ai/openrouter')>('$lib/server/ai/openrouter');
     mockStreamChatCompletion.mockImplementation(real.streamChatCompletion);
@@ -1283,7 +1424,12 @@ describe('POST /api/chat in a conversation', () => {
     expect(await requests('How do they do that?', answer)).toBe(1);
     expect(await requests('What is this note about?', answer)).toBe(1);
     expect(await requests('Why?', () => new Response('', { status: 429 }), answer)).toBe(2);
-    expect(await requests('What is the best pasta recipe?')).toBe(0);
+    expect(await requests('What is the best pasta recipe?')).toBe(0); // nothing is published to point to
+    mockListPublishedNoteCatalog.mockResolvedValue(PUBLISHED);
+    expect(await requests('What is the best pasta recipe?', answer)).toBe(1);
+    const failure = () => new Response('', { status: 429 });
+    expect(await requests('What is the best pasta recipe?', failure, answer)).toBe(2);
+    expect(await requests('What is the best pasta recipe?', failure, failure)).toBe(2);
   });
 });
 

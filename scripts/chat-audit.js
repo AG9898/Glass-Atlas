@@ -39,7 +39,7 @@ const QUOTE_COPY_FLAG_RUN_WORDS = 12;
 /**
  * Representative audit sweep. `kind` drives the per-question expectations:
  * direct/adjacent questions should produce a citable answer with sources;
- * unrelated questions should hit the low-confidence fallback with no sources.
+ * unrelated questions should say they are not covered, with no sources.
  */
 const AUDIT_QUESTIONS = [
   { kind: 'direct', question: 'What do you think about infinite context windows for LLMs?' },
@@ -332,13 +332,15 @@ async function main() {
   });
 
   try {
-    const [chatModule, embeddingsModule, notesModule, openrouterModule] = await Promise.all([
+    const [chatModule, steerModule, embeddingsModule, notesModule, openrouterModule] = await Promise.all([
       server.ssrLoadModule('/src/lib/server/chat.ts'),
+      server.ssrLoadModule('/src/lib/server/chat-steer.ts'),
       server.ssrLoadModule('/src/lib/server/embeddings.ts'),
       server.ssrLoadModule('/src/lib/server/db/notes.ts'),
       server.ssrLoadModule('/src/lib/server/ai/openrouter.ts'),
     ]);
 
+    const published = await notesModule.listPublishedNoteCatalog();
     const primaryModel = process.env.OPENROUTER_MODEL || openrouterModule.DEFAULT_OPENROUTER_MODEL;
     const fallbackModel =
       process.env.OPENROUTER_FALLBACK_MODEL || openrouterModule.DEFAULT_OPENROUTER_FALLBACK_MODEL;
@@ -399,7 +401,7 @@ async function main() {
       let checks = null;
       if (!args.skipLive) {
         const liveResult = await runLiveChatRequest(args.baseUrl, question);
-        const fallbackText = chatModule.buildFallbackResponse(question);
+        const fallbackText = steerModule.buildFixedSteer(question, published);
         const fallbackUsed = liveResult.answer.trim() === fallbackText.trim();
 
         live = {
@@ -431,7 +433,7 @@ async function main() {
 
         checks = {
           // Low-confidence answers must not attach source metadata.
-          lowConfidenceHidesSources: sufficient || (fallbackUsed && liveResult.sources === null),
+          lowConfidenceHidesSources: sufficient || liveResult.sources === null,
           // Citable answers must stream visible content and a sources event.
           citableAnswerHasSources:
             !sufficient || (liveResult.answer.trim().length > 0 && Array.isArray(liveResult.sources)),

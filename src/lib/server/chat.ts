@@ -64,7 +64,7 @@ export type CoverageTier = 'high' | 'borderline' | 'low';
 export type RetrievalConfidence = {
   /**
    * Retrieval confidence tier used by the API route to choose normal answer,
-   * limited-coverage, or deterministic fallback behavior.
+   * limited-coverage, or pointing to nearby notes.
    */
   tier: CoverageTier;
   /** Best semantic chunk cosine distance, when semantic retrieval returned chunks. */
@@ -89,7 +89,7 @@ export type AssembledContext = {
 
 /**
  * Returns `true` when retrieval confidence is high or borderline enough for an
- * LLM path. Low-confidence and empty retrieval short-circuit to fallback.
+ * grounded answer. Otherwise the reply only points to nearby notes; see `chat-steer.ts`.
  *
  * This intentionally does more than check for non-empty context: irrelevant
  * nearest-neighbor chunks can still produce snippets, so semantic distance is
@@ -100,40 +100,12 @@ export function hasSufficientCoverage(ctx: AssembledContext): boolean {
 }
 
 /**
- * Base first-person response returned when retrieval finds no relevant notes.
- * Kept as a stable phrase for tests and UI expectations.
- */
-export const INSUFFICIENT_COVERAGE_RESPONSE = "I don't have a note on that yet.";
-
-const COVERAGE_STEER_SUFFIX =
-  'Try asking for a specific topic, note title, or project and I can share what I have written.';
-
-/**
- * Builds the fallback response text for insufficient-coverage situations.
- *
- * Low-confidence retrieval can still contain nearest-neighbor chunks, but
- * those candidates are not reliable enough to present as related links or
- * source metadata. Borderline retrieval uses the LLM limited-coverage path
- * instead, where genuinely adjacent notes can still be cited.
- *
- * @param query - User message text for minimal tone shaping.
- */
-export function buildFallbackResponse(query = ''): string {
-  const trimmed = query.trim();
-  const steerPrefix = trimmed.endsWith('?')
-    ? 'I have not documented that exact question yet.'
-    : INSUFFICIENT_COVERAGE_RESPONSE;
-
-  return `${steerPrefix} ${COVERAGE_STEER_SUFFIX}`;
-}
-
-/**
  * Selects deterministic source metadata for the chat source-popup contract.
  *
  * Source metadata is derived entirely from retrieval candidates already
  * assembled into the prompt context — never from LLM output. Notes with an
  * unsafe slug or an empty snippet are dropped, using the same slug-safety
- * rule as `buildFallbackResponse` and chat link rendering, so the caller
+ * rule as chat link rendering, so the caller
  * never has to re-validate slugs before emitting metadata to the client.
  *
  * The caller is responsible for only invoking this when retrieval confidence

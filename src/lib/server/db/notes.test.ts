@@ -21,6 +21,7 @@ import {
   getNoteChunkCount,
   getTotalCitations,
   hasCurrentSemanticIndex,
+  listPublishedNoteCatalog,
   listPublishedNoteTexts,
   recordCitations,
   replaceNoteChunks,
@@ -459,6 +460,19 @@ describe('notes DB query helpers', () => {
     expect(deepContainsValue(inOneNote, 'published')).toBe(true);
     expect(deepContainsValue(inOneNote, 'current')).toBe(true);
     expect(deepContainsValue(everywhere, 'only-this-note')).toBe(false);
+  });
+
+  it('listPublishedNoteCatalog reads published notes only, and never a body or an embedding', async () => {
+    const { slug, title, takeaway, category, tags, publishedAt } = noteRow;
+    const row = { slug, title, takeaway, category, tags, publishedAt };
+    const orderBy = vi.fn().mockResolvedValue([row]);
+    const where = vi.fn().mockReturnValue({ orderBy });
+    dbMock.select.mockReturnValue({ from: vi.fn().mockReturnValue({ where }) });
+
+    await expect(listPublishedNoteCatalog()).resolves.toEqual([row]);
+    const query = new PgDialect().sqlToQuery(where.mock.calls[0][0] as SQL);
+    expect([query.sql, query.params]).toEqual(['"glass_atlas"."notes"."status" = $1', ['published']]);
+    expect(Object.keys(dbMock.select.mock.calls[0][0])).toEqual(Object.keys(row));
   });
 
   it('getOpenNote asks for a published note only, so a draft looks like no note at all', async () => {

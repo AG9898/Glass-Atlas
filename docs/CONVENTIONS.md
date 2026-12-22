@@ -182,7 +182,7 @@ For `POST /api/chat`, keep the request flow ordered as:
 - Never log message text, at any level. Log the reason and the counts.
 - Never add a second model request to a visitor's message.
 - Never run a database query on a fixed timer. Deletion is scheduled only while there is something to delete.
-- Topic colour, pane layout and note order come from `src/lib/utils/note-panes.ts`. Don't write a second mapping or place a pane by hand.
+- Topic colour, pane layout and note order come from `src/lib/utils/note-panes.ts`. Don't write a second mapping, place a pane by hand, or edit the generated `map-layouts.ts`. Draw a note's glass with `NotePane.svelte`.
 
 **Auth session** — read from `event.locals.session` (set by `hooks.server.ts`). Never read cookies manually in load functions or endpoints.
 

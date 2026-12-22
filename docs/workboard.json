@@ -2654,7 +2654,7 @@
       "id": "PUBLIC-07A",
       "title": "Pane colours, layouts and note ordering",
       "description": "Port the mock-up's layout generator to scripts/build-map-layouts.mjs and its output to src/lib/utils/map-layouts.ts. Add src/lib/utils/note-panes.ts, client-safe and pure, with topic colour by category, layoutFor(), mapSet() and chain(), typed and working on slugs plus connections. Add a small NotePane building block for the glass surface. See the Pane layouts section of the Phase 8 target.",
-      "status": "todo",
+      "status": "done",
       "priority": "high",
       "group_id": "PUBLIC",
       "depends_on": [

@@ -64,7 +64,7 @@ Twelve categories share four colours, so every note has a colour the moment it i
 
 - The mock-up names these `--architecture`, `--tooling`, `--process` and `--devops`.
 - Inside the chat pane the tints need different values to stay readable. Use the `.cmp` and `.c-path` overrides in the mock-up's CSS.
-- The category-to-colour mapping lives in one client-safe helper. An unknown or missing category uses blue.
+- The category-to-colour mapping lives in `src/lib/utils/note-panes.ts` (`topicTint()`). An unknown or missing category uses blue.
 - Tints are translucent on purpose: an overlap must look like two sheets of glass.
 
 ### 2.3 Status colours (admin and errors only)
@@ -139,7 +139,7 @@ Sentence case everywhere. No uppercase labels, no letter-spaced labels.
 
 ### 3.1 Pane
 
-`background: var(--g)` with an inner edge of `inset -2px -2px 0 rgb(0 0 0 / .16)`. `--g` is set from the note's topic. Overlaps come from real overlapping elements, never from a painted third colour.
+`background: var(--g)` with an inner edge of `inset -2px -2px 0 rgb(0 0 0 / .16)`. `--g` is set from the note's topic. Overlaps come from real overlapping elements, never from a painted third colour. Use `NotePane.svelte`, which draws exactly this and takes the note's category.
 
 ### 3.2 Header
 
@@ -163,7 +163,8 @@ A thin rule, then **How it works** and any small links. How it works is not in t
 ### 3.5 Map
 
 - Shows two to five notes. The way they link picks a layout prepared ahead of time, at two widths; nothing is placed by hand. A new note needs no design work.
-- A link with no clear space for its words is listed under the map as "Also linked".
+- Draw every box 2px in on each side, so panes that don't link stay 4px apart.
+- When many notes link to each other, not every overlap fits. Those pairs don't overlap, and their links are listed under the map as "Also linked".
 - With more than five notes, keep the five that link to each other most and say which were left out.
 - Pressing an overlap shows the full sentence that makes the link, with a link to that place in the note.
 

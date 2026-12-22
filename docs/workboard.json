@@ -1,7 +1,7 @@
 {
   "$schema": "./workboard.schema.json",
   "schema_version": "1.0.0",
-  "last_updated": "2026-09-18",
+  "last_updated": "2026-12-22",
   "tasks": [
     {
       "id": "SCAFFOLD-01",
@@ -2562,6 +2562,917 @@
         "src/routes/node-view/**",
         "src/routes/api/note-graph/+server.ts",
         "src/routes/sitemap.xml/+server.ts"
+      ],
+      "commands": [
+        "npm run test:run",
+        "npm run lint",
+        "npm run check",
+        "npm run build"
+      ]
+    },
+    {
+      "id": "POLISH-08A",
+      "title": "New colours, fonts and theme switching",
+      "description": "Replace the token block in src/app.css with the graphite system in styleguide section 2: base, topic and status colours, compatibility aliases for the old --color-* names, the three self-hosted fonts and the type rules. Use light-dark() with color-scheme and update src/app.html so .light or .dark is always set before first paint. Copy the woff2 files and licences from the mock-up. Restyle shared primitives in src/lib/components/ui and the ga-select classes to match. Pages keep their current layout in this task; they only take the new tokens.",
+      "status": "todo",
+      "priority": "critical",
+      "group_id": "POLISH",
+      "depends_on": [],
+      "blocked_by": [],
+      "acceptance_criteria": [
+        "Every token in styleguide 2.1 to 2.6 exists and resolves in light, dark, and with no saved theme or no script",
+        "A saved theme beats the system setting both ways, with no flash of the wrong theme on load",
+        "Old --color-* names still resolve, and no text sits unreadably on a former accent fill, including on every admin page",
+        "No font is loaded from another site, and the old font files and rules are gone",
+        "Built CSS still contains working light and dark values after the production build",
+        "Docs match what shipped, and any part of ARCHITECTURE.md 'Phase 8 Target' that this task ships is moved into the current sections"
+      ],
+      "docs": [
+        "docs/styleguide.md",
+        "docs/CONVENTIONS.md",
+        "docs/TESTING.md"
+      ],
+      "files": [
+        "src/app.css",
+        "src/app.html",
+        "static/",
+        "src/lib/components/ui/",
+        "src/lib/components/Nav.svelte",
+        "reference/UI/redesign-2026-12/combined/css/site.css",
+        "reference/UI/redesign-2026-12/combined/fonts/"
+      ],
+      "commands": [
+        "npm run test:run",
+        "npm run lint",
+        "npm run check",
+        "npm run build"
+      ]
+    },
+    {
+      "id": "POLISH-08B",
+      "title": "Remove the splash, page wipe, smooth scrolling and wave grid",
+      "description": "Delete InitialLoadScreen, PageTransitionOverlay, WaveGridLoader and the smooth-scroll, page-transition, wave-grid and wave-grid-engine modules with their tests and layout wiring. Replace the chat's small wave spinner with a plain waiting line. Remove the smooth-scroll padding workaround and --ga-nav-height if nothing else needs them, and the chat's move-to-body workaround where native fixed positioning is enough. Keep the light/dark wipe and src/lib/motion/preferences.ts. Remove the three package once nothing imports it. Page-local GSAP reveals may stay until each page is rebuilt.",
+      "status": "todo",
+      "priority": "critical",
+      "group_id": "POLISH",
+      "depends_on": [
+        "POLISH-08A"
+      ],
+      "blocked_by": [],
+      "acceptance_criteria": [
+        "The page is visible and usable as soon as it renders, with no forced wait",
+        "Scrolling is native on every page; anchor links, find-in-page and back/forward work",
+        "No code, test, style or doc inventory row for the removed features remains, and three and @types/three are gone from package.json and the lockfile",
+        "Expanding the homepage chat still works, and moving to another page while it is expanded leaves nothing behind",
+        "Docs match what shipped, and any part of ARCHITECTURE.md 'Phase 8 Target' that this task ships is moved into the current sections"
+      ],
+      "docs": [
+        "docs/GSAP.md",
+        "docs/CONVENTIONS.md",
+        "docs/ARCHITECTURE.md",
+        "docs/TESTING.md"
+      ],
+      "files": [
+        "src/routes/+layout.svelte",
+        "src/lib/components/InitialLoadScreen.svelte",
+        "src/lib/components/PageTransitionOverlay.svelte",
+        "src/lib/components/WaveGridLoader.svelte",
+        "src/lib/components/Chat.svelte",
+        "src/lib/components/Nav.svelte",
+        "src/lib/motion/",
+        "src/app.css",
+        "package.json"
+      ],
+      "commands": [
+        "npm run test:run",
+        "npm run lint",
+        "npm run check",
+        "npm run build"
+      ]
+    },
+    {
+      "id": "PUBLIC-07A",
+      "title": "Pane colours, layouts and note ordering",
+      "description": "Port the mock-up's layout generator to scripts/build-map-layouts.mjs and its output to src/lib/utils/map-layouts.ts. Add src/lib/utils/note-panes.ts, client-safe and pure, with topic colour by category, layoutFor(), mapSet() and chain(), typed and working on slugs plus connections. Add a small NotePane building block for the glass surface. See the Pane layouts section of the Phase 8 target.",
+      "status": "todo",
+      "priority": "high",
+      "group_id": "PUBLIC",
+      "depends_on": [
+        "POLISH-08A"
+      ],
+      "blocked_by": [],
+      "acceptance_criteria": [
+        "All 51 link patterns for two to five notes have a layout at both widths, and unlinked notes never touch in any of them",
+        "Every category maps to a colour, and an unknown or missing category gets blue",
+        "chain() is deterministic, keeps the newest note first, and stays fast for up to seven notes",
+        "mapSet() keeps the five notes that link most and reports which were left out",
+        "Unit tests cover every pattern, all categories, and sets with no links or every link",
+        "Docs match what shipped, and any part of ARCHITECTURE.md 'Phase 8 Target' that this task ships is moved into the current sections"
+      ],
+      "docs": [
+        "docs/styleguide.md",
+        "docs/ARCHITECTURE.md",
+        "docs/TESTING.md"
+      ],
+      "files": [
+        "scripts/build-map-layouts.mjs",
+        "src/lib/utils/map-layouts.ts",
+        "src/lib/utils/note-panes.ts",
+        "src/lib/components/NotePane.svelte",
+        "reference/UI/redesign-2026-12/combined/build/map-layouts.mjs",
+        "reference/UI/redesign-2026-12/combined/js/site.js"
+      ],
+      "commands": [
+        "npm run test:run",
+        "npm run lint",
+        "npm run check",
+        "npm run build"
+      ]
+    },
+    {
+      "id": "PUBLIC-07B",
+      "title": "Note connections with the linking sentence",
+      "description": "Add getNoteConnections() to db/notes.ts as described under Note connections in the Phase 8 target: published-only connections with the linking words, the sentence around them and the section they are in, read from the source note's body on the server. Share section ids with the public Markdown renderer so links land on the right heading, adding stable heading ids to the renderer if it has none. Read-only: no schema change and no change to saved notes.",
+      "status": "todo",
+      "priority": "high",
+      "group_id": "PUBLIC",
+      "depends_on": [
+        "PUBLIC-07A"
+      ],
+      "blocked_by": [],
+      "acceptance_criteria": [
+        "Only connections between two published notes are returned; drafts and missing targets never appear",
+        "The linking words are the author's link text, or the target's title when none was written",
+        "The sentence is plain text with Markdown and wiki-link syntax removed, and is correct for links in lists, quotes and beside code",
+        "Following a returned section id lands on that heading in the rendered note",
+        "Unit tests use mocked data and cover links both ways, repeated links and links in the opening section",
+        "Docs match what shipped, and any part of ARCHITECTURE.md 'Phase 8 Target' that this task ships is moved into the current sections"
+      ],
+      "docs": [
+        "docs/ARCHITECTURE.md",
+        "docs/CONVENTIONS.md",
+        "docs/TESTING.md"
+      ],
+      "files": [
+        "src/lib/server/db/notes.ts",
+        "src/lib/utils/wiki-links.ts",
+        "src/lib/server/markdown.ts"
+      ],
+      "commands": [
+        "npm run test:run",
+        "npm run lint",
+        "npm run check",
+        "npm run build"
+      ]
+    },
+    {
+      "id": "POLISH-08C",
+      "title": "Header, footer and the /home redirect",
+      "description": "Rebuild Nav.svelte as the header in styleguide 3.2 and add the footer in 3.3. The header holds Home, Notes and the theme switch, plus Admin and Sign out when signed in; How it works moves to the footer. Leave a clear place for Ask, which PUBLIC-09B adds with its page. Keep Node view linked from the footer until PUBLIC-08C replaces it. Add a skip link and a permanent redirect from /home to /. Do not touch auth logic or hooks.server.ts.",
+      "status": "todo",
+      "priority": "high",
+      "group_id": "POLISH",
+      "depends_on": [
+        "POLISH-08B"
+      ],
+      "blocked_by": [],
+      "acceptance_criteria": [
+        "The current page is marked visually and with aria-current",
+        "Signed in at 360px wide, every control is reachable with no sideways scroll",
+        "The footer appears on public pages and links to How it works",
+        "/home permanently redirects to / and keeps any query string",
+        "Checked in a real browser in light and dark at 360, 390, 768, 1024 and 1440 wide: no sideways page scroll, no console errors, text contrast 4.5:1 or better, keyboard use works",
+        "Docs match what shipped, and any part of ARCHITECTURE.md 'Phase 8 Target' that this task ships is moved into the current sections"
+      ],
+      "docs": [
+        "docs/styleguide.md",
+        "docs/ARCHITECTURE.md",
+        "docs/PRD.md"
+      ],
+      "files": [
+        "src/lib/components/Nav.svelte",
+        "src/lib/components/Footer.svelte",
+        "src/routes/+layout.svelte",
+        "src/routes/home/+server.ts",
+        "reference/UI/redesign-2026-12/combined/index.html"
+      ],
+      "commands": [
+        "npm run test:run",
+        "npm run lint",
+        "npm run check",
+        "npm run build"
+      ]
+    },
+    {
+      "id": "PUBLIC-08A",
+      "title": "Notes list in the new design",
+      "description": "Rebuild /notes as the list in styleguide section 5 and the mock-up's notes.html: filters on the left, rows on the right, each with a picture of the note's pane and the panes it links to. Keep the existing URL filters, search behaviour and server load. Build row pictures from getNoteConnections() and note-panes.ts. Leave room for the List / Map switch, which PUBLIC-08C adds. Remove the page's GSAP choreography.",
+      "status": "todo",
+      "priority": "high",
+      "group_id": "PUBLIC",
+      "depends_on": [
+        "PUBLIC-07A",
+        "PUBLIC-07B",
+        "POLISH-08C"
+      ],
+      "blocked_by": [],
+      "acceptance_criteria": [
+        "Search, topic and sort combine, stay in the URL and survive reload and back/forward",
+        "Row pictures come from real links; a note with none is shown as a single pane",
+        "The page reads well with zero results, one note and fifty notes",
+        "Filters work before scripts load",
+        "Checked in a real browser in light and dark at 360, 390, 768, 1024 and 1440 wide: no sideways page scroll, no console errors, text contrast 4.5:1 or better, keyboard use works",
+        "Docs match what shipped, and any part of ARCHITECTURE.md 'Phase 8 Target' that this task ships is moved into the current sections"
+      ],
+      "docs": [
+        "docs/styleguide.md",
+        "docs/ARCHITECTURE.md",
+        "docs/TESTING.md"
+      ],
+      "files": [
+        "src/routes/notes/+page.svelte",
+        "src/routes/notes/+page.server.ts",
+        "src/lib/components/NoteCard.svelte",
+        "reference/UI/redesign-2026-12/combined/notes.html",
+        "reference/UI/redesign-2026-12/combined/js/notes.js"
+      ],
+      "commands": [
+        "npm run test:run",
+        "npm run lint",
+        "npm run check",
+        "npm run build"
+      ]
+    },
+    {
+      "id": "PUBLIC-08B",
+      "title": "Note page in the new design",
+      "description": "Rebuild NoteDetail.svelte as the note page in styleguide sections 5 and 6 and the mock-up's note.html: the note's pane with linked notes hanging from it, contents with reading progress, body styles, linked notes with their linking sentences, and a separate Similar notes list. Remove the mini graph and its expand dialog from this page. Restyle code blocks, tables, diagrams, media and links to notes without changing what the Markdown renderer supports. Leave the right-hand column free for the chat, which PUBLIC-09C adds. Admin draft preview uses the same component and must keep working.",
+      "status": "todo",
+      "priority": "high",
+      "group_id": "PUBLIC",
+      "depends_on": [
+        "PUBLIC-08A"
+      ],
+      "blocked_by": [],
+      "acceptance_criteria": [
+        "Links the author wrote and similar notes are labelled separately; empty sections are not shown",
+        "Contents links land on the right heading and mark the current section",
+        "Code copy and wrap, diagrams and their fallback, tables, images, video and inline media all still work",
+        "A note with no links, no cover, no date or a very long title looks finished",
+        "Admin preview renders drafts without leaking them into public data",
+        "Checked in a real browser in light and dark at 360, 390, 768, 1024 and 1440 wide: no sideways page scroll, no console errors, text contrast 4.5:1 or better, keyboard use works",
+        "Docs match what shipped, and any part of ARCHITECTURE.md 'Phase 8 Target' that this task ships is moved into the current sections"
+      ],
+      "docs": [
+        "docs/styleguide.md",
+        "docs/ARCHITECTURE.md",
+        "docs/CONVENTIONS.md",
+        "docs/TESTING.md"
+      ],
+      "files": [
+        "src/lib/components/NoteDetail.svelte",
+        "src/routes/notes/[slug]/+page.svelte",
+        "src/routes/notes/[slug]/+page.server.ts",
+        "src/routes/admin/notes/[slug]/preview/+page.svelte",
+        "src/lib/server/markdown.ts",
+        "src/app.css",
+        "reference/UI/redesign-2026-12/combined/note.html",
+        "reference/UI/redesign-2026-12/combined/js/note.js"
+      ],
+      "commands": [
+        "npm run test:run",
+        "npm run lint",
+        "npm run check",
+        "npm run build"
+      ]
+    },
+    {
+      "id": "PUBLIC-08C",
+      "title": "Notes map, replacing Node view",
+      "description": "Add the List / Map switch to /notes and build the map in styleguide 3.5 and section 5, following the mock-up's js/notes-map.js. Build the pane map itself as one shared component, PaneMap.svelte, because the chat's Map answer reuses it. Redirect /node-view permanently to /notes#map, then remove the old graph: its page, API route, components, server helpers, types, tests, sitemap entry and the d3 packages. Similar notes on the note page uses getRelatedNotes and stays.",
+      "status": "todo",
+      "priority": "high",
+      "group_id": "PUBLIC",
+      "depends_on": [
+        "PUBLIC-08B"
+      ],
+      "blocked_by": [],
+      "acceptance_criteria": [
+        "#map opens the map directly, and reload and back/forward keep the chosen note",
+        "Any published note can be chosen, and every overlap shows the correct linking sentence with a link to its place",
+        "Notes with no links, and notes with more than four, are handled as the style guide says",
+        "On a phone the chosen note and its map come before the list of notes",
+        "Every title and linking phrase fits its pane, for every set of two to five published notes, at 390 and 1440 wide",
+        "No reference to node-view, note-graph or d3 remains except the redirect",
+        "Checked in a real browser in light and dark at 360, 390, 768, 1024 and 1440 wide: no sideways page scroll, no console errors, text contrast 4.5:1 or better, keyboard use works",
+        "Docs match what shipped, and any part of ARCHITECTURE.md 'Phase 8 Target' that this task ships is moved into the current sections"
+      ],
+      "docs": [
+        "docs/styleguide.md",
+        "docs/ARCHITECTURE.md",
+        "docs/CONVENTIONS.md",
+        "docs/PRD.md",
+        "docs/TESTING.md"
+      ],
+      "files": [
+        "src/routes/notes/+page.svelte",
+        "src/lib/components/PaneMap.svelte",
+        "src/routes/node-view/",
+        "src/routes/api/note-graph/",
+        "src/lib/components/NoteGraph.svelte",
+        "src/lib/components/FullNoteGraph.svelte",
+        "src/lib/components/NoteGraphDialog.svelte",
+        "src/lib/server/note-graph.ts",
+        "src/lib/utils/note-graph.ts",
+        "src/routes/sitemap.xml/+server.ts",
+        "package.json",
+        "reference/UI/redesign-2026-12/combined/js/notes-map.js"
+      ],
+      "commands": [
+        "npm run test:run",
+        "npm run lint",
+        "npm run check",
+        "npm run build"
+      ]
+    },
+    {
+      "id": "PUBLIC-08D",
+      "title": "How it works, sign in and error pages",
+      "description": "Restyle /how-it-works and /signin to the new design and add a site-wide error page for missing pages and failures. Bring the How it works text up to date with the redesign, in the first person and in plain words. Do not change the sign-in logic, callback handling or auth configuration. No limits or privacy detail on How it works.",
+      "status": "todo",
+      "priority": "medium",
+      "group_id": "PUBLIC",
+      "depends_on": [
+        "POLISH-08C"
+      ],
+      "blocked_by": [],
+      "acceptance_criteria": [
+        "Signing in still returns the author to the page they came from, including nested admin pages",
+        "A missing note and an unknown address show the error page with status 404 and a link to Notes; the error page works when the database is down",
+        "How it works describes only what is live or shipped in this phase",
+        "Checked in a real browser in light and dark at 360, 390, 768, 1024 and 1440 wide: no sideways page scroll, no console errors, text contrast 4.5:1 or better, keyboard use works",
+        "Docs match what shipped, and any part of ARCHITECTURE.md 'Phase 8 Target' that this task ships is moved into the current sections"
+      ],
+      "docs": [
+        "docs/styleguide.md",
+        "docs/PRD.md",
+        "docs/ARCHITECTURE.md"
+      ],
+      "files": [
+        "src/routes/how-it-works/+page.svelte",
+        "src/routes/signin/+page.svelte",
+        "src/routes/+error.svelte"
+      ],
+      "commands": [
+        "npm run test:run",
+        "npm run lint",
+        "npm run check",
+        "npm run build"
+      ]
+    },
+    {
+      "id": "CHAT-09A",
+      "title": "Fifty messages a day",
+      "description": "Change the default chat limit to 50 messages in 1,440 minutes and make the limit message say when more are available, using the reset time already returned by consumeChatRateLimit(). Authorised by RESOLVED-32; the author reviews this change before anything is pushed. Change only the defaults, the 429 response body and its message. Do not change how visitors are identified, how counting works, or any key handling. Fix the stale CHAT_RATE_LIMIT line in .env.example.",
+      "status": "todo",
+      "priority": "high",
+      "group_id": "CHAT",
+      "depends_on": [
+        "POLISH-08B"
+      ],
+      "blocked_by": [],
+      "acceptance_criteria": [
+        "With no settings, the 50th message in a day works and the 51st returns 429",
+        "The 429 response includes the reset time, and the chat shows it in the visitor's own time in plain words",
+        "Setting the two environment variables still overrides the defaults",
+        "The summary for this task tells the author it touches limit logic and needs their review",
+        "Docs match what shipped, and any part of ARCHITECTURE.md 'Phase 8 Target' that this task ships is moved into the current sections"
+      ],
+      "docs": [
+        "docs/ENV_VARS.md",
+        "docs/ARCHITECTURE.md",
+        "docs/PRD.md",
+        "docs/TESTING.md"
+      ],
+      "files": [
+        "src/routes/api/chat/+server.ts",
+        "src/routes/api/chat/chat.test.ts",
+        "src/lib/components/Chat.svelte",
+        "src/lib/server/db/schema.ts",
+        ".env.example"
+      ],
+      "commands": [
+        "npm run test:run",
+        "npm run lint",
+        "npm run check",
+        "npm run build"
+      ]
+    },
+    {
+      "id": "CHAT-09B",
+      "title": "Save conversations for 24 hours",
+      "description": "Add the chat_messages table, its helpers in src/lib/server/db/chat-messages.ts, saving on a finished answer, GET and DELETE on /api/chat, and expiry, exactly as described under Conversations in the Phase 8 target. Generate the migration with Drizzle and apply it with npm run db:migrate:http. This task authorises that one migration against the production database, which is what .env.local points at, only if the generated SQL does nothing except create the new table and its indexes. If it contains anything else, stop and report BLOCKED. Load the environment without printing any value.",
+      "status": "todo",
+      "priority": "high",
+      "group_id": "CHAT",
+      "depends_on": [
+        "CHAT-09A"
+      ],
+      "blocked_by": [],
+      "acceptance_criteria": [
+        "The migration only creates chat_messages and its indexes, and is applied to production",
+        "A visitor can only read or delete their own messages, and no conversation ID is accepted from the client",
+        "Only the session hash is stored, and message text never appears in logs or errors",
+        "A failed or stopped answer saves nothing, and a failed save never breaks an answer",
+        "Messages older than 24 hours are never returned and are deleted without any fixed-interval query; with no messages stored, no timer runs",
+        "Starting over does not reset the message limit",
+        "Any rows created while testing are deleted afterwards, and no note, limit or citation data is altered by hand",
+        "Docs match what shipped, and any part of ARCHITECTURE.md 'Phase 8 Target' that this task ships is moved into the current sections"
+      ],
+      "docs": [
+        "docs/ARCHITECTURE.md",
+        "docs/CONVENTIONS.md",
+        "docs/TESTING.md",
+        "docs/PRD.md"
+      ],
+      "files": [
+        "src/lib/server/db/schema.ts",
+        "src/lib/server/db/chat-messages.ts",
+        "drizzle/",
+        "src/routes/api/chat/+server.ts",
+        "src/routes/api/chat/chat.test.ts",
+        "src/hooks.server.ts"
+      ],
+      "commands": [
+        "npm run test:run",
+        "npm run lint",
+        "npm run check",
+        "npm run build"
+      ]
+    },
+    {
+      "id": "CHAT-09C",
+      "title": "Follow-up questions and the open note",
+      "description": "Add recent history, two-step retrieval for follow-ups, and awareness of the open note to POST /api/chat, following steps 2 to 5 under Chat request in the Phase 8 target. Follow-up handling is done in code with no extra model request. Update the prompt text in personality.ts so earlier answers are context and never evidence.",
+      "status": "todo",
+      "priority": "high",
+      "group_id": "CHAT",
+      "depends_on": [
+        "CHAT-09B"
+      ],
+      "blocked_by": [],
+      "acceptance_criteria": [
+        "History stays within the message and character limits, and always starts with a visitor message",
+        "A follow-up such as 'what about the second one?' retrieves from the notes just discussed, while a clear change of topic does not",
+        "'What is this note about?' on a note page answers from that note; an unknown or draft noteSlug is ignored without revealing it",
+        "A claim made only in an earlier answer is not repeated as fact without support from a retrieved note",
+        "Each visitor message makes at most one model request, plus the existing fallback retry",
+        "Curated, social, catalog and not-covered paths still behave as documented",
+        "Docs match what shipped, and any part of ARCHITECTURE.md 'Phase 8 Target' that this task ships is moved into the current sections"
+      ],
+      "docs": [
+        "docs/ARCHITECTURE.md",
+        "docs/CONVENTIONS.md",
+        "docs/TESTING.md"
+      ],
+      "files": [
+        "src/lib/server/chat.ts",
+        "src/lib/server/personality.ts",
+        "src/routes/api/chat/+server.ts",
+        "src/lib/server/db/notes.ts",
+        "src/lib/server/chat.test.ts",
+        "src/routes/api/chat/chat.test.ts"
+      ],
+      "commands": [
+        "npm run test:run",
+        "npm run lint",
+        "npm run check",
+        "npm run build"
+      ]
+    },
+    {
+      "id": "CHAT-09D",
+      "title": "Answer component rules and data",
+      "description": "Add src/lib/utils/chat-components.ts for the shared types and src/lib/server/chat-components.ts to label evidence with ids, find and hold back the final block in the stream, check it, and fill in all displayed content from the database, following Answer components in the Phase 8 target. Pure and fully tested here; CHAT-09E connects it to the live route.",
+      "status": "todo",
+      "priority": "high",
+      "group_id": "CHAT",
+      "depends_on": [
+        "CHAT-09C",
+        "PUBLIC-07B"
+      ],
+      "blocked_by": [],
+      "acceptance_criteria": [
+        "Every rule in the target section is enforced: known ids only, counts in range, length limits, plain text only",
+        "Invalid, partial, repeated or oversized blocks drop the component and keep the text",
+        "The marker never reaches the visitor, however the stream is split",
+        "Quotes are word for word from the published note, cut at a sentence end, and link to the right place",
+        "Numbered lists come from the note in the author's words, and an undated note is marked as undated",
+        "Tests include hostile input such as markup, script and unknown fields",
+        "Docs match what shipped, and any part of ARCHITECTURE.md 'Phase 8 Target' that this task ships is moved into the current sections"
+      ],
+      "docs": [
+        "docs/ARCHITECTURE.md",
+        "docs/CONVENTIONS.md",
+        "docs/TESTING.md"
+      ],
+      "files": [
+        "src/lib/utils/chat-components.ts",
+        "src/lib/server/chat-components.ts",
+        "src/lib/server/chat-components.test.ts",
+        "src/lib/server/chat.ts"
+      ],
+      "commands": [
+        "npm run test:run",
+        "npm run lint",
+        "npm run check",
+        "npm run build"
+      ]
+    },
+    {
+      "id": "CHAT-09E",
+      "title": "Let the model choose a component",
+      "description": "Connect the component module to POST /api/chat: label evidence in the prompt, explain the six components and when to use none in personality.ts, send sources before the text and one final event after it with used notes, component and suggestions, and save the filled-in result. Drop the related-notes footer from the prompt, since used notes are now shown. Extend scripts/chat-audit.js with the expected component and two follow-up conversations, then run the live audit once with the default model. Keep the current Chat.svelte working with the new event order until CHAT-10A replaces it.",
+      "status": "todo",
+      "priority": "high",
+      "group_id": "CHAT",
+      "depends_on": [
+        "CHAT-09D"
+      ],
+      "blocked_by": [],
+      "acceptance_criteria": [
+        "Text still streams as it is written, and nothing from the final block is ever visible",
+        "Ordinary questions usually get no component; a comparison, a where-to-start question and a how-does-it-work question get a sensible one",
+        "The audit report lists, for each question, the component expected and received, whether it was valid, time to first text and longest copied run of words",
+        "If the daily cap stops the audit, that is reported as not run rather than passed",
+        "The model is Nemotron 3 Ultra by default, with the existing fallback",
+        "Docs match what shipped, and any part of ARCHITECTURE.md 'Phase 8 Target' that this task ships is moved into the current sections"
+      ],
+      "docs": [
+        "docs/ARCHITECTURE.md",
+        "docs/CONVENTIONS.md",
+        "docs/TESTING.md"
+      ],
+      "files": [
+        "src/routes/api/chat/+server.ts",
+        "src/lib/server/personality.ts",
+        "src/lib/server/chat.ts",
+        "scripts/chat-audit.js",
+        "src/lib/components/Chat.svelte",
+        "src/lib/utils/chat-format.ts"
+      ],
+      "commands": [
+        "npm run test:run",
+        "npm run lint",
+        "npm run check",
+        "npm run build"
+      ]
+    },
+    {
+      "id": "CHAT-10A",
+      "title": "New chat pane and shared conversation",
+      "description": "Build the chat pane in styleguide section 4 with all seven states and the used notes running into its edge, plus one client-side conversation store that every page shares. It loads history in the browser after render, sends noteSlug when a note is open, and supports stopping an answer and starting over. Split it into small components with a layout option for home, Ask and note pages. Replace the current chat on home with it. Components in an answer are ignored here and added by CHAT-10B and CHAT-10C.",
+      "status": "todo",
+      "priority": "high",
+      "group_id": "CHAT",
+      "depends_on": [
+        "CHAT-09E",
+        "PUBLIC-07A"
+      ],
+      "blocked_by": [],
+      "acceptance_criteria": [
+        "Each state in the style guide can be reached and looks as designed, including limit reached and model unavailable",
+        "The conversation is the same after moving between pages and after reload",
+        "Stopping an answer leaves the pane usable and saves nothing",
+        "New answers are announced once, when complete, and focus stays in the question box",
+        "Model text is rendered safely, and Markdown it contains displays properly",
+        "The page appears without waiting for the conversation to load",
+        "Checked in a real browser in light and dark at 360, 390, 768, 1024 and 1440 wide: no sideways page scroll, no console errors, text contrast 4.5:1 or better, keyboard use works",
+        "Docs match what shipped, and any part of ARCHITECTURE.md 'Phase 8 Target' that this task ships is moved into the current sections"
+      ],
+      "docs": [
+        "docs/styleguide.md",
+        "docs/ARCHITECTURE.md",
+        "docs/CONVENTIONS.md",
+        "docs/TESTING.md"
+      ],
+      "files": [
+        "src/lib/components/chat/",
+        "src/lib/components/Chat.svelte",
+        "src/lib/utils/chat-format.ts",
+        "src/routes/+page.svelte",
+        "reference/UI/redesign-2026-12/combined/states.html",
+        "reference/UI/redesign-2026-12/combined/js/states.js",
+        "reference/UI/redesign-2026-12/combined/js/site.js"
+      ],
+      "commands": [
+        "npm run test:run",
+        "npm run lint",
+        "npm run check",
+        "npm run build"
+      ]
+    },
+    {
+      "id": "CHAT-10B",
+      "title": "Compare, Reading path and Passage",
+      "description": "Build these three answer components from the mock-up's components.html, typed from src/lib/utils/chat-components.ts and shown inside an answer. They take only filled-in data from the server and size to their container.",
+      "status": "todo",
+      "priority": "high",
+      "group_id": "CHAT",
+      "depends_on": [
+        "CHAT-10A"
+      ],
+      "blocked_by": [],
+      "acceptance_criteria": [
+        "Each works with the smallest and largest allowed data, very long titles, and notes that share a colour",
+        "Switching points in Compare never moves the rest of the page",
+        "Reading path shows time left, and read marks last while the conversation does",
+        "Every quote and title links to its place in the note",
+        "Checked in a real browser in light and dark at 360, 390, 768, 1024 and 1440 wide: no sideways page scroll, no console errors, text contrast 4.5:1 or better, keyboard use works",
+        "Docs match what shipped, and any part of ARCHITECTURE.md 'Phase 8 Target' that this task ships is moved into the current sections"
+      ],
+      "docs": [
+        "docs/styleguide.md",
+        "docs/CONVENTIONS.md",
+        "docs/TESTING.md"
+      ],
+      "files": [
+        "src/lib/components/chat/",
+        "reference/UI/redesign-2026-12/combined/components.html",
+        "reference/UI/redesign-2026-12/combined/js/components.js",
+        "reference/UI/redesign-2026-12/combined/js/site.js"
+      ],
+      "commands": [
+        "npm run test:run",
+        "npm run lint",
+        "npm run check",
+        "npm run build"
+      ]
+    },
+    {
+      "id": "CHAT-10C",
+      "title": "Timeline, Steps and Map",
+      "description": "Build the other three answer components in the same way. Map reuses PaneMap.svelte from PUBLIC-08C rather than a second version.",
+      "status": "todo",
+      "priority": "high",
+      "group_id": "CHAT",
+      "depends_on": [
+        "CHAT-10B",
+        "PUBLIC-08C"
+      ],
+      "blocked_by": [],
+      "acceptance_criteria": [
+        "Timeline places notes at their true dates, stays pressable when dates are close together or the same, and shows undated notes off the line",
+        "Steps works by button, number and arrow key for lists of three to fifteen items",
+        "Map shows any two to five notes with every link readable, on the chat pane's colours",
+        "Checked in a real browser in light and dark at 360, 390, 768, 1024 and 1440 wide: no sideways page scroll, no console errors, text contrast 4.5:1 or better, keyboard use works",
+        "Docs match what shipped, and any part of ARCHITECTURE.md 'Phase 8 Target' that this task ships is moved into the current sections"
+      ],
+      "docs": [
+        "docs/styleguide.md",
+        "docs/CONVENTIONS.md",
+        "docs/TESTING.md"
+      ],
+      "files": [
+        "src/lib/components/chat/",
+        "src/lib/components/PaneMap.svelte",
+        "reference/UI/redesign-2026-12/combined/components.html",
+        "reference/UI/redesign-2026-12/combined/js/site.js"
+      ],
+      "commands": [
+        "npm run test:run",
+        "npm run lint",
+        "npm run check",
+        "npm run build"
+      ]
+    },
+    {
+      "id": "PUBLIC-09A",
+      "title": "Home page",
+      "description": "Rebuild / to the mock-up's index.html: chat in the middle, the latest seven notes in columns ordered by chain(), older notes swapped in when an answer uses them, then the latest note as a large pane. Keep streaming the note data so the shell and chat never wait for the database. Remove the statistics row and its GSAP. The example shown before a visitor asks anything is a real saved answer to a question the published notes cover, clearly marked as an example, and is left out if its notes are not published.",
+      "status": "todo",
+      "priority": "high",
+      "group_id": "PUBLIC",
+      "depends_on": [
+        "CHAT-10C",
+        "PUBLIC-08A"
+      ],
+      "blocked_by": [],
+      "acceptance_criteria": [
+        "Publishing a note changes home with no code change, for any number of notes from zero up",
+        "The shell and question box appear before the note data, and a database failure leaves a usable page",
+        "Used notes line up with the chat edge at every width from 1240px, and the phone layout shows the chat first",
+        "A visitor with a conversation sees it instead of the example",
+        "Checked in a real browser in light and dark at 360, 390, 768, 1024 and 1440 wide: no sideways page scroll, no console errors, text contrast 4.5:1 or better, keyboard use works",
+        "Docs match what shipped, and any part of ARCHITECTURE.md 'Phase 8 Target' that this task ships is moved into the current sections"
+      ],
+      "docs": [
+        "docs/styleguide.md",
+        "docs/ARCHITECTURE.md",
+        "docs/PRD.md",
+        "docs/TESTING.md"
+      ],
+      "files": [
+        "src/routes/+page.svelte",
+        "src/routes/+page.server.ts",
+        "src/lib/components/",
+        "reference/UI/redesign-2026-12/combined/index.html",
+        "reference/UI/redesign-2026-12/combined/js/site.js"
+      ],
+      "commands": [
+        "npm run test:run",
+        "npm run lint",
+        "npm run check",
+        "npm run build"
+      ]
+    },
+    {
+      "id": "PUBLIC-09B",
+      "title": "Ask page",
+      "description": "Add /ask, the full-page chat in styleguide section 4 and the mock-up's ask.html: oldest message first, question box docked at the bottom, used notes beside each answer, and a way to start over. Add Ask to the header, a link from home, and /ask to the sitemap with a title and description.",
+      "status": "todo",
+      "priority": "high",
+      "group_id": "PUBLIC",
+      "depends_on": [
+        "PUBLIC-09A"
+      ],
+      "blocked_by": [],
+      "acceptance_criteria": [
+        "A conversation started on home continues here and the other way round",
+        "The page opens at the newest message, and reading earlier ones is not interrupted by new text",
+        "One line says chats are deleted after 24 hours, and starting over asks before deleting",
+        "The question box stays visible and usable above a phone keyboard",
+        "Checked in a real browser in light and dark at 360, 390, 768, 1024 and 1440 wide: no sideways page scroll, no console errors, text contrast 4.5:1 or better, keyboard use works",
+        "Docs match what shipped, and any part of ARCHITECTURE.md 'Phase 8 Target' that this task ships is moved into the current sections"
+      ],
+      "docs": [
+        "docs/styleguide.md",
+        "docs/ARCHITECTURE.md",
+        "docs/PRD.md",
+        "docs/TESTING.md"
+      ],
+      "files": [
+        "src/routes/ask/+page.svelte",
+        "src/lib/components/Nav.svelte",
+        "src/routes/sitemap.xml/+server.ts",
+        "reference/UI/redesign-2026-12/combined/ask.html",
+        "reference/UI/redesign-2026-12/combined/js/ask-page.js"
+      ],
+      "commands": [
+        "npm run test:run",
+        "npm run lint",
+        "npm run check",
+        "npm run build"
+      ]
+    },
+    {
+      "id": "PUBLIC-09C",
+      "title": "Chat on every note page",
+      "description": "Add the chat beside published notes: sticky on the right from 1240px, and a bottom bar that opens a sheet below that, with a contents button. The chat knows which note is open. Admin draft preview has no chat.",
+      "status": "todo",
+      "priority": "high",
+      "group_id": "PUBLIC",
+      "depends_on": [
+        "PUBLIC-09B",
+        "PUBLIC-08B"
+      ],
+      "blocked_by": [],
+      "acceptance_criteria": [
+        "Asking about 'this note' answers from the note on screen, including after moving to another note without a reload",
+        "The sheet traps focus, closes with Escape and returns focus; the page behind it does not scroll",
+        "The bar never covers the end of the note or the footer",
+        "Links from an answer to a place in the open note scroll there and close the sheet",
+        "Checked in a real browser in light and dark at 360, 390, 768, 1024 and 1440 wide: no sideways page scroll, no console errors, text contrast 4.5:1 or better, keyboard use works",
+        "Docs match what shipped, and any part of ARCHITECTURE.md 'Phase 8 Target' that this task ships is moved into the current sections"
+      ],
+      "docs": [
+        "docs/styleguide.md",
+        "docs/ARCHITECTURE.md",
+        "docs/TESTING.md"
+      ],
+      "files": [
+        "src/lib/components/NoteDetail.svelte",
+        "src/routes/notes/[slug]/+page.svelte",
+        "src/lib/components/chat/",
+        "reference/UI/redesign-2026-12/combined/note.html",
+        "reference/UI/redesign-2026-12/combined/js/note.js"
+      ],
+      "commands": [
+        "npm run test:run",
+        "npm run lint",
+        "npm run check",
+        "npm run build"
+      ]
+    },
+    {
+      "id": "POLISH-09A",
+      "title": "The three animations",
+      "description": "Add the three moments in the motion guide and nothing else: used notes sliding into the chat, linked panes meeting as a list row comes into view, and map panes gliding when the note changes. Follow the mock-up for feel. Remove any remaining GSAP page reveals, and the gsap package and helpers if nothing uses them.",
+      "status": "todo",
+      "priority": "medium",
+      "group_id": "POLISH",
+      "depends_on": [
+        "PUBLIC-09C",
+        "CHAT-10C"
+      ],
+      "blocked_by": [],
+      "acceptance_criteria": [
+        "Each moment plays once, ends in the right place and never delays reading or clicking",
+        "With reduced motion, everything is in its final place at once",
+        "A script failure leaves every page correct",
+        "Moving quickly between pages leaves no running animation or observer",
+        "Animations change only transform, clip-path or opacity",
+        "Docs match what shipped, and any part of ARCHITECTURE.md 'Phase 8 Target' that this task ships is moved into the current sections"
+      ],
+      "docs": [
+        "docs/GSAP.md",
+        "docs/CONVENTIONS.md",
+        "docs/TESTING.md"
+      ],
+      "files": [
+        "src/lib/motion/",
+        "src/lib/components/",
+        "src/routes/",
+        "package.json",
+        "reference/UI/redesign-2026-12/combined/js/notes.js",
+        "reference/UI/redesign-2026-12/combined/js/notes-map.js"
+      ],
+      "commands": [
+        "npm run test:run",
+        "npm run lint",
+        "npm run check",
+        "npm run build"
+      ]
+    },
+    {
+      "id": "ADMIN-13A",
+      "title": "Check admin in the new colours and fonts",
+      "description": "Go through every admin page with the new tokens and fix what the change made hard to read or misaligned: dashboard, new note, edit, preview, review panel, quality warnings and the Markdown editor. Layout and behaviour stay as they are. Check without saving, publishing or deleting any note, because the local database is production.",
+      "status": "todo",
+      "priority": "medium",
+      "group_id": "ADMIN",
+      "depends_on": [
+        "PUBLIC-08B"
+      ],
+      "blocked_by": [],
+      "acceptance_criteria": [
+        "Every admin page is readable in light and dark, including the code editor, status labels, warnings and errors",
+        "Primary, secondary and destructive buttons are easy to tell apart",
+        "No admin feature or form field changes",
+        "No note is created, changed or deleted while checking",
+        "Docs match what shipped, and any part of ARCHITECTURE.md 'Phase 8 Target' that this task ships is moved into the current sections"
+      ],
+      "docs": [
+        "docs/styleguide.md",
+        "docs/TESTING.md"
+      ],
+      "files": [
+        "src/routes/admin/",
+        "src/lib/components/admin/",
+        "src/lib/components/MarkdownEditor.svelte",
+        "src/app.css"
+      ],
+      "commands": [
+        "npm run test:run",
+        "npm run lint",
+        "npm run check",
+        "npm run build"
+      ]
+    },
+    {
+      "id": "POLISH-09B",
+      "title": "Final check of the whole site",
+      "description": "Go through the finished site as a visitor would and fix what is wrong. Cover every public page and chat state, keyboard and screen-reader use, contrast on overlaps, phones, slow connections and speed against the old site. Remove leftover code, styles, packages, tokens and doc paragraphs from the old design, including the retired paragraphs in CONVENTIONS.md and the Phase 8 Target section if it is empty. Write a short report of what was checked, what was fixed, and anything the author must do before launch.",
+      "status": "todo",
+      "priority": "high",
+      "group_id": "POLISH",
+      "depends_on": [
+        "POLISH-09A",
+        "ADMIN-13A",
+        "PUBLIC-08D"
+      ],
+      "blocked_by": [],
+      "acceptance_criteria": [
+        "Every success criterion in the PRD that this phase touches is checked and its result recorded",
+        "An automated accessibility check finds no serious issue on any public page in either theme",
+        "No page is slower or heavier than the live version of it, measured the same way",
+        "No unused package, component, token or stylesheet rule from the old design remains",
+        "The report lists the author's launch steps: the OpenRouter credit, the Railway model setting and the two limit settings",
+        "Docs match what shipped, and any part of ARCHITECTURE.md 'Phase 8 Target' that this task ships is moved into the current sections"
+      ],
+      "docs": [
+        "docs/PRD.md",
+        "docs/ARCHITECTURE.md",
+        "docs/CONVENTIONS.md",
+        "docs/styleguide.md",
+        "docs/GSAP.md",
+        "docs/TESTING.md",
+        "docs/INDEX.md"
+      ],
+      "files": [
+        "src/",
+        "docs/",
+        "package.json"
       ],
       "commands": [
         "npm run test:run",

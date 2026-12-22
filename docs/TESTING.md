@@ -81,26 +81,23 @@ If a gap above becomes critical, revisit before adding the dependency — don't 
 
 Public motion work must include manual browser smoke verification in addition to `npm run test:run` and `npm run lint`.
 
-For GSAP/ScrollTrigger/ScrollSmoother changes, verify:
+Verify, in light and dark, at 360, 390, 768, 1024 and 1440 wide:
 
-- Public routes still render with JavaScript disabled or before client motion initializes.
-- `prefers-reduced-motion: reduce` disables smooth scroll and spatial choreography.
-- Keyboard scrolling, tab focus, focus outlines, anchor links, browser find, and route navigation remain usable.
-- Scroll-triggered animations clean up after route changes and do not duplicate after navigating back and forth.
-- Dynamic content changes that affect layout call `ScrollTrigger.refresh()` or otherwise avoid stale trigger positions.
+- Pages render and read correctly before scripts run.
+- Each moment in [GSAP.md](GSAP.md) runs once and ends in the right place.
+- `prefers-reduced-motion: reduce` shows the final state at once.
+- Keyboard scrolling, focus outlines, anchor links, find-in-page and back/forward all work, and quick navigation leaves nothing behind.
+- No sideways page scroll and no console errors.
 
-For generated loading/transition assets, verify:
+### Design QA (Phase 8)
 
-- Assets match the token palette and style guide constraints in both light and dark mode.
-- Transitions do not trap interaction or delay page readability after navigation settles.
-- Static or near-static fallbacks exist for reduced-motion users.
+- Compare each page with the approved mock-up in `reference/UI/redesign-2026-12/combined/` at the same widths. Its `screenshots/` folder has reference images.
+- Check contrast on tints **and overlaps** in both themes, inside and outside the chat pane: 4.5:1 or better.
+- Check pane layouts with one, two, three and more than seven notes, with no links, and with every note linked, not only with today's notes.
+- Unit-test the pure parts: topic colour, layout matching for all 51 link patterns, note ordering, component parsing and checking (valid, malformed, unknown ids, out of range, marker split across chunks), history trimming, follow-up detection and expiry.
+- `npm run chat:audit` is the fixed question set for answer quality. It uses real model requests against a shared daily cap, so run it once per chat change, never in CI.
 
-For real-time 3D assets, verify:
-
-- The scene is nonblank on desktop and mobile viewport sizes.
-- The frame is correctly composed, does not overlap critical text, and remains readable in light and dark mode.
-- Reduced-motion fallback works.
-- If a task adds Three.js, include a browser-level smoke check for rendered canvas pixels and responsive framing as part of that task's verification plan.
+The entries below record how earlier motion work was checked. Their browser technique still applies; the features they name are being removed.
 
 `POLISH-07F` (`WaveGridField.svelte`, since reworked into `WaveGridLoader.svelte`) verification method, useful for later 3D-asset tasks in this repo: this project has no `.env`/`DATABASE_URL` configured in the agent sandbox, and every server-load-bearing public route (including `/`) 500s under `npm run dev` without it (see `AGENTS.md`/`CLAUDE.md` discoveries). To smoke-test the component itself, a temporary route with no server load (e.g. `src/routes/__smoke-<name>/+page.svelte` rendering only the component in isolation) was added, exercised with `npm run dev`, and deleted before committing — never leave a temp smoke route in the tree. Headless Chrome (`google-chrome --headless=new`) does not enable WebGL by default even with a GPU present in the container; add `--use-angle=swiftshader --enable-unsafe-swiftshader` to get a real (software) WebGL context, otherwise the canvas silently never reaches its "ready" state and only the static fallback ever paints, which can look like a passing screenshot for the wrong reason. `--force-prefers-reduced-motion` is a genuine Chromium flag and was used to confirm the reduced-motion path never even adds a `<canvas>` element to the DOM (checked via `--dump-dom`), not just that it's hidden by CSS. Dark mode was checked by toggling the `.dark` class on `<html>` from the smoke route's own `onMount` (reading a `?dark=1` query param) since there is no Playwright/CDP harness in this repo to drive the real theme toggle.
 

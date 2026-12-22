@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Glass Atlas</title>
+<meta name="claude:search" content="Clickable website redesign mock-up for Glass Atlas, a site of linked technical notes. A large dark chat pane answers sample questions with interactive components, and coloured glass panes for each note overlap it when used. Includes a full-page chat, a notes list, a reading page with an ask pane, a component gallery and chat states. Chat answers are placeholders.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 38 38'%3E%3Cpath fill='%23ffc759' d='M0 5h24v20H0z'/%3E%3Cpath fill='%231696ff' fill-opacity='.55' d='M14 13h24v20H14z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/site.css">
+<script>try{const t=localStorage.getItem('ga-theme');if(t)document.documentElement.dataset.theme=t}catch{}</script>
+</head>
+<body data-page="home" class="home">
+<a class="skip" href="#main">Skip to content</a>
+<div class="wrap">
+<header class="top"></header>
+<main id="main">
+  <h1>Notes from a developer who would rather show his work.</h1>
+  <div class="stage"><section id="chat" aria-label="Ask the notes"></section><div class="col l" role="group" aria-label="Notes"></div><div class="col r" role="group" aria-label="More notes"></div></div>
+  <section class="latest"><div class="sec-row"><h2 class="sec-h"><span class="wide">The latest note</span><span class="slim">The notes</span></h2><a id="all" href="notes.html">All notes</a></div><div id="latest"></div></section>
+</main>
+<footer class="foot"></footer>
+</div>
+<script src="js/data.js"></script><script src="js/search.js"></script><script src="js/answers.js"></script><script src="js/map-layouts.js"></script><script src="js/site.js"></script>
+<script>
+{const {$,$$,by,g,href,when,between,newest,chain,num,notes,esc,chat,lead}=GA,SHOWN=7;
+ // the panes at either side: the latest seven notes, ordered so that neighbours link where they can. The overlap carries the linking words
+ const cls=(a,i)=>`${i&&between(a[i-1],a[i])?'':'apart'} ${a[i+1]&&between(a[i],a[i+1])?'':'end'}`;
+ const pane=(a,i)=>{const id=a[i],n=by[id],l=i&&between(a[i-1],id);return `<div class="np glass ${cls(a,i)}" data-n="${id}" style="${g(id)}">${l?`<p class="w">${esc(l.word)}</p>`:''}<a class="out" href="${href(id)}">${esc(n.title)}<span>${id===newest[0]?'Latest note, ':''}${when(n)}</span></a><a class="in" href="#"></a></div>`};
+ const col=a=>a.map((_,i)=>pane(a,i)).join('');let shown='';
+ const sides=set=>{const o=chain(set,3);if(o.join()===shown)return;shown=o.join();$('.col.l').innerHTML=col(o.slice(0,3))+'<p class="rule">Two notes overlap when one links to the other. An answer overlaps the notes it used.</p>';$('.col.r').innerHTML=col(o.slice(3))};
+ // an older note that an answer uses takes the place of the oldest one it didn't
+ const withUsed=u=>{const set=newest.slice(0,SHOWN),ids=u.map(([id])=>id);for(const id of ids)if(!set.includes(id)){const k=set.findLastIndex((x,i)=>i&&!ids.includes(x));if(k>0)set[k]=id}return set};
+ let ready=GA.calm(),latest=[];const onUsed=u=>{latest=u;sides(withUsed(u));if(!ready){place();return}$$('.np').forEach(p=>{const m=u.find(([id])=>id===p.dataset.n);p.classList.toggle('lit',!!m);if(m){const a=$('.in',p),s=by[m[0]].secs.find(s=>s.id===m[1]);a.textContent=s.t||'Opening';a.href=href(...m)}});place()};
+ // the side panes start below the questions, however many lines those take
+ const st=$('.stage'),place=()=>{const now=$('.now',st);if(!now)return;const t=now.getBoundingClientRect().top-st.getBoundingClientRect().top+18;st.style.setProperty('--top',t+'px');st.style.setProperty('--tall',t+Math.max(...$$('.col',st).map(c=>c.offsetHeight))-10+'px')};
+ sides(newest.slice(0,SHOWN));
+ const phone=innerWidth<900,tries=['map','path','compare','timeline','steps','terminal'];
+ chat($('#chat'),{label:'Ask the notes anything',hint:'Ask the notes anything',quiet:true,full:true,tries:phone?['enough',...tries]:tries,first:phone?'enough':'map',example:true,onUsed});
+ if(!ready)setTimeout(()=>{ready=true;onUsed(latest)},400);
+ place();document.fonts.ready.then(place);addEventListener('resize',place);
+ $('#all').textContent=`All ${num[notes.length]} notes`;
+ const run=chain(newest.slice(0,SHOWN));
+ $('#latest').innerHTML=lead(newest[0],'h3',true)+`<ol class="stack">${run.map((id,i)=>{const n=by[id],l=i&&between(run[i-1],id),nx=run[i+1]&&between(id,run[i+1]);return `<li class="glass ${l||!i?'':'apart'} ${nx?'':'solo'}" style="${g(id)}">${l?`<p class="w">${esc(l.word)}</p>`:''}<h3><a href="${href(id)}">${esc(n.title)}</a></h3>${i<2?`<p class="take">${esc(n.take)}</p>`:''}<p class="facts"><span>${i?'':'Latest note, '}${when(n)}</span><span>${n.mins} minute read</span></p></li>`}).join('')}</ol>`;
+}
+</script>
+</body></html>

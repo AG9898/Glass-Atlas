@@ -503,3 +503,12 @@ Every retrieval-lane question embeds the query through OpenRouter first, so a re
 
 ### 2026-12-22 — Public notes and the admin live preview resolve wiki-links separately
 The live preview uses `renderWikiLinks()`, while public pages use the `remarkWikiLinks` plugin inside `renderMarkdown()`, which needs the published slug-to-title map passed in. The public side was missing until this date, so readers saw raw `[[slug|text]]` while the preview looked right. Check wiki-link changes on a real `/notes/[slug]` page.
+
+### 2026-12-22 — Phase 8 replaces the old look and motion; older entries here still describe it
+The approved redesign is in `docs/styleguide.md` with a working mock-up in `reference/UI/redesign-2026-12/combined/`, and the approved chat contracts are in `docs/ARCHITECTURE.md` "Phase 8 Target". Discoveries about the wave grid, splash, page wipe, ScrollSmoother, D3 graphs and the sage/taupe tokens describe code that is being removed: use them to remove it safely, never as a reason to keep or restore it.
+
+### 2026-12-22 — OpenRouter's free-model cap is per account, not per visitor
+Free models share one daily request cap across the whole site (50, or 1,000 once $10 of credit has been bought). Every extra model request per message, and every live `chat:audit` run, uses visitors' share, so keep one request per message and run live audits sparingly.
+
+### 2026-12-22 — The author's `.env.local` points at the production database
+Checked by comparing citation totals with the live site: they match, so there is no separate dev branch in local use. Anything run locally (`npm run dev`, scripts, migrations) reads and writes live data. Never create, edit or delete notes while testing, add only additive migrations, delete any chat messages a test creates, and never print or `source` the file.

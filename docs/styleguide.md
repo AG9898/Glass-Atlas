@@ -1,455 +1,281 @@
 # Style Guide — Glass Atlas
 
-This document is the canonical visual system for Glass Atlas. It defines enforceable design rules for implementation across public and admin surfaces.
+The canonical visual system for Glass Atlas. It replaces the sage/taupe "Soft Editorial Brutalism" system as of 2026-12-22 (see [DECISIONS.md](DECISIONS.md) RESOLVED-29).
 
-Implementation references:
+**The approved mock-up is the visual authority:** `reference/UI/redesign-2026-12/combined/`. Open `index.html` in a browser; `css/site.css` holds the exact values. When this document and the mock-up disagree about how something looks, the mock-up wins. When they disagree about behaviour or data, this document and [ARCHITECTURE.md](ARCHITECTURE.md) win, because answers in the mock-up are simulated.
 
-- [bits-ui.md](bits-ui.md)
-- [GSAP.md](GSAP.md)
-
----
-
-## 1) Brand Direction
-
-Glass Atlas uses **Soft Editorial Brutalism**:
-
-- Architectural structure with visible rules and sharp geometry.
-- Editorial reading comfort with restrained color and typography hierarchy.
-- Controlled asymmetry as a brand signature.
-- Flat surfaces with no shadow-based depth.
-
-### Non-Negotiable Traits
-
-- `Light + Dark` parity is required.
-- Accent system is fixed to two families from the handoff token source: primary sage (`--color-accent-*`) + secondary warm taupe (`--color-accent2-*`).
-- Structural geometry is strict: `0px` corner radius.
-- Divider hierarchy is fixed: `1px`, `2px`, `4px`.
-- Feed/list browsing is row-first (not card-heavy).
+Related: [GSAP.md](GSAP.md) (motion), [bits-ui.md](bits-ui.md) (interactive primitives), [CONVENTIONS.md](CONVENTIONS.md).
 
 ---
 
-## 2) Product Surface Rules
+## 1) The Idea
 
-### Landing (`/`)
+- **One material.** A note is a flat, rectangular pane of tinted glass. The tint is its topic. Nothing else on the site is tinted this way.
+- **Overlap means a link.** Two panes overlap only when one note links to the other, and the overlap carries the linking words. Notes that don't link never touch. Never overlap panes for decoration.
+- **One exception: the chat.** The chat pane is always the opposite shade of the page: dark on the light page, light on the dark page. No other surface inverts. This is what marks the chat as the special part of the site.
+- **Answers visibly use notes.** The notes an answer used run into the chat pane, and the overlap names the section that was used.
+- **Two voices.** Serif is the author's own words (titles, takeaways, note bodies, quotes, linking words). Sans is the site and the model (navigation, controls, chat answers, dates).
 
-- Highest visual expression in the product.
-- Asymmetry, overlaps, and offset blocks are allowed when content remains readable.
-- Hero modules may break grid symmetry; body modules must return to structural rhythm.
-- Default landing hero split is editorial copy (~40%) and compact chat (~60%) on desktop; collapse to single-column on narrow viewports.
-- The landing chat panel must use the standard neutral surface token in dark mode: `--color-surface-1` (`#232019`), not a custom olive override.
-- The homepage remains chat-first. Supporting note lists, stats, and prompts should be populated automatically from published notes unless a future curation decision changes that.
-- **Shipped (`POLISH-06`):** chat-first hierarchy is reinforced on mobile, not just desktop. `+page.svelte`'s hero markup places the chat `<aside>` before the copy `<div>` in DOM order, so the collapsed single-column mobile layout shows the chat panel first (no headline/CTA scroll penalty before reaching it). Desktop keeps the original copy-left/chat-right visual split via explicit `grid-column` **and** `grid-row` placement on both children (both are required — pinning only `grid-column` lets auto-placement push the out-of-DOM-order item to a second row instead of sharing row 1 with its sibling). The mobile media query resets both properties to `auto` so single-column stacking follows DOM order.
-- **Shipped (`POLISH-07C`):** landing motion is now a page-local GSAP enhancement. The first viewport remains chat-first while hero rules, copy, CTA, chat panel, and stats enter with short staggered timing; the latest-note section uses a one-shot ScrollTrigger reveal for its rule/header/rows. Motion hooks are `data-motion` attributes, and reduced-motion mode exits before spatial transforms are applied so the page stays immediately readable.
-- **Reworked (`POLISH-07H`):** the wave-grid band previously shipped here in `POLISH-07F` (see §7.3) has been removed. The asset is now the shared loader/spinner primitive used for the route-transition overlay, the initial-load splash, and Chat's inline "Searching notes…" state, rather than a homepage decoration. Hero flows directly into the stats section, separated by `.hero`'s own bottom rule (`.motion-rule--bottom`).
+### Non-negotiable
 
-### Notes Index (`/notes`)
+- Light and dark both ship for every surface.
+- Corners are square. No rounded corners, drop shadows, blur or gradients. The only depth cue is the pane's thin inner edge.
+- Colour never carries meaning alone. A topic is always also written out somewhere on the page.
+- Text meets WCAG AA (4.5:1) on every tint **and every overlap of two tints**, in both themes.
 
-- Default pattern is **rule-separated rows**.
-- Use horizontal and vertical dividers to structure content density.
-- Avoid decorative cards for standard note previews.
-- Keep a compact filter bar with `Search`, `Topic`, and `Sort`; search and topic filters must compose in the URL (`?q=` + `?topic=`).
-- **Shipped (`POLISH-07D`):** notes rows now use page-local GSAP choreography on first load and filter/sort URL changes. The motion is limited to small `y` offsets plus opacity on the first visible rows, keyed to the filtered slug list, and reduced-motion mode exits before any spatial transform is applied.
+---
 
-### Note View / Main Blog (`/notes/[slug]`)
+## 2) Tokens
 
-- Prioritize reading comfort and scanability.
-- Use the same type and spacing scales as the index, with fewer layout disruptions.
-- Emphasize section dividers, pull quotes, diagrams, and code/technical callouts.
-- Reader-path modules should distinguish semantic related notes from backlinks/outlinks. Keep them line-led, compact, and secondary to the article body.
-- The note graph remains a small supporting widget, but motion/interaction should feel fluid and exploratory rather than static.
-- Its expand control opens a centered, large graph pane over a restrained scrim. The pane uses the global published-note graph, focuses the originating note, and follows the expanded-chat proportions without imitating a desktop workspace or adding a tool-heavy sidebar.
-- **Shipped (`POLISH-07D`):** note detail motion is one restrained editorial sequence for cover media, category, title, metadata, tags, and takeaway, followed by a one-shot reveal for only the first four major article blocks. Do not extend this into paragraph-by-paragraph choreography; the long-form body must remain stable and immediate.
+Tokens live in `src/app.css`. Use them by name; never hardcode a colour in a component.
 
-### Node View (`/node-view` and expanded note graph)
+### 2.1 Base colours
 
-- Use one large, line-bound graph field rather than cards, floating windows, a minimap, or an Obsidian-style tool sidebar.
-- Authored wiki-link edges are solid and visually stronger. Embedding-derived semantic edges are lighter and dashed. A compact two-item legend doubles as independent layer toggles; labels must say `AUTHORED LINKS` and `SEMANTIC SIMILARITY` so the relationship types are never conflated.
-- Every published note remains visible, including isolated notes and notes without a current embedding. Missing semantic index coverage removes only semantic edges; it must not hide or negatively badge the note.
-- The standalone page starts fitted to the graph. The expanded pane focuses and accent-rings the originating note while keeping the whole network available.
-- Full graph interaction includes node drag, background pan, wheel/pinch zoom, hover neighborhood emphasis, click navigation, and keyboard activation. Keep controls restrained: the relationship toggles and close control in the dialog are sufficient.
-- Under reduced motion, converge the force layout synchronously before paint and keep direct drag/pan/zoom available without animated ticks or eased transitions.
+Everything neutral is mixed from one dark colour, graphite.
 
-### Chat (`/` and shared chat UI)
+| Token | Value | Use |
+|---|---|---|
+| `--deep` | `#1b1c1f` | Graphite: text on light, chat pane on light |
+| `--night` | `#131417` | Dark page background |
+| `--pale` | `color-mix(in oklab, var(--deep) 4%, #fff)` | Text on dark, chat pane on dark |
 
-- Structural but calm.
-- Keep strong typography and divider language.
-- Limit visual disruption so conversation scanning remains primary.
-- Source controls live inside or directly attached to assistant messages only when sources exist. Use a compact label/icon button and a popup/dialog with note titles plus brief snippets; the popup should feel like evidence inspection, not a separate browsing surface.
-- Public confidence/coverage language should be subtle. Avoid large badges or alarm styling for ordinary partial coverage.
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| `--page` | `#fff` | `--night` | Page background |
+| `--ink` | `--deep` | `--pale` | Main text, filled buttons |
+| `--soft` | 74% deep in white | 72% pale in night | Secondary text |
+| `--line` | 18% deep in white | 20% pale in night | Rules and borders |
+| `--well` | 5% deep in white | 7% pale in night | Code, search hits, quiet fills |
+| `--chat` | `--deep` | `--pale` | Chat pane |
+| `--on` | `--pale` | `--deep` | Text on the chat pane |
+| `--on-soft` | 74% pale in deep | 74% deep in white | Secondary text on the chat pane |
+| `--on-line` | 28% pale in deep | 28% deep in white | Rules on the chat pane |
+
+### 2.2 Topic colours
+
+Twelve categories share four colours, so every note has a colour the moment it is saved.
+
+| Token | Categories | Light | Dark |
+|---|---|---|---|
+| `--topic-blue` | architecture, backend, databases | `rgb(22 150 255 / .5)` | `rgb(30 150 255 / .42)` |
+| `--topic-amber` | tooling, engineering, frontend | `rgb(250 164 0 / .53)` | `rgb(255 160 0 / .34)` |
+| `--topic-pink` | process, leadership, career | `rgb(255 58 108 / .47)` | `rgb(255 60 110 / .45)` |
+| `--topic-green` | devops, security, testing | `rgb(0 200 138 / .5)` | `rgb(0 178 122 / .39)` |
+
+- The mock-up names these `--architecture`, `--tooling`, `--process` and `--devops`.
+- Inside the chat pane the tints need different values to stay readable. Use the `.cmp` and `.c-path` overrides in the mock-up's CSS.
+- The category-to-colour mapping lives in one client-safe helper. An unknown or missing category uses blue.
+- Tints are translucent on purpose: an overlap must look like two sheets of glass.
+
+### 2.3 Status colours (admin and errors only)
+
+| Token | Light | Dark |
+|---|---|---|
+| `--color-success` | `#2f6b45` | `#8bc9a0` |
+| `--color-warning` | `#7a5a12` | `#d9b566` |
+| `--color-error` | `#a3322c` | `#f09a92` |
+| `--color-info` | `#285f86` | `#8fbfe0` |
+
+### 2.4 Compatibility names
+
+Admin pages and older components use the `--color-*` names. They stay as aliases so admin keeps working. New public components use the names above.
+
+| Old name | Points to |
+|---|---|
+| `--color-bg` | `--page` |
+| `--color-surface-1`, `--color-surface-2` | `--well` |
+| `--color-line-1`, `--color-line-2` | `--line` |
+| `--color-line-3`, `--color-text`, `--color-text-strong` | `--ink` |
+| `--color-text-muted` | `--soft` |
+| `--color-accent-100`, `-300` and the `accent2` equivalents | `--well` |
+| `--color-accent-500`, `-700`, `-900` and the `accent2` equivalents | `--ink` |
+
+Any rule that puts text on an accent fill must be checked after the change, since accent fills are now ink.
+
+### 2.5 Theme switching
+
+- `light-dark()` with `color-scheme` picks the value, so each token is written once.
+- `src/app.html` puts `.light` or `.dark` on `<html>` before first paint, from `localStorage('ga-theme')`, then the system setting. With no script, `prefers-color-scheme` decides.
+- `:root.light` and `:root.dark` set `color-scheme`, so a saved choice beats the system setting both ways.
+
+### 2.6 Type
+
+Self-hosted `woff2`, `font-display: swap`. Files and licences are in the mock-up's `fonts/`.
+
+| Token | Family | Use |
+|---|---|---|
+| `--his` | Wittgenstein (variable, with italic), Georgia, serif | The author's words |
+| `--site` | Radio Canada Big (variable), system-ui, sans-serif | The site and the model |
+| `--code` | Commit Mono, ui-monospace, monospace | Code |
+
+| Role | Desktop | Phone |
+|---|---|---|
+| Note title on its page | `clamp(40px, 5vw, 74px)`, 700, line height 1.02 | same clamp |
+| Notes page title | 76px | 52px |
+| Home heading | 38px | 31px |
+| Section heading | 40px | 32px |
+| Note title in the list | 37px | 30px |
+| Note body | 19px / 1.66 | 18px / 1.66 |
+| Body heading | 33px | 28px |
+| Chat question | 30px, 600, sans | 25px |
+| Chat answer | 19px / 1.52, sans | 18px |
+| Interface text | 17px / 1.5 | 17px |
+| Smallest text | 14.5px | 14.5px (12.5px only for auto-shrunk map labels) |
+
+Sentence case everywhere. No uppercase labels, no letter-spaced labels.
+
+### 2.7 Space and breakpoints
+
+- Side gutter `--gut`: 40px, 16px below 900px. Content width: 1520px at most.
+- Breakpoints: 900px (phone layouts end), 1000px (used notes sit beside the answer), 1240px (home side columns, chat beside a note).
+- Answer components respond to their **container**, not the window, because the same component appears in panes of different widths.
+- Touch targets are 44px at least; buttons inside a run of suggestions may be 36px on desktop.
+
+---
+
+## 3) Shared Pieces
+
+### 3.1 Pane
+
+`background: var(--g)` with an inner edge of `inset -2px -2px 0 rgb(0 0 0 / .16)`. `--g` is set from the note's topic. Overlaps come from real overlapping elements, never from a painted third colour.
+
+### 3.2 Header
+
+- Brand mark (two overlapping panes, amber and blue) and name, then **Home, Ask, Notes**, then the theme switch at the far end.
+- The current page is underlined with a 3px line and has `aria-current="page"`.
+- When the author is signed in, Admin and Sign out appear beside the theme switch and must not cause sideways scrolling at 360px.
+
+### 3.3 Footer
+
+A thin rule, then **How it works** and any small links. How it works is not in the header.
+
+### 3.4 Buttons and fields
+
+- Filled button: `--ink` background, `--page` text, 600 weight. Hover underlines.
+- Outline button: 1px border. Hover inverts inside the chat and thickens elsewhere.
+- Focus: 3px solid outline in the current text colour, offset 3px. Never remove it.
+- Search and select on Notes: borderless with a 3px ink underline.
+
+### 3.5 Map
+
+- Shows two to five notes. The way they link picks a layout prepared ahead of time, at two widths; nothing is placed by hand. A new note needs no design work.
+- A link with no clear space for its words is listed under the map as "Also linked".
+- With more than five notes, keep the five that link to each other most and say which were left out.
+- Pressing an overlap shows the full sentence that makes the link, with a link to that place in the note.
+
+---
+
+## 4) The Chat Pane
+
+### 4.1 Where it appears
+
+| Surface | Behaviour |
+|---|---|
+| Home (`/`) | In the middle, notes on both sides |
+| Ask (`/ask`) | Full page, oldest message first, question box docked at the bottom |
+| Note page, 1240px and wider | Beside the note, sticky, scrolls inside itself |
+| Note page, narrower | A bar fixed to the bottom that opens a sheet |
+
+It is the same conversation everywhere.
+
+### 4.2 Anatomy
+
+Heading, question box, suggested questions, then the answer: the question as a heading, the text, an optional component, the notes used, and follow-up suggestions. On home and note pages the newest answer is on top and earlier ones fold up below it. On `/ask` messages run in order.
+
+- The notes used stick out of the chat pane's edge. The part inside names the section; the part outside names the note.
+- The Ask page says in one line that chats are deleted after 24 hours.
+
+### 4.3 States
+
+| State | What the visitor sees |
+|---|---|
+| Empty | The question box and suggested questions |
+| Waiting | A thin moving bar; matched notes appear before the answer when known. After a few seconds: still working, with a way to stop |
+| Answered | Text, optional component, used notes |
+| Not covered | Says so plainly. No panes overlap. Suggests questions the notes can answer |
+| Unavailable | Says the model is unavailable and shows matching passages if the search worked |
+| Limit reached | Says today's 50 messages are used and when more are available |
+| Follow-up | Labelled as one, with the earlier answer folded below |
+
+### 4.4 Answer components
+
+At most one per answer, and none for most answers. The model picks it by sending ids; the site supplies every title, date, quote and link. See ARCHITECTURE.md, "Answer components".
+
+| Component | Use when |
+|---|---|
+| Compare | Two notes speak to the same question. One to three points; choosing one shows a passage from each |
+| Reading path | The visitor wants to know what to read, in order. Two to four notes, a short reason each, tick off as read |
+| Timeline | The question is about change over time. True dates; an undated note stays off the line and says so |
+| Passage | One passage already answers it. Can show what surrounds it |
+| Map | The answer is how several notes fit together |
+| Steps | A note lists a process. Step through with buttons, numbers or arrow keys |
+
+Reasons in a reading path and point names in Compare are the model's words, so they are set in sans. Quotes are the author's, so they are serif.
+
+---
+
+## 5) Pages
+
+### Home (`/`)
+
+- Chat in the middle. The latest seven published notes sit in columns on both sides, ordered so neighbours link where possible. If an answer uses an older note, it takes the place of the oldest unused one.
+- Used notes slide into the chat from the sides.
+- Below: the latest note as a large pane with the notes it links to hanging off its lower edge.
+- Below 1240px the side columns are replaced by a stack of overlapping panes under the chat.
+- Fully automatic. Publishing a note is the only step.
+
+### Notes (`/notes`)
+
+- **List / Map switch.** The list is the default; the map is `/notes#map`.
+- **List:** filters on the left (search, topic, sort), rows on the right. Each row has a small picture of the note's pane with the panes it links to, the title, takeaway and facts. Search and filters stay in the URL.
+- **Map:** one note and up to four it links with, its title, takeaway and a Read button. Choosing another note moves the map to it. A note with no links is shown alone and says so. On a phone, the chosen note and map come first and the list of notes comes after.
+
+### Note page (`/notes/[slug]`)
+
+- The note's own pane: title, takeaway, date and reading time, with linked notes hanging off its lower edge.
+- Contents and a reading-progress strip on the left, body in the middle (640px measure), chat on the right.
+- After the body: linked notes with the sentence that links them, then a short **Similar notes** list. Links the author wrote and similarity found by the site are always labelled separately.
+- Cover media is optional: 16:9, below the note's pane, never a placeholder.
+
+### Ask (`/ask`), How it works, Sign in, Not found
+
+- Ask: section 4.
+- How it works: single reading column with the site's type and rules. Explains notes, chat, stack and architecture. No limits or privacy detail.
+- Sign in and Not found: short, plain, same header and footer. Not found offers the question box and a link to Notes.
 
 ### Admin (`/admin/**`)
 
-- Shared token system with public surfaces.
-- Lower asymmetry and lower visual drama.
-- Optimize for speed of editing and form clarity.
-- Editor-page quality warnings are cautionary, not blocking. Use warning semantics with explicit labels and keep them close to the note status/editor controls.
-
-### How It Works (`/how-it-works`)
-
-- Tone should work as both reader-friendly explanation and technical colophon.
-- Include the stack and architecture at a high level, but do not turn the page into a portfolio/project showcase.
-- Do not include chat privacy/rate-limit details unless a future product decision reopens that scope.
-- Composition should be editorial and scannable: short sections, structural rules, and restrained technical panels for architecture details.
-- **Shipped (`POLISH-05`):** the page is a single-column editorial shell (`max-width: 900px`) with rule-bound header/section dividers (`--line-strong`/`--line-thin`) matching the notes-index rhythm. The "Stack" and "How the pieces fit" sections each use a scoped `.blueprint-panel` (the same `2px` border + uppercase header-strip + `surface-2` tonal recipe as `.ga-code-block`, but component-scoped rather than global since no HTML injection is involved). `Nav.svelte`'s left link group is `HOME`/`NOTES`/`NODE VIEW`/`HOW IT WORKS` (the `CHAT` anchor link was later replaced by `HOME`, since chat lives in the homepage hero).
+Layout and behaviour do not change in this redesign. Admin takes the new tokens, fonts and focus style only. No panes, no motion beyond hover and focus. Status is always colour plus text.
 
 ---
 
-## 3) Token Contract
+## 6) Note Body Elements
 
-Token names and values below are normative implementation targets and must stay in sync with `reference/UI/design_handoff_glass_atlas/tokens.css`.
-
-### 3.1 Color Tokens
-
-#### Neutral Scale (Light)
-
-| Token | Value | Usage |
-|---|---|---|
-| `--color-bg` | `#F5F1EA` | App/page background |
-| `--color-surface-1` | `#F0ECE4` | Primary panels |
-| `--color-surface-2` | `#E7E2D9` | Alternate panels |
-| `--color-line-1` | `#D0CAC0` | Subtle separators |
-| `--color-line-2` | `#9F988D` | Standard borders |
-| `--color-line-3` | `#2A2824` | High-emphasis rules |
-| `--color-text-strong` | `#171612` | Headings, key labels |
-| `--color-text` | `#2B2924` | Body text |
-| `--color-text-muted` | `#5D594F` | Secondary metadata |
-
-#### Neutral Scale (Dark)
-
-| Token | Value | Usage |
-|---|---|---|
-| `--color-bg` | `#1C1A15` | App/page background |
-| `--color-surface-1` | `#232019` | Primary panels |
-| `--color-surface-2` | `#2C281F` | Alternate panels |
-| `--color-line-1` | `#38342B` | Subtle separators |
-| `--color-line-2` | `#5A554A` | Standard borders |
-| `--color-line-3` | `#C9C2B2` | High-emphasis rules |
-| `--color-text-strong` | `#E8E1CE` | Headings, key labels |
-| `--color-text` | `#CFC8B7` | Body text |
-| `--color-text-muted` | `#968F80` | Secondary metadata |
-
-#### Accent Scale (Primary Sage — Light)
-
-| Token | Value | Usage |
-|---|---|---|
-| `--color-accent-100` | `#E5EEDF` | Light fills, subtle highlights |
-| `--color-accent-300` | `#C2D3B8` | Soft emphasis surfaces |
-| `--color-accent-500` | `#93B184` | Primary accent |
-| `--color-accent-700` | `#6B8A5C` | Active emphasis |
-| `--color-accent-900` | `#3F5634` | High-contrast accent text/icons |
-
-#### Accent Scale (Primary Sage — Dark)
-
-| Token | Value | Usage |
-|---|---|---|
-| `--color-accent-100` | `#1A2118` | Accent-adjacent low-emphasis surfaces |
-| `--color-accent-300` | `#2E3B29` | Secondary emphasis surfaces |
-| `--color-accent-500` | `#8EA481` | Primary accent |
-| `--color-accent-700` | `#A8BE9B` | Active emphasis |
-| `--color-accent-900` | `#C5D3BC` | High-contrast accent text/icons |
-
-#### Accent2 Scale (Secondary Warm Taupe — Light)
-
-| Token | Value | Usage |
-|---|---|---|
-| `--color-accent2-100` | `#F1EADD` | Subtle alternate highlight surfaces |
-| `--color-accent2-300` | `#DFCEAF` | Soft alternate emphasis |
-| `--color-accent2-500` | `#BBA079` | Secondary accent base |
-| `--color-accent2-700` | `#8C7551` | Secondary accent active emphasis |
-| `--color-accent2-900` | `#54422A` | Secondary accent high contrast text/icons |
-
-#### Accent2 Scale (Secondary Warm Taupe — Dark)
-
-| Token | Value | Usage |
-|---|---|---|
-| `--color-accent2-100` | `#2A241A` | Subtle alternate highlight surfaces |
-| `--color-accent2-300` | `#463B28` | Soft alternate emphasis |
-| `--color-accent2-500` | `#BBA079` | Secondary accent base |
-| `--color-accent2-700` | `#CFB58E` | Secondary accent active emphasis |
-| `--color-accent2-900` | `#E4D2B0` | Secondary accent high contrast text/icons |
-
-#### Semantic Utility Tokens
-
-Brand accent does not replace utility semantics.
-
-| Token | Light | Dark | Usage |
-|---|---|---|---|
-| `--color-success` | `#4F7A56` | `#8BC090` | Confirmed success states |
-| `--color-warning` | `#8A6B2D` | `#C9A761` | Caution, non-fatal warnings |
-| `--color-error` | `#A1433D` | `#E08C85` | Errors and destructive alerts |
-| `--color-info` | `#446E86` | `#8BB6CF` | Informational statuses |
-
-### 3.2 Accent Usage Budget
-
-- Accent surfaces: max `15%` of visible viewport area per screen.
-- Accent text/labels: max `20%` of text elements per section.
-- At most one accent-dominant module in view at a time.
-- Utility colors must appear only in semantic contexts, never as decoration.
-
-### 3.3 Typography Tokens
-
-Fonts are **self-hosted**.
-
-- Sans family: `Space Grotesk`.
-- Serif family: `Literata`.
-
-| Role | Family | Size | Weight | Line Height | Letter Spacing | Usage |
-|---|---|---:|---:|---:|---:|---|
-| `--type-display` | Space Grotesk | 72px | 700 | 0.95 | -0.03em | Hero/issue headlines |
-| `--type-h1` | Space Grotesk | 52px | 700 | 1.0 | -0.02em | Primary section headings |
-| `--type-h2` | Space Grotesk | 36px | 600 | 1.1 | -0.01em | Secondary headings |
-| `--type-h3` | Space Grotesk | 28px | 600 | 1.15 | -0.005em | Subsection headings |
-| `--type-body-lg` | Literata | 22px | 400 | 1.65 | 0 | Feature intros |
-| `--type-body` | Literata | 18px | 400 | 1.7 | 0 | Long-form reading |
-| `--type-body-sm` | Literata | 16px | 400 | 1.6 | 0 | Supporting paragraphs |
-| `--type-label` | Space Grotesk | 12px | 600 | 1.2 | 0.1em | UI labels (uppercase) |
-| `--type-meta` | Space Grotesk | 11px | 500 | 1.25 | 0.08em | Dates, read time, tags |
-| `--type-code` | Space Grotesk | 14px | 500 | 1.5 | 0 | Inline/blocks metadata wrappers |
-
-### 3.4 Spacing and Grid Tokens
-
-| Token | Value |
-|---|---|
-| `--space-1` | `4px` |
-| `--space-2` | `8px` |
-| `--space-3` | `12px` |
-| `--space-4` | `16px` |
-| `--space-5` | `24px` |
-| `--space-6` | `32px` |
-| `--space-7` | `48px` |
-| `--space-8` | `64px` |
-| `--space-9` | `96px` |
-
-| Grid Token | Desktop | Tablet | Mobile |
-|---|---|---|---|
-| `--grid-columns` | 12 | 8 | 4 |
-| `--grid-gutter` | 24px | 20px | 16px |
-| `--grid-margin` | 48px | 32px | 20px |
-| `--content-max` | 1440px | 100% | 100% |
-
-### 3.5 Shape and Border Tokens
-
-| Token | Value | Rule |
-|---|---|---|
-| `--radius-none` | `0px` | Only allowed radius token |
-| `--line-thin` | `1px` | Internal separators |
-| `--line-std` | `2px` | Default component borders |
-| `--line-strong` | `4px` | Section/major rhythm breaks |
+- **Links to notes:** the linked note's tint behind the words, 600 weight.
+- **Blockquote:** a pane in the note's own tint, 25px.
+- **Lists:** small tinted rectangles as bullets; sans numerals.
+- **Code:** `--well` background, a bar with the language or filename and Copy and Wrap buttons. No border.
+- **Diagrams:** rendered Mermaid on `--well`, scrollable sideways inside its own box. A diagram that fails shows its source.
+- **Tables:** 3px rule under the header, 1px between rows, scroll inside their own box.
+- **Media:** JPEG, PNG, SVG, GIF and MP4 only. Images use `<img>`; MP4 uses `<video controls preload="metadata">` with no autoplay. Uploaded media is served from `/api/admin/media/access-url?key=...`.
 
 ---
 
-## 4) Composition and Asymmetry Rules
+## 7) Accessibility
 
-### Desktop / Wide Tablet
-
-- Asymmetry is expected in hero and feature sections.
-- Use one of: offset image plate, overlapping text slab, uneven column split (`7/5`, `8/4`, `9/3`).
-- Keep at least one structural anchor axis per section (vertical or horizontal line continuity).
-
-### Mobile
-
-- Collapse overlaps and offsets into stacked flow.
-- Preserve hierarchy via type scale and divider weight, not overlap.
-- Keep content blocks full-width within grid margin; no clipped side overflow.
-
-### Structural Rhythm
-
-- Every major section begins or ends with a divider (`2px` or `4px`).
-- Adjacent modules must share at least one alignment edge.
-- Empty space is intentional; do not fill voids with decorative ornaments.
+- Every control works by keyboard. Rows of related buttons also move with the arrow keys.
+- Side sheets and dialogs trap focus, close with Escape and return focus to what opened them.
+- New answers are announced politely, once complete, not token by token.
+- With reduced motion, everything appears in its final place at once.
+- No sideways page scroll from 360px up. Wide content scrolls in its own box.
 
 ---
 
-## 5) Component Recipes
+## 8) Do Not Ship
 
-### 5.1 Navigation/Header
-
-- Top-level nav uses `Space Grotesk` labels in uppercase.
-- Active item: line emphasis (`2px`) and stronger text token.
-- Search and utility controls stay minimal and line-driven.
-
-### 5.2 Note Feed Rows
-
-- Row-first layout with `2px` horizontal separators.
-- Optional vertical rule splits metadata from excerpt/media.
-- Featured row may include one accent surface or one asymmetrical media offset.
-
-### 5.3 Note Detail
-
-- Long-form text uses `Literata` body roles.
-- Section headers and inline callouts use `Space Grotesk`.
-- Diagrams/code blocks use blueprint panel recipe (below).
-- Related notes, backlinks, and outlinks use compact row/list treatments with visible rules. Do not put the article body inside a card.
-
-### 5.4 Chat Surface
-
-- Message groups separated by thin lines and spacing rhythm.
-- User/assistant differentiation via subtle surface tone shifts, not rounded bubbles.
-- Citations and source links use label/meta type with clear line-bound containers.
-- Source popup triggers should use label/meta type and minimal borders. The popup content should favor scanability: source title, one brief snippet, and direct note link.
-
-### 5.5 Admin Forms
-
-- Same tokens as public UI.
-- Use direct, linear form sections with consistent row dividers.
-- Accent usage in admin is sparse; reserve for focus, primary action, and success state.
-- Markdown body editing uses `MarkdownEditor.svelte` with the blueprint technical panel recipe: `2px` border, uppercase header strip, `surface-2` in light mode, and `surface-1` in dark mode.
-- The note create/edit form uses a two-column editor: main column for title, takeaway, category, tags, and Markdown body; right sidebar for status, published date, series, and cover media controls.
-- Cover media controls must place the `media_type` selector next to the cover media URL field in the same row on desktop (stack on mobile).
-- The edit form top bar must keep the breadcrumb, visible `DRAFT`/`PUBLISHED` status badge, `PREVIEW`, `SAVE DRAFT`, and `PUBLISH` controls on the same structural row on desktop; mobile may stack the controls but must preserve the order.
-- Quality warnings inside editor pages should stack as compact line-led notices, not cards. They should not visually compete with destructive or primary actions.
-
-### 5.6 Admin Lists
-
-- Admin index/list pages use table-style rows with explicit column labels on desktop.
-- Preserve the row-first product language: `2px` row separators, uppercase metadata labels, no rounded cards.
-- On mobile, collapse table columns into stacked row content while preserving the note number and action buttons.
-- Status badges must pair semantic color with explicit text (`DRAFT` / `PUBLISHED`) so color is not the only signal.
-
-### 5.7 Blueprint Technical Panels (Code/Diagrams/Demos)
-
-- `2px` border + muted tonal surface (`surface-2` in light, `surface-1` in dark).
-- Header strip with uppercase meta label and optional status marker.
-- Internal regions separated by `1px` rules.
-- No shadows, no glassmorphism, no rounded corners.
-- Code block header strips may include language labels, optional filename labels, copy controls, and wrapping controls.
-- **Shipped (`PUBLIC-05B`):** every rendered `<pre><code>` fence (highlighted, plain-text fallback, or failed-Mermaid fallback) is wrapped in a `.ga-code-block` panel: `2px` border (`--color-line-3`), `surface-2`/`surface-1` tonal chrome, a header strip (`.ga-code-block__header`) separated from the code body by a `1px` rule, holding an uppercase `Space Grotesk` language label (only when the fence's language is known), an optional uppercase filename label (from a `filename="..."` fence-meta attribute, separated from the language label by a `1px` vertical rule), and two rectangular `2px`-bordered control buttons (`COPY`, `WRAP`) on the trailing edge. Neither control changes size on state change (only border/text color), so interacting with them never shifts the panel or surrounding note-body layout.
-- Mermaid diagrams render as inline SVG (see `docs/CONVENTIONS.md` — Public Markdown Technical Blocks) wrapped in a `div.mermaid-diagram` container; a diagram that fails to render falls back to the same readable unhighlighted-code-with-controls fallback state as plaintext fences (including its own `.ga-code-block` chrome and `MERMAID` language label). The `mermaid-diagram` wrapper for a *successfully rendered* diagram does not yet carry the full blueprint panel chrome (header strip, `2px` border) — that visual polish is still open follow-up work, not part of `PUBLIC-05A` or `PUBLIC-05B`.
-
-### 5.8 Buttons, Inputs, Tags
-
-- Buttons: rectangular, `2px` border, fill transitions only.
-- Inputs: line-led styling, strong focus contrast, explicit error/success borders.
-- Tags/chips: uppercase label tokens; compact sharp rectangles.
-
----
-
-## 6) Imagery and Media Rules
-
-- Default editorial visuals are technical diagrams, interface captures, and demonstration media.
-- Most media should be monochrome or muted to keep accent ownership in UI structure.
-- Color photos are allowed primarily in landing hero/editorial feature contexts.
-- Never rely on image effects to create hierarchy that should come from layout/type/rules.
-
-### Cover Media Technical Rules
-
-- **All cover media is optional.** NoteCard and note detail must render correctly when no media URL is set. Never use a placeholder or fallback image.
-- **All cover media containers enforce `aspect-ratio: 16/9`.** Use `object-fit: cover` for raster images and GIFs. No exceptions.
-- **Allowed cover media formats are fixed:** JPEG, PNG, SVG, GIF, and MP4.
-- **JPEG/PNG/SVG/GIF** render via `<img>`. GIFs animate automatically — no hover-to-play interaction needed.
-- **MP4 video** renders via `<video controls preload="metadata">` inside a `16/9` aspect-ratio container. Autoplay is not permitted; muted looping background video is not permitted.
-- **Media type dispatch** is driven by `media_type` (`image-jpeg` / `image-png` / `image-svg` / `image-gif` / `video-mp4`).
-- **First-party uploaded media** is stored in private Railway Storage Buckets and delivered via presigned URLs. Do not assume permanent public bucket URLs.
-- **Admin upload UX** (`/admin/notes/new`, `/admin/notes/[slug]/edit`) must provide file upload controls for JPEG, PNG, SVG, GIF, and MP4 and persist a stable app access path (`/api/admin/media/access-url?key=...`) in the `image` field.
-
----
-
-## 7) Motion and Generated Assets
-
-Motion belongs to the visual system. It must reinforce the same structural rules as the static design: sharp geometry, visible dividers, flat depth, restrained accent usage, and editorial reading comfort.
-
-### 7.1 Public Motion Scope
-
-- Public surfaces may receive the full motion treatment: landing, notes index, note detail, public editorial routes, chat moments, page transitions, and smooth scroll.
-- Admin surfaces remain intentionally lower-motion. Use small state transitions only unless a dedicated admin-motion task changes that rule.
-- Use [GSAP.md](GSAP.md) as the canonical implementation spec for GSAP, ScrollTrigger, ScrollSmoother, and page-transition behavior.
-
-### 7.2 Motion Language
-
-- Prefer line-led reveals, divider drawing, small vertical offsets, opacity, clip reveals, and subtle staggered timing.
-- Avoid bounce, elastic overshoot, heavy parallax, scroll-jacking, animated decoration with no content relationship, and motion that delays reading.
-- Do not animate every paragraph or every repeated item on long pages. Animate the structural arrival of a section, then let the reader read.
-- Reduced-motion users must get instant state changes or simple non-spatial fades.
-
-### 7.3 3D Grid Field Direction
-
-The approved branded motion-asset direction is a wave-like 3D grid field.
-
-- The field should feel like a structural coordinate plane or knowledge surface, not a literal map illustration.
-- Use neutral line colors with restrained sage and warm taupe accents from the token system.
-- Keep the field line-based, sparse, and readable behind or between content modules.
-- Provide a static or near-static reduced-motion fallback.
-- If implemented as real-time 3D, use Three.js and keep it integrated into the page structure rather than framed as a decorative card.
-- Generated bitmap assets may be used for loader frames, transition plates, or static fallback frames when they match this style.
-- **Shipped (`POLISH-07F`):** implemented as a real-time Three.js scene, factored into `src/lib/motion/wave-grid-engine.ts` (scene/layer construction) and `src/lib/components/WaveGridLoader.svelte` (SSR-safe static CSS grid fallback, reduced-motion permanent state; the animated `THREE.LineSegments` wireframe overlay only mounts in the browser when motion is allowed) — see `docs/GSAP.md` §9 for the full implementation note. Uses only neutral line tokens plus a small minority of sage/warm-taupe accent lines.
-- **Reworked (`POLISH-07H`):** rather than sitting as a decorative band on the landing page, this asset is now the shared loader/spinner primitive across the app. `WaveGridLoader` takes a `variant: 'overlay' | 'compact'` prop (full-viewport vs. small inline density) and is mounted in three places: the route-transition overlay, the initial-load boot splash, and inline next to Chat's "Searching notes…" state. It no longer appears on the landing page.
-
-### 7.4 Loading and Transition Assets
-
-- Loading and transition visuals should use Glass Atlas geometry: rules, grids, coordinate lines, sharp rectangular masks, and restrained type.
-- Avoid stock-like abstract art, glossy glass effects, gradient-orb compositions, and mascot-style illustrations.
-- Asset generation prompts must explicitly include the palette, sharp geometry, flat editorial brutalism, and no rounded/glossy decoration.
-- **Shipped (`POLISH-07E`):** public route changes play a fast branded wipe overlay (`PageTransitionOverlay.svelte`, mounted once in `+layout.svelte`, outside the smooth-scroll wrapper), masked in and back out with a CSS `clip-path: inset(...)` tween — the mask boundary itself is the "sharp rectangular mask" called for above. The overlay stays `pointer-events: none` for its whole lifecycle so it never traps interaction, and reduced-motion users get plain instant navigation because the cover/reveal tweens never run (gated on `canUseSpatialMotion`, with a CSS `prefers-reduced-motion` rule as a backstop). See [GSAP.md](GSAP.md) section 9 for implementation detail.
-- **Reworked (`POLISH-07H`):** the overlay's background is now the wave-grid loader (`<WaveGridLoader variant="overlay" />`), mounted only while the overlay covers the screen and unmounted once the reveal tween completes — the plain repeating-vertical-rule background is retired in favor of the same branded 3D grid used elsewhere. A matching `InitialLoadScreen.svelte` (public routes only, boot-only, fades out once fonts are ready) uses the same overlay-variant loader as a first-paint splash.
-
----
-
-## 8) Accessibility and Quality Gates
-
-- Baseline contrast target: WCAG AA across UI.
-- Selective AAA target: long-form article text and key reading surfaces.
-- Focus states must be keyboard-visible on every interactive element.
-- Minimum body text for long-form reading: 18px equivalent.
-- Do not encode meaning by color alone; pair semantic color with text/icon/label.
-- Motion must respect `prefers-reduced-motion` and must not be required to understand or navigate content.
-
----
-
-## 9) Anti-Patterns (Do Not Ship)
-
-- Rounded corners on structural UI.
-- Shadow-heavy elevation systems.
-- Additional accent families beyond the defined `accent` + `accent2` token sets.
-- Dense card mosaics as the default notes browsing pattern.
-- Decorative gradients or texture overlays that reduce legibility.
-- Unconstrained asymmetry that breaks reading flow on mobile.
-- Whole-page scroll effects that trap input, break anchor/focus behavior, or make reading feel delayed.
-- Generated motion assets that look like generic sci-fi, glossy glassmorphism, or brand-unrelated abstract decoration.
-
----
-
-## 10) Implementation Alignment
-
-- Use [bits-ui.md](bits-ui.md) as the default interactive component implementation policy.
-- Use [GSAP.md](GSAP.md) as the finalized public motion implementation standard.
-
----
-
-## 11) Design Reference
-
-Canonical visual mockups are in `reference/UI/design_handoff_glass_atlas/`. These are the authority for pixel-level layout and surface decisions. When in doubt, the reference image wins over any written description.
-
-| File | Surface |
-|---|---|
-| `Landing light.png` | `/` — light mode |
-| `Landing dark.png` | `/` — dark mode |
-| `Note viewer light.png` | `/notes/[slug]` (Note View / Main Blog) — light mode |
-| `Note viewer dark.png` | `/notes/[slug]` (Note View / Main Blog) — dark mode |
-| `Admin note editor light.png` | `/admin/notes/[slug]/edit` — light mode |
-| `Admin note editor dark.png` | `/admin/notes/[slug]/edit` — dark mode |
-
-### Per-page layout notes
-
-**Landing (`/`):**
-- Two-column hero: left ~40% = large Literata serif headline + CTA; right ~60% = Chat panel.
-- Stats row (4 stats) below the hero.
-- "The latest field notes." section with rule-separated NoteCard rows.
-- **Dark mode chat panel**: use `--color-surface-1` (`#232019`) from the handoff tokens. No additional panel token should be created.
-- Keep the first screen optimized for asking a question. Note previews and reading paths support the chat, not replace it.
-
-**Note View / Main Blog (`/notes/[slug]`):**
-- Three-column layout: left sidebar (notes catalog — all published notes listed by date, NEW CONVERSATION CTA at top), main column (note Markdown body), right sidebar (related notes + cite section).
-- Structural pattern aligns with the chat surface conventions (line-led rails, citations, and grounded response framing), but this route remains the canonical note-view/main-blog page.
-- Related notes should prioritize semantic relevance. Backlinks/outlinks should be labeled separately as explicit note connections.
-- The graph stays small and chrome-free, but remains directly manipulable: readers can drag individual nodes and drag the empty background to pan the viewport. Do not add a workspace frame, toolbar, minimap, zoom controls, or other graph-editor UI; zoom remains fixed. Hovering a node dims unrelated nodes/links, highlights the hovered node's direct connections, and enlarges the hovered node via CSS-eased transitions (`r`/`opacity`/`stroke-opacity`/`stroke-width`); clicking a non-current node still navigates to `/notes/[slug]`, while a completed drag must not trigger navigation. Nodes seed from a small radial spread (rather than all stacking at the exact center) so the force simulation has a visible, fluid unfold instead of a static snap. Under `prefers-reduced-motion: reduce`, the simulation converges synchronously and paints once with no animated ticks or hover transitions; direct dragging and panning remain available without restarting animated force ticks.
-
-**Node View (`/node-view`):**
-- Present a short editorial header followed by a graph field that fills most of the remaining viewport height.
-- Keep authored and semantic relationships visually distinct and independently toggleable through the compact legend.
-- Include all published notes, fit them on first paint, and allow drag/pan/zoom without surrounding workspace chrome.
-- The expanded note-page variant uses the same graph field in a centered `min(92vw, 1040px)` by `min(88vh, 900px)` pane over a scrim, with the originating note focused.
-
-**Admin Note Editor (`/admin/notes/[slug]/edit`):**
-- Two-column: left = title / takeaway / CodeMirror body / tags + categories; right sidebar = date, status, series, related notes.
-- Top bar: breadcrumb + DRAFT/PUBLISHED status badge + PREVIEW / SAVE DRAFT / PUBLISH buttons.
-- Quality warnings for stale embeddings, missing takeaway, no internal links, and weak title appear inside the editor page and never block save/publish controls.
+- Overlaps that don't stand for a link, or tinted panes for things that aren't notes.
+- A second inverted surface competing with the chat.
+- Rounded corners, shadows, blur, gradients or background patterns.
+- Splash screens, page-transition overlays, smooth-scroll takeover, or motion that delays reading.
+- Force-directed dot graphs.
+- Quotes, titles, dates or links written by the model.

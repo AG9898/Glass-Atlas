@@ -16,7 +16,57 @@ Tracks open questions and resolved design decisions for Glass Atlas.
 
 ---
 
+### OPEN-02 — Does the site stay "not a portfolio" once the chat knows the portfolio?
+
+**Raised:** 2026-12-22
+**Question:** Later stages let the chat answer from the author's resume and portfolio site, then hand visitors over to it with the conversation kept. RESOLVED-03 says Glass Atlas is a blog, not a portfolio. How should that framing change, what may the chat say about projects and work history, and how does a conversation move between two sites?
+**Why deferred:** Phase 8 has to land first, since the handoff builds on saved conversations and the new chat pane.
+**Resolution criteria:** The author approves a documentation proposal for the portfolio stages. Until then RESOLVED-03 stands and the chat answers from published notes only.
+**Affects:** docs/PRD.md, docs/ARCHITECTURE.md, `src/lib/server/personality.ts`, the portfolio repository
+
+---
+
 ## Resolved Decisions
+
+### RESOLVED-33 — One Page for Notes, One for the Full Chat; Node View Retired
+
+**Resolved:** 2026-12-22
+**Decision:** `/` stays home with the chat embedded, `/home` redirects to it, and `/ask` is the full-page chat. Notes gets a List / Map switch and `/node-view` redirects to the map. Similarity-based relationships move to a labelled Similar notes list on each note page. The D3 graphs and `GET /api/note-graph` are removed.
+**Why:** The dot graph showed that notes were related but not how, and it looked like a different site. The map uses the same panes as everything else and shows the actual linking words. The author asked for Node view to be kept only if it could blend into the new design.
+**Alternatives rejected:** Restyling the force graph was rejected because dots and lines have no place in a design made of panes. Mapping every note at once was rejected because it gets harder to read with each new note.
+**Affects:** docs/PRD.md, docs/ARCHITECTURE.md, docs/styleguide.md, `src/routes/**`, graph components. Replaces the Node view parts of RESOLVED-24.
+
+### RESOLVED-32 — Fifty Messages a Day, Nemotron 3 Ultra
+
+**Resolved:** 2026-12-22
+**Decision:** Raise the limit to 50 messages per anonymous session in 24 hours, with no hourly limit. Nemotron 3 Ultra (free) stays the primary chat model, with the free router as fallback.
+**Why:** The models are free, so ten an hour was stricter than needed and cut real conversations short. In a four-question test on 2026-12-22 Nemotron gave a sensible answer and component choice each time, in 7–12 seconds, while the Gemma model set in production was rate-limited on all eight requests.
+**Consequences:** OpenRouter also caps free requests for the whole account (50 a day, or 1,000 once $10 of credit has ever been bought). On the lower cap one busy visitor could use up everyone's day, so the author should add the credit before launch. Production's `OPENROUTER_MODEL` override must be removed or changed. One visitor message must cost one model request.
+**Affects:** docs/PRD.md, docs/ENV_VARS.md, `.env.example`, `src/routes/api/chat/+server.ts`. Updates the numbers in RESOLVED-17.
+
+### RESOLVED-31 — Answer Components Chosen by the Model, Filled In by the Site
+
+**Resolved:** 2026-12-22
+**Decision:** An answer may include one of six preset components or none. The model names the component and refers to notes and passages by id at the end of its normal streamed reply. The server checks it and fills in every quote, title, date and link from the database. An invalid component is dropped and the text is kept.
+**Why:** The author wants the chat to assemble interface pieces, not only text. Presets keep the design consistent, and ids make a made-up quote impossible.
+**Alternatives rejected:** Letting the model write markup was rejected as unsafe and inconsistent. A separate request to choose the component was rejected because it doubles the use of a shared daily cap. Returning the whole answer as structured data was rejected because nothing could be shown until it finished.
+**Affects:** docs/ARCHITECTURE.md, docs/CONVENTIONS.md, `src/lib/server/chat-components.ts`, `src/lib/server/personality.ts`, chat components. The verbatim quote in a component is allowed; the paraphrase rule in RESOLVED-25 still applies to the model's own text.
+
+### RESOLVED-30 — Conversations Saved for 24 Hours
+
+**Resolved:** 2026-12-22
+**Decision:** Save each visitor's messages on the server against the hash of their anonymous session cookie, and delete each one 24 hours after it was sent. Send the model a moving window of recent messages. Tell visitors on the Ask page.
+**Why:** The chat forgot everything between questions, so follow-ups failed and nothing could carry from page to page. Server storage also makes the later handoff to the portfolio site possible.
+**Alternatives rejected:** Browser-only storage was rejected because the server would have to trust history sent by the client. Keeping conversations longer was rejected because the site promises to hold no personal data and visitors may type some. Sending the full conversation to the model was rejected for cost and focus.
+**Affects:** docs/PRD.md, docs/ARCHITECTURE.md, `src/lib/server/db/schema.ts`, `src/routes/api/chat/+server.ts`
+
+### RESOLVED-29 — Glass-Pane Redesign (Graphite), Replacing Soft Editorial Brutalism
+
+**Resolved:** 2026-12-22
+**Decision:** Adopt the design in `reference/UI/redesign-2026-12/combined/`: flat tinted panes for notes, overlaps that mean links, an always-inverted chat pane, Wittgenstein and Radio Canada Big as the two voices, and graphite as the one dark colour. Remove the splash, page wipe, smooth scrolling and wave grid in favour of three small animations that explain something. Admin takes the tokens and fonts only.
+**Why:** The author chose it from several directions and asked for clean rectangular panes with the chat as the special part of the site. The 1.5-second loading screen existed only so the wave animation would not flash past (author request, 2026-07-06); without that animation it has no purpose.
+**Alternatives rejected:** Midnight, plum and green dark colours were rejected by the author in favour of graphite. Redesigning admin at the same time was rejected to keep the scope on what visitors see.
+**Affects:** docs/styleguide.md (rewritten), docs/GSAP.md (rewritten as the motion guide), docs/PRD.md, docs/CONVENTIONS.md, docs/TESTING.md, all public components
 
 ### RESOLVED-28 — Corpus Index Steer on the Low-Confidence Chat Path
 

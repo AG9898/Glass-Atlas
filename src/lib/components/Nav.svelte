@@ -11,24 +11,6 @@
     { href: '/notes', label: 'Notes' },
   ];
 
-  // Root element ref: measured into --ga-nav-height, which /node-view uses to size its
-  // graph. Remove both with that page (PUBLIC-08C).
-  let navRoot: HTMLElement | null = $state(null);
-
-  $effect(() => {
-    if (!navRoot) return;
-
-    const setNavHeightVar = () => {
-      document.documentElement.style.setProperty('--ga-nav-height', `${navRoot!.offsetHeight}px`);
-    };
-
-    setNavHeightVar();
-    const observer = new ResizeObserver(setNavHeightVar);
-    observer.observe(navRoot);
-
-    return () => observer.disconnect();
-  });
-
   // src/app.html has put .light or .dark on <html> before first paint. That class is
   // the only record of the theme, here and in the switch's label.
   function switchTheme() {
@@ -68,7 +50,7 @@
 
 <a class="ga-skip" href="#main">Skip to content</a>
 
-<header class="ga-nav" bind:this={navRoot}>
+<header class="ga-nav">
   <a href="/" class="ga-nav__brand"><i aria-hidden="true"></i>Glass Atlas</a>
 
   <nav class="ga-nav__links" aria-label="Main">

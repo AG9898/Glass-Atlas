@@ -2850,7 +2850,7 @@
       "id": "PUBLIC-08C",
       "title": "Notes map, replacing Node view",
       "description": "Add the List / Map switch to /notes and build the map in styleguide 3.5 and section 5, following the mock-up's js/notes-map.js. Build the pane map itself as one shared component, PaneMap.svelte, because the chat's Map answer reuses it. Redirect /node-view permanently to /notes#map, then remove the old graph: its page, API route, components, server helpers, types, tests, sitemap entry and the d3 packages. Similar notes on the note page uses getRelatedNotes and stays.",
-      "status": "todo",
+      "status": "done",
       "priority": "high",
       "group_id": "PUBLIC",
       "depends_on": [

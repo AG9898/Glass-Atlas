@@ -168,7 +168,8 @@ A thin rule, then **How it works** and any small links, underlined and 44px tall
 - Draw every box 2px in on each side, so panes that don't link stay 4px apart.
 - When many notes link to each other, not every overlap fits. Those pairs don't overlap, and their links are listed under the map as "Also linked".
 - With more than five notes, keep the five that link to each other most and say which were left out.
-- Pressing an overlap shows the full sentence that makes the link, with a link to that place in the note.
+- Pressing an overlap shows the full sentence that makes the link, with a link to that place in the note. Notes that link both ways show both sentences. One sentence is always open, starting with a link of the chosen note in the author's own words.
+- Long titles and linking words shrink to fit. If the smallest size is still too big, the rows get taller; text is never cut off.
 
 ---
 
@@ -239,7 +240,7 @@ Reasons in a reading path and point names in Compare are the model's words, so t
   - Search looks in titles and tags. The match is marked in the title; when only a tag matched, that tag is added to the facts.
   - Topics are links with a count, and only topics that have notes are listed. The chosen one is ink with `--page` text. On a phone they are one row that scrolls sideways.
   - With no results, say what was looked for and offer all notes.
-- **Map:** one note and up to four it links with, its title, takeaway and a Read button. Choosing another note moves the map to it. A note with no links is shown alone and says so. On a phone, the chosen note and map come first and the list of notes comes after.
+- **Map:** one note and up to four it links with, its title, takeaway and a Read button. Choosing another note, on the map or in the list, moves the map to it; the chosen note's own title is underlined and opens the note. A note with no links is shown alone and says so. On a phone, the chosen note and map come first and the list of notes comes after.
 
 ### Note page (`/notes/[slug]`)
 

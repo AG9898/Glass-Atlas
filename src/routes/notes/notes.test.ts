@@ -1,13 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Note } from '$lib/server/db/notes';
-import { getNoteConnections, listNotes, listPublishedNoteCatalog } from '$lib/server/db/notes';
+import { getNoteConnections, listNotes } from '$lib/server/db/notes';
 import { load } from './+page.server';
 import type { PageData } from './$types';
 
 vi.mock('$lib/server/db/notes', () => ({
   getNoteConnections: vi.fn(),
   listNotes: vi.fn(),
-  listPublishedNoteCatalog: vi.fn(),
 }));
 
 function note(slug: string, category: string | null, extra: Partial<Note> = {}): Note {
@@ -46,15 +45,14 @@ const ALL = [
   note('d', null),
 ];
 
-async function loadPage(query = '', found = ALL): Promise<PageData> {
-  vi.mocked(listNotes).mockResolvedValue(found);
+async function loadPage(query = '', found = ALL, published = ALL): Promise<PageData> {
+  vi.mocked(listNotes).mockImplementation(async (filter) => (filter?.topic || filter?.q ? found : published));
   const event = { url: new URL(`https://glassatlas.dev/notes${query}`) };
   return (await load(event as Parameters<typeof load>[0])) as PageData;
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(listPublishedNoteCatalog).mockResolvedValue(ALL);
   vi.mocked(getNoteConnections).mockResolvedValue([link('c', 'a'), link('a', 'c'), link('a', 'b')]);
 });
 
@@ -68,7 +66,7 @@ describe('/notes load', () => {
 
   it('treats empty and unknown values as no filter', async () => {
     const data = await loadPage('?topic=&q=&sort=sideways');
-    expect(listNotes).toHaveBeenCalledWith({ status: 'published', topic: undefined, q: undefined });
+    expect(vi.mocked(listNotes).mock.calls).toEqual([[{ status: 'published' }]]);
     expect(data).toMatchObject({ topic: '', q: '', sort: 'newest' });
     expect(data.notes.map(({ slug }) => slug)).toEqual(['a', 'b', 'c', 'd']);
   });
@@ -85,9 +83,9 @@ describe('/notes load', () => {
   });
 
   it('keeps linked notes that the filters leave out', async () => {
-    const { notes, total } = await loadPage('?topic=tooling', [ALL[0]]);
+    const { notes } = await loadPage('?topic=tooling', [ALL[0]]);
+    expect(notes).toHaveLength(1);
     expect(notes[0].linkedCategories).toEqual(['architecture', 'devops']);
-    expect(total).toBe(4);
   });
 
   it('counts topics over every note, and keeps a chosen topic that has none', async () => {
@@ -103,9 +101,16 @@ describe('/notes load', () => {
   it('names the tag that matched only when the title does not', async () => {
     const tags = ['llm', 'Agent-loops'];
     const found = [note('x', null, { tags }), note('agents', null, { tags })];
-    const { notes } = await loadPage('?q=agent', found);
+    const { notes } = await loadPage('?q=agent', found, found);
     expect(notes.map(({ foundByTag }) => foundByTag)).toEqual(['Agent-loops', null]);
-    expect((await loadPage('', found)).notes[0].foundByTag).toBeNull();
+    expect((await loadPage('', found, found)).notes[0].foundByTag).toBeNull();
+  });
+
+  it('gives the map every published note and link, newest first, whatever the filters are', async () => {
+    const { notes, all, connections } = await loadPage('?topic=tooling&sort=oldest', [ALL[0]]);
+    expect(all.map(({ slug }) => slug)).toEqual(['a', 'b', 'c', 'd']);
+    expect(all[0]).toBe(notes[0]); // the same object is only sent once
+    expect(connections).toHaveLength(3);
   });
 
   it('never sends note bodies or embeddings', async () => {

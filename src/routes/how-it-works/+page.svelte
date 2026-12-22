@@ -107,8 +107,9 @@
             <div>
               <p class="arch-step-title">Reading a note</p>
               <p>
-                Published notes render as ordinary pages, with related notes, links to and from
-                other notes, and a small graph of the note's nearest connections.
+                Published notes render as ordinary pages, with the notes they link with and a few
+                similar ones. The <a href="/notes#map">notes map</a> shows how any note links with
+                the others, and the sentence that makes each link.
               </p>
             </div>
           </li>

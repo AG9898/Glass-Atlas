@@ -535,3 +535,6 @@ Absolutely positioned text (the usual visually hidden pattern) ignores a parent'
 
 ### 2026-12-22 — A Mermaid diagram can pass its tests and still be blank or garbled
 With fixed stand-in sizes and HTML labels, `renderMermaidToSvg()` returned `ok` and an `<svg>`, but in a browser a flowchart was an empty box and other diagrams were cut off. `svg-box.ts` now works out real sizes and `htmlLabels` stays `false`. No published note has a diagram yet, so check changes with a made-up one in a real browser, in both themes.
+
+### 2026-12-22 — A view chosen by the URL hash can still be drawn by the server
+The server never sees `#map`, so a view that depends on it normally shows the wrong thing until scripts run. On `/notes` the server draws both views and CSS picks with `:has(#map:target)` until hydration; after that a class must take over, because `:target` doesn't follow SvelteKit's own navigations. Keep anything the server needs, such as the chosen note, in the query string instead.

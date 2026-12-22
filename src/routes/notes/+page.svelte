@@ -3,7 +3,9 @@
   import { browser } from '$app/environment';
   import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
   import { page } from '$app/stores';
+  import NotePane from '$lib/components/NotePane.svelte';
   import NotePicture from '$lib/components/NotePicture.svelte';
+  import PaneMap from '$lib/components/PaneMap.svelte';
   import { topicTint } from '$lib/utils/note-panes';
   import { categoryLabel } from '$lib/utils/note-taxonomy';
   import { numberWord, splitMatches } from '$lib/utils/note-text';
@@ -25,11 +27,12 @@
   // Read before Svelte takes over the server's HTML, so an order chosen on a slow connection isn't lost.
   const earlySort = browser ? document.querySelector<HTMLSelectElement>('#sort')?.value : undefined;
 
-  function pathFor(filters: Filters): string {
+  function pathFor(filters: Filters, note = ''): string {
     const params = new URLSearchParams();
     if (filters.topic) params.set('topic', filters.topic);
     if (filters.q.trim()) params.set('q', filters.q.trim());
     if (filters.sort !== 'newest') params.set('sort', filters.sort);
+    if (note) params.set('note', note);
     const query = params.toString();
     return query ? `/notes?${query}` : '/notes';
   }
@@ -43,11 +46,57 @@
     if (target === path) target = '';
   }
 
+  // --- The map: one note and the notes it links with. The URL holds which, as ?note= and #map ---
+
+  const onMap = $derived(browser && $page.url.hash === '#map' && data.all.length > 0);
+  const noteInUrl = $derived($page.url.searchParams.get('note'));
+  const chosen = $derived(
+    data.all.find(({ slug }) => slug === noteInUrl) ??
+      data.all.reduce(
+        (most, note) => (note.linkedCategories.length > most.linkedCategories.length ? note : most),
+        data.all[0],
+      ),
+  );
+  const linked = $derived(
+    data.all.filter(({ slug }) =>
+      data.connections.some(
+        ({ sourceSlug, targetSlug }) =>
+          (sourceSlug === chosen.slug && targetSlug === slug) ||
+          (targetSlug === chosen.slug && sourceSlug === slug),
+      ),
+    ),
+  );
+
+  let lastChosen = $state(''); // so that going to the list and back keeps the note
+  let chosenHeading = $state<HTMLElement>();
+  let others = $state<HTMLElement>();
+
+  function mapLink(slug: string) {
+    return {
+      href: `${pathFor(data, slug)}#map`,
+      'data-sveltekit-noscroll': true,
+      'data-sveltekit-keepfocus': true,
+    } as const;
+  }
+
+  /** From the list, focus stays where it is unless the chosen note is out of sight, as on a phone. */
+  function goToChosen(): void {
+    if (!chosenHeading) return;
+    const { top } = chosenHeading.getBoundingClientRect();
+    const isInView = top >= 0 && top < window.innerHeight;
+    if (isInView && others?.contains(document.activeElement)) return;
+    chosenHeading.focus({ preventScroll: true });
+    if (!isInView) chosenHeading.scrollIntoView();
+  }
+
   beforeNavigate(({ from, to }) => {
     if (from?.route.id === to?.route.id) isFirstList = false;
   });
 
-  afterNavigate(({ type }) => {
+  afterNavigate(({ type, from }) => {
+    lastChosen = noteInUrl ?? lastChosen;
+    if (type === 'link' && onMap && from?.url.hash === '#map') goToChosen();
+
     const isTyping = document.activeElement === searchInput;
     if (type === 'enter') {
       if (earlySort) sort = earlySort;
@@ -83,7 +132,7 @@
 </script>
 
 <svelte:head>
-  <title>Notes | Glass Atlas</title>
+  <title>{onMap ? `${chosen.title} on the notes map` : 'Notes'} | Glass Atlas</title>
   <meta
     name="description"
     content="Every note on Glass Atlas, about engineering, architecture and practice. Search by title or tag, or choose a topic."
@@ -98,7 +147,7 @@
 {#snippet topicLink(topic: string, label: string, total: number)}
   <li>
     <a
-      class="topic"
+      class="choice"
       href={pathFor({ topic, q, sort })}
       aria-current={data.topic === topic ? 'true' : undefined}
       data-sveltekit-keepfocus
@@ -110,9 +159,34 @@
   </li>
 {/snippet}
 
-<main id="main" tabindex="-1" class="index">
+{#snippet date(value: Date | null)}
+  {#if value}
+    <time datetime={value.toISOString()}>{dateFormat.format(value)}</time>
+  {:else}
+    <span>No date recorded</span>
+  {/if}
+{/snippet}
+
+<!-- The server can't see the hash, so until scripts run, CSS shows the map when #map is the target -->
+<main id="main" tabindex="-1" class={['index', onMap && 'on-map', !browser && 'no-scripts']}>
   <div class="side">
     <h1>Notes</h1>
+    {#if data.all.length > 0}
+      <nav class="views" aria-label="Show notes as">
+        <a
+          class="to-list"
+          href={pathFor(data)}
+          aria-current={onMap ? undefined : 'true'}
+          data-sveltekit-keepfocus>List</a
+        >
+        <a
+          class="to-map"
+          href="{pathFor(data, lastChosen)}#map"
+          aria-current={onMap ? 'true' : undefined}
+          data-sveltekit-keepfocus>Map</a
+        >
+      </nav>
+    {/if}
 
     <!-- A plain form and links, so the filters work without scripts too -->
     <form
@@ -140,7 +214,7 @@
       {#if data.topic}<input type="hidden" name="topic" value={data.topic} />{/if}
       <p class="label topics-label" id="topics-label">Topic</p>
       <ul class="topics" aria-labelledby="topics-label" bind:this={topicList}>
-        {@render topicLink('', 'All', data.total)}
+        {@render topicLink('', 'All', data.all.length)}
         {#each data.topics as { category, count: total } (category)}
           {@render topicLink(category, categoryLabel(category), total)}
         {/each}
@@ -177,11 +251,7 @@
               <h2><a href="/notes/{note.slug}">{@render marked(note.title)}</a></h2>
               {#if note.takeaway}<p class="take">{note.takeaway}</p>{/if}
               <p class="facts">
-                {#if note.publishedAt}
-                  <time datetime={note.publishedAt.toISOString()}>{dateFormat.format(note.publishedAt)}</time>
-                {:else}
-                  <span>No date recorded</span>
-                {/if}
+                {@render date(note.publishedAt)}
                 <span>{note.minutes} minute read</span>
                 {#if note.category}<span>{categoryLabel(note.category)}</span>{/if}
                 <span>{meets(note.linkedCategories.length)}</span>
@@ -191,7 +261,7 @@
           </li>
         {/each}
       </ol>
-    {:else if data.total === 0}
+    {:else if data.all.length === 0}
       <p class="none">Nothing has been published yet.</p>
     {:else}
       <p class="none">
@@ -202,25 +272,118 @@
         {/if}
       </p>
       <a class="ga-btn ga-btn-md ga-btn-primary" href={pathFor({ topic: '', q: '', sort: data.sort })}>
-        {data.total === 1 ? 'Show the only note' : `Show all ${numberWord(data.total)} notes`}
+        {data.all.length === 1 ? 'Show the only note' : `Show all ${numberWord(data.all.length)} notes`}
       </a>
     {/if}
   </div>
+
+  {#if chosen}
+    <section id="map" class="map" aria-labelledby="chosen-note">
+      <div class="chosen">
+        <h2 id="chosen-note" tabindex="-1" bind:this={chosenHeading}>{chosen.title}</h2>
+        {#if chosen.takeaway}<p class="take">{chosen.takeaway}</p>{/if}
+        <p class="facts">
+          {@render date(chosen.publishedAt)}
+          <span>{chosen.minutes} minute read</span>
+          <span>{meets(linked.length)}</span>
+        </p>
+        <a class="ga-btn ga-btn-md ga-btn-primary" href="/notes/{chosen.slug}">Read this note</a>
+      </div>
+      {#if linked.length > 0}
+        <PaneMap
+          notes={[chosen, ...linked]}
+          connections={data.connections}
+          chosen={chosen.slug}
+          titleLink={(slug) =>
+            slug === chosen.slug ? { href: `/notes/${slug}` } : mapLink(slug)}
+        />
+      {:else}
+        <NotePane category={chosen.category} class="alone">
+          <p>No other note links with this one yet.</p>
+        </NotePane>
+      {/if}
+    </section>
+
+    <nav class="others" aria-labelledby="start-from" bind:this={others}>
+      <p class="label" id="start-from">Start from any note</p>
+      <ul>
+        {#each data.all as { slug, title, category } (slug)}
+          <li>
+            <a class="choice" {...mapLink(slug)} aria-current={slug === chosen.slug ? 'true' : undefined}>
+              <i style:--g={topicTint(category)}></i>
+              <b>{title}</b>
+            </a>
+          </li>
+        {/each}
+      </ul>
+    </nav>
+  {/if}
 </main>
 
 <style>
   .index {
     display: grid;
-    grid-template-columns: 270px minmax(0, 1fr);
+    grid-template: auto 1fr / 270px minmax(0, 1fr);
     gap: 0 86px;
     max-width: 1520px;
     margin: 0 auto;
     padding: 36px var(--gut) 0;
   }
 
+  .side,
+  .results,
+  .map {
+    grid-row: 1 / span 2;
+  }
+
+  .results,
+  .map {
+    grid-column: 2;
+  }
+
+  /* The map comes before the other notes in the page, as it does on a phone */
+  .others {
+    grid-area: 2 / 1;
+  }
+
+  .map,
+  .others {
+    display: none;
+  }
+
+  /* Showing the map */
+  .index:is(.on-map, .no-scripts:has(#map:target)) {
+    .results,
+    form {
+      display: none;
+    }
+
+    .map,
+    .others {
+      display: block;
+    }
+
+    .side {
+      grid-row: 1;
+    }
+
+    .to-list {
+      background: none;
+      color: inherit;
+      font-weight: 500;
+    }
+
+    .to-map {
+      background: var(--ink);
+      color: var(--page);
+      font-weight: 600;
+    }
+  }
+
   /* Stays in view beside a long list. Scrolls inside itself when the window is shorter than it is;
      the padding keeps the focus rings from being cut off. */
-  .side {
+  .side,
+  .others {
     position: sticky;
     top: 14px;
     align-self: start;
@@ -232,9 +395,37 @@
   }
 
   h1 {
-    margin: 0 0 34px;
+    margin: 0 0 20px;
     font-size: 76px;
     letter-spacing: -0.035em;
+  }
+
+  .views {
+    display: flex;
+    width: fit-content;
+    margin-bottom: 26px;
+    border: 1px solid var(--ink);
+  }
+
+  .views a {
+    display: grid;
+    place-items: center;
+    min-width: 76px;
+    min-height: 44px;
+    padding: 0 16px;
+    color: inherit;
+    font-weight: 500;
+    text-decoration: none;
+  }
+
+  .views a:hover {
+    text-decoration: underline;
+  }
+
+  .views .to-list {
+    background: var(--ink);
+    color: var(--page);
+    font-weight: 600;
   }
 
   .label {
@@ -288,14 +479,15 @@
     text-decoration: underline;
   }
 
-  .topics {
+  .topics,
+  .others ul {
     margin: 0 0 28px;
     padding: 0;
     list-style: none;
   }
 
   /* Positioned, so the hidden words inside stay in the scrolling row on a phone */
-  .topic {
+  .choice {
     position: relative;
     display: flex;
     align-items: center;
@@ -307,18 +499,18 @@
     text-decoration: none;
   }
 
-  .topic i {
+  .choice i {
     flex: none;
     width: 26px;
     height: 20px;
     background: var(--g);
   }
 
-  .topic b {
+  .choice b {
     font-weight: inherit;
   }
 
-  .topic:hover b {
+  .choice:hover b {
     text-decoration: underline;
   }
 
@@ -327,24 +519,24 @@
     color: var(--soft);
   }
 
-  .topic[aria-current] {
+  .choice[aria-current] {
     padding-left: 12px;
     background: var(--ink);
     color: var(--page);
   }
 
-  .topic[aria-current] .total {
+  .choice[aria-current] .total {
     color: inherit;
   }
 
   /* The tint is glass, so it needs the page behind it to keep its colour */
-  .topic[aria-current] i {
+  .choice[aria-current] i {
     position: relative;
     z-index: 0;
     background: var(--page);
   }
 
-  .topic[aria-current] i::after {
+  .choice[aria-current] i::after {
     content: '';
     position: absolute;
     inset: 0;
@@ -418,6 +610,57 @@
     font-size: 16px;
   }
 
+  /* The big scroll margin keeps the page at the top when #map is opened */
+  .map {
+    max-width: 900px;
+    scroll-margin-top: 100vh;
+  }
+
+  .chosen {
+    min-height: 236px;
+    margin-bottom: 22px;
+  }
+
+  .chosen h2 {
+    font-size: 44px;
+    outline: none;
+    scroll-margin-top: 14px;
+  }
+
+  .chosen .take {
+    max-width: 36em;
+    font-size: 20px;
+    line-height: 1.48;
+  }
+
+  .chosen .ga-btn {
+    margin-top: 18px;
+  }
+
+  .map :global(.alone) {
+    min-height: 180px;
+    padding: 28px;
+    font: 19px/1.4 var(--his);
+  }
+
+  .map :global(.alone p) {
+    margin: 0;
+  }
+
+  .others .choice {
+    padding: 6px 10px 6px 0;
+    line-height: 1.25;
+  }
+
+  .others b {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .others .choice[aria-current] {
+    padding-left: 10px;
+  }
+
   .none {
     max-width: 34em;
     margin: 20px 0 16px;
@@ -455,7 +698,8 @@
       padding-top: 14px;
     }
 
-    .side {
+    .side,
+    .others {
       position: static;
       max-height: none;
       margin: 0;
@@ -466,6 +710,10 @@
     h1 {
       margin-bottom: 18px;
       font-size: 52px;
+    }
+
+    .views {
+      margin-bottom: 24px;
     }
 
     .field {
@@ -491,14 +739,14 @@
       flex: none;
     }
 
-    .topic {
+    .topics .choice {
       gap: 8px;
       padding: 0 12px;
       border: 1px solid var(--line);
       white-space: nowrap;
     }
 
-    .topic i {
+    .topics .choice i {
       width: 18px;
       height: 14px;
     }
@@ -519,8 +767,21 @@
       font-size: 30px;
     }
 
-    .take {
+    .chosen {
+      min-height: 0;
+    }
+
+    .chosen h2 {
+      font-size: 32px;
+    }
+
+    .take,
+    .chosen .take {
       font-size: 18px;
+    }
+
+    .others {
+      margin-top: 40px;
     }
   }
 </style>

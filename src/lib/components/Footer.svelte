@@ -3,10 +3,8 @@
 
   let { signedIn = false }: { signedIn?: boolean } = $props();
 
-  // Node view stays here until the Notes map replaces it (PUBLIC-08C).
   let links = $derived([
     { href: '/how-it-works', label: 'How it works' },
-    { href: '/node-view', label: 'Node view' },
     ...(signedIn ? [] : [{ href: '/signin', label: 'Sign in' }]),
   ]);
 </script>

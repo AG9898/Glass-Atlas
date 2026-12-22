@@ -1,4 +1,4 @@
-import { getNoteConnections, listNotes, listPublishedNoteCatalog } from '$lib/server/db/notes';
+import { getNoteConnections, listNotes } from '$lib/server/db/notes';
 import { CATEGORIES } from '$lib/utils/note-taxonomy';
 import { countWords, readingMinutes } from '$lib/utils/note-text';
 import type { PageServerLoad } from './$types';
@@ -8,23 +8,25 @@ export const load: PageServerLoad = async ({ url }) => {
   const q = url.searchParams.get('q')?.trim() ?? '';
   const sort = url.searchParams.get('sort') === 'oldest' ? 'oldest' : 'newest';
 
-  // The catalog is every published note: a row's picture and the topic counts need the notes
+  // Every published note, newest first: the map, a row's picture and the topic counts need the notes
   // that the filters leave out.
-  const [found, catalog, connections] = await Promise.all([
-    listNotes({ status: 'published', topic: topic || undefined, q: q || undefined }),
-    listPublishedNoteCatalog(),
+  const [published, found, connections] = await Promise.all([
+    listNotes({ status: 'published' }),
+    topic || q
+      ? listNotes({ status: 'published', topic: topic || undefined, q: q || undefined })
+      : null,
     getNoteConnections(),
   ]);
 
   // Two notes that link both ways are one link here.
-  const linked = new Map<string, Set<string>>(catalog.map(({ slug }) => [slug, new Set()]));
+  const linked = new Map<string, Set<string>>(published.map(({ slug }) => [slug, new Set()]));
   for (const { sourceSlug, targetSlug } of connections) {
     linked.get(sourceSlug)?.add(targetSlug);
     linked.get(targetSlug)?.add(sourceSlug);
   }
 
-  // Only what a row shows: bodies and embeddings stay on the server.
-  const rows = found.map((note) => {
+  // Only what a row and the map show: bodies and embeddings stay on the server.
+  const all = published.map((note) => {
     const words = countWords(note.body);
     const inTitle = note.title.toLowerCase().includes(q.toLowerCase());
     return {
@@ -40,20 +42,23 @@ export const load: PageServerLoad = async ({ url }) => {
         ? null
         : (note.tags?.find((tag) => tag.toLowerCase().includes(q.toLowerCase())) ?? null),
       /** The category of each note it links with, newest first. */
-      linkedCategories: catalog
+      linkedCategories: published
         .filter(({ slug }) => linked.get(note.slug)?.has(slug))
         .map(({ category }) => category),
     };
   });
+  const rows = found ? all.filter(({ slug }) => found.some((note) => note.slug === slug)) : all;
 
   return {
-    // listNotes() returns newest first.
-    notes: sort === 'oldest' ? rows.reverse() : rows,
-    total: catalog.length,
+    /** The list: the notes that the filters found, in the chosen order. */
+    notes: sort === 'oldest' ? [...rows].reverse() : rows,
+    /** The map: every published note, newest first. The same objects, so each is sent once. */
+    all,
+    connections,
     // Topics with notes, and the chosen one even when it has none.
     topics: CATEGORIES.map((category) => ({
       category,
-      count: catalog.filter((note) => note.category === category).length,
+      count: published.filter((note) => note.category === category).length,
     })).filter(({ category, count }) => count > 0 || category === topic),
     topic,
     q,

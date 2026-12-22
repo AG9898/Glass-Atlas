@@ -9,13 +9,27 @@
     tag?: 'div' | 'li' | 'article' | 'section' | 'blockquote' | 'span';
     class?: string;
     style?: string;
+    'data-part'?: string;
     children?: Snippet;
   };
 
-  let { category, tag = 'div', class: className = '', style, children }: Props = $props();
+  let {
+    category,
+    tag = 'div',
+    class: className = '',
+    style,
+    'data-part': part,
+    children,
+  }: Props = $props();
 </script>
 
-<svelte:element this={tag} class={['note-pane', className]} {style} style:--g={topicTint(category)}>
+<svelte:element
+  this={tag}
+  class={['note-pane', className]}
+  {style}
+  style:--g={topicTint(category)}
+  data-part={part}
+>
   {@render children?.()}
 </svelte:element>
 

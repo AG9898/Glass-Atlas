@@ -64,6 +64,7 @@ src/
       NoteCard.svelte
       NotePane.svelte
       NotePicture.svelte
+      PaneMap.svelte
       Chat.svelte
     utils/
       slugify.ts
@@ -187,7 +188,7 @@ For `POST /api/chat`, keep the request flow ordered as:
 - Never log message text, at any level. Log the reason and the counts.
 - Never add a second model request to a visitor's message.
 - Never run a database query on a fixed timer. Deletion is scheduled only while there is something to delete.
-- Topic colour, pane layout and note order come from `src/lib/utils/note-panes.ts`. Don't write a second mapping, place a pane by hand, or edit the generated `map-layouts.ts`. Draw a note's glass with `NotePane.svelte`.
+- Topic colour, pane layout and note order come from `src/lib/utils/note-panes.ts`. Don't write a second mapping, place a pane by hand, or edit the generated `map-layouts.ts`. Draw a note's glass with `NotePane.svelte`, and a map of linked notes with `PaneMap.svelte`.
 - The words, sentence and section of a link come from `getNoteConnections()`. Don't find sentences or make section ids anywhere else: `renderMarkdown()` and the connections share `noteMarkdown` in `src/lib/utils/note-markdown.ts`, so a step that changes what a note's text or headings say goes there.
 
 **Auth session** — read from `event.locals.session` (set by `hooks.server.ts`). Never read cookies manually in load functions or endpoints.
@@ -198,11 +199,7 @@ For `POST /api/chat`, keep the request flow ordered as:
 
 **Slugs** — always generate via `src/lib/utils/slugify.ts`. Never construct slugs by hand.
 
-**D3 in Svelte components** *(retired by RESOLVED-29 and RESOLVED-33; applies only until the code is removed, then delete this paragraph)* — never import D3 at the module level (`import * as d3 from 'd3'`). Always use a dynamic `import('d3')` call inside a `$effect` body. D3 reads `window`/`document` and will crash SSR if imported statically. The D3 simulation should be stopped in the `$effect` cleanup function returned before the async import resolves; guard the `.then(...)` callback with a `cancelled` flag set by that same cleanup function so a resolution that lands after unmount does not touch a stale/removed SVG element.
-
 **Links and similar notes** — links the author wrote (`getNoteConnections()`) and notes the site found by comparing texts (`getRelatedNotes()`) are different things. Never merge them, always label them, and leave out a section with nothing in it. Pages link to published notes only. `loadNotePage()` in `src/lib/server/note-page.ts` is the one place that decides what a note page shows and who may see a draft; routes must not load a note some other way.
-
-**Global note graph** *(retired by RESOLVED-29 and RESOLVED-33; applies only until the code is removed, then delete this paragraph)* — `/node-view` renders the compact `PublishedNoteGraph` contract. The server graph helper is published-only: include isolated published notes, drop unresolved/draft-authored link endpoints, compute semantic edges only from current note-level embeddings, deduplicate unordered pairs, cap semantic neighbors per note, and apply a named maximum-distance threshold. Never serialize note bodies, raw vectors, semantic-index errors, or draft metadata into the graph payload. Preserve edge provenance as `type: 'wiki' | 'semantic'`; the client must render and toggle those layers separately. The graph has drag, pan and wheel/pinch zoom, and must keep drag-click suppression, keyboard note activation, dynamic D3 import/cleanup, and synchronous reduced-motion convergence.
 
 **CodeMirror 6 wiring** — initialize the CodeMirror `EditorView` inside `onMount` and tear it down with `onDestroy` or the returned mount cleanup. Svelte holds only the serialized markdown string; sync it from CodeMirror via an `updateListener` extension on every document change. `MarkdownEditor.svelte` exposes a bindable `value` prop, optional `placeholder`, and optional `onChange(value)` callback for non-binding consumers. Never wrap the `EditorView` instance in a Svelte store or reactive variable — it is not serializable.
 

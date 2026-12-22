@@ -55,9 +55,10 @@ src/
   lib/
     server/
       db/
-        schema.ts        — Drizzle schema (notes, conversations, messages, auth tables)
+        schema.ts        — Drizzle schema (notes, chat messages and limits, auth tables)
         index.ts         — Neon serverless HTTP connection
         notes.ts         — query layer (CRUD + similarity search)
+        chat-messages.ts — conversations, saved for 24 hours, and their expiry timer
       ai/
         openrouter.ts    — OpenRouter adapter (OpenAI-compatible)
         review.ts        — in-editor note critique (streaming)
@@ -538,3 +539,9 @@ With fixed stand-in sizes and HTML labels, `renderMermaidToSvg()` returned `ok` 
 
 ### 2026-12-22 — A view chosen by the URL hash can still be drawn by the server
 The server never sees `#map`, so a view that depends on it normally shows the wrong thing until scripts run. On `/notes` the server draws both views and CSS picks with `:has(#map:target)` until hydration; after that a class must take over, because `:target` doesn't follow SvelteKit's own navigations. Keep anything the server needs, such as the chosen note, in the query string instead.
+
+### 2026-12-22 — Bun doesn't tell a streaming route that the visitor has left
+On Bun 1.3.13, running the built server as production does, a `ReadableStream` response is read to its end after a visitor closes the connection: no `cancel()`, no aborted signal, and `req.socket.destroyed` stays `false`. Node does cancel it, so tests and `npm run dev` look fine. `POST /api/chat` checks `platform.req.socket.remoteAddress`, which becomes `undefined`, so a stopped answer isn't saved; keep that check, and test such changes with the built server under Bun.
+
+### 2026-12-22 — Error messages can contain what a visitor typed
+Drizzle's `DrizzleQueryError` message lists the query's parameters, and OpenRouter's refusals can quote the input. Logging `err.message` on the chat path therefore logs the visitor's words, so use `describeError()` and `readProviderError()` there.

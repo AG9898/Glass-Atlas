@@ -1,9 +1,10 @@
 import { handle as authHandle } from './auth';
 import { sequence } from '@sveltejs/kit/hooks';
-import type { Handle } from '@sveltejs/kit';
+import type { Handle, ServerInit } from '@sveltejs/kit';
 import { redirect } from '@sveltejs/kit';
 import type { Session } from '@auth/core/types';
 import { env } from '$env/dynamic/private';
+import { deleteExpiredChatMessages } from '$lib/server/db/chat-messages';
 
 const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '::1']);
 const CANONICAL_ORIGIN = 'https://glassatlas.dev';
@@ -116,6 +117,11 @@ export const securityHeaders: Handle = async ({ event, resolve }) => {
 	}
 
 	return response;
+};
+
+// Not awaited, so a cold database can't delay the server.
+export const init: ServerInit = () => {
+  if (env.DATABASE_URL) void deleteExpiredChatMessages();
 };
 
 export const handle = sequence(

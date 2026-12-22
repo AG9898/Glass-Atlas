@@ -84,8 +84,8 @@ src/
         new/+page.svelte
         [slug]/edit/+page.svelte
     api/
-      chat/+server.ts                 — public, rate-limited, streaming SSE
-  hooks.server.ts                     — Auth.js middleware + admin route guard
+      chat/+server.ts                 — public; rate-limited streaming SSE, saved conversation
+  hooks.server.ts                     — Auth.js middleware, admin route guard, start-up clean-up
 ```
 
 ### Naming
@@ -181,13 +181,14 @@ For `POST /api/chat`, keep the request flow ordered as:
 
 **Shared conversation state** — home, `/ask` and note pages use one client-side conversation store. It loads from `GET /api/chat` in the browser after the page has rendered, never in a server `load`, so a cold database can't delay a page. Don't keep a second copy of messages in component state or in browser storage.
 
-**Phase 8 contracts** — request order, history limits, event order, component fields and deletion rules are defined once, in [ARCHITECTURE.md](ARCHITECTURE.md) "Phase 8 Target". Follow them exactly and don't restate the numbers elsewhere. Rules that are easy to break:
+**Phase 8 contracts** — request order, history limits, event order, and component fields are defined once, in [ARCHITECTURE.md](ARCHITECTURE.md) "Phase 8 Target"; what is saved and when it is deleted, under "Conversations" there. Follow them exactly and don't restate the numbers elsewhere. Rules that are easy to break:
 
 - Client code never sends history, a conversation ID, quotes or titles to the server.
 - Model output is untrusted input. Only `src/lib/server/chat-components.ts` turns it into something the client renders, and nothing from the model is rendered as HTML.
-- Never log message text, at any level. Log the reason and the counts.
+- Never log message text, at any level. Log the reason and the counts. Error messages can carry it too: use `describeError()` for anything thrown on the chat path, because Drizzle puts query parameters in its errors, and `readProviderError()` for OpenRouter replies, because refusals can quote the visitor.
+- Return every kind of chat answer through the route's `reply()`. It saves the answer once it is finished, and only then.
 - Never add a second model request to a visitor's message.
-- Never run a database query on a fixed timer. Deletion is scheduled only while there is something to delete.
+- Never run a database query on a fixed timer. Deletion is scheduled only while there is something to delete, and only in `src/lib/server/db/chat-messages.ts`.
 - Topic colour, pane layout and note order come from `src/lib/utils/note-panes.ts`. Don't write a second mapping, place a pane by hand, or edit the generated `map-layouts.ts`. Draw a note's glass with `NotePane.svelte`, and a map of linked notes with `PaneMap.svelte`.
 - The words, sentence and section of a link come from `getNoteConnections()`. Don't find sentences or make section ids anywhere else: `renderMarkdown()` and the connections share `noteMarkdown` in `src/lib/utils/note-markdown.ts`, so a step that changes what a note's text or headings say goes there.
 
@@ -506,7 +507,7 @@ export async function findSimilarNotes(embedding: number[], limit = 5) {
 - The `hooks.server.ts` file guards every route under `/admin` and `/api/admin`. Never add per-route auth checks as a substitute for the hook guard — they can be forgotten.
 - Rate limiting for `/api/chat` is enforced server-side per anonymous browser session cookie (`chat_session`), not per IP. Persist counters in `chat_rate_limits` keyed by SHA-256 hash of the cookie token, tracking `{ message_count, window_start }`. The limit check runs at the top of the `/api/chat` `+server.ts` handler before any embedding or LLM call.
 - Use `consumeChatRateLimit()` from `src/lib/server/db/notes.ts` for quota persistence so increment + window reset stay atomic in one DB upsert. Do not split reset/increment into multiple round trips.
-- The `chat_session` cookie must be opaque/random and set with secure defaults (`httpOnly`, `sameSite: 'lax'`, `path: '/'`, `secure` in production). Never trust client-submitted session IDs in JSON bodies for quota enforcement.
+- The `chat_session` cookie must be opaque/random and set with secure defaults (`httpOnly`, `sameSite: 'lax'`, `path: '/'`, `secure` in production). Never trust client-submitted session IDs in JSON bodies for quota enforcement, or to choose a conversation: `GET` and `DELETE /api/chat` take the cookie and nothing else.
 - Cookie-clearing reset behavior is accepted for anonymous public chat. Do not add visitor accounts just to make chat quota non-resettable.
 - Never expose internal error messages or stack traces in API responses. Return generic error strings to the client.
 - Security response headers are applied to every response by the `securityHeaders` handle, which is **first** in the `sequence(...)` in `hooks.server.ts` so that it wraps the whole chain and also decorates short-circuit responses (the `www` 308 redirect, the `/api/admin` 401). Never duplicate these headers in individual route handlers. The set includes: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`, and `Strict-Transport-Security` (production only). If new security headers are needed, add them to `securityHeaders` — not to individual routes.

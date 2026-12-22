@@ -1,4 +1,4 @@
-import { type RequestHandler } from '@sveltejs/kit';
+import { json, type Cookies, type RequestHandler } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 import {
   assembleContext,
@@ -17,6 +17,12 @@ import {
   listPublishedNoteCatalog,
   recordCitations,
 } from '$lib/server/db/notes';
+import {
+  deleteChatMessages,
+  listChatMessages,
+  saveChatExchange,
+} from '$lib/server/db/chat-messages';
+import { describeError } from '$lib/server/db/describe-error';
 import { SUGGESTED_CHAT_PROMPT } from '$lib/utils/chat-format';
 
 const RATE_LIMIT_MAX_DEFAULT = 50;
@@ -27,6 +33,8 @@ const LIMITED_COVERAGE_INSTRUCTION =
   'Limited coverage: the retrieved notes are adjacent or partial evidence, not a direct hit. Say that plainly, answer only what the notes support, avoid filling gaps, paraphrase instead of copying retrieved wording, and steer toward the closest documented angle.';
 
 const MAX_MESSAGE_LENGTH = 2000;
+/** The longest a finished answer's stream stays open while it is being saved. */
+const SAVE_WAIT_MS = 3000;
 
 const RATE_LIMIT_MAX = parsePositiveInt(env.CHAT_RATE_LIMIT_MAX, RATE_LIMIT_MAX_DEFAULT);
 const RATE_LIMIT_WINDOW_MINUTES = parsePositiveInt(
@@ -174,43 +182,83 @@ function makeFallbackStream(message: string): ReadableStream<Uint8Array> {
 }
 
 /**
- * Wraps `upstream` so a single trailing SSE data event containing
- * `{ sources }` is enqueued right after the upstream LLM stream completes,
- * before the wrapped stream closes.
+ * Sends `upstream` on to the visitor. When it has been read to the end, adds
+ * one `{ sources }` event if there are any, then calls `onFinished` with the
+ * answer's text and closes. A stream that fails or that the visitor stops
+ * never gets that far. `hasLeft` is for servers that don't cancel the stream
+ * when the visitor goes: Bun, which runs the live site, is one.
  *
- * The payload intentionally omits the OpenAI `choices` shape, so the
- * client's `extractToken` helper parses it as valid JSON but returns an
- * empty token (no `choices` array) and ignores it. This keeps the
- * source-metadata contract transport-compatible with clients that have not
- * yet implemented source-popup rendering.
- *
- * No-ops (returns `upstream` unchanged) when there are no sources to attach,
- * so low-confidence fallback and social-intent streams never reach this path.
+ * The sources event has no OpenAI `choices`, so a client that doesn't know it
+ * reads it as an empty token.
  */
-function appendChatSourcesToStream(
+function finishAnswer(
   upstream: ReadableStream<Uint8Array>,
   sources: ChatSource[],
+  onFinished: (answer: string) => Promise<void>,
+  hasLeft: () => boolean,
 ): ReadableStream<Uint8Array> {
-  if (sources.length === 0) return upstream;
-
-  const encoder = new TextEncoder();
   const reader = upstream.getReader();
+  const decoder = new TextDecoder();
+  let sent = '';
+  let stopped = false;
 
   return new ReadableStream<Uint8Array>({
     async pull(controller) {
       const { done, value } = await reader.read();
-      if (done) {
-        const payload = JSON.stringify({ sources });
-        controller.enqueue(encoder.encode(`data: ${payload}\n\n`));
+      // Stopping ends a waiting read as if the answer were complete.
+      if (stopped) return;
+      if (hasLeft()) {
         controller.close();
+        await reader.cancel();
         return;
       }
-      controller.enqueue(value);
+      if (!done) {
+        sent += decoder.decode(value, { stream: true });
+        controller.enqueue(value);
+        return;
+      }
+      if (sources.length > 0) {
+        const event = `data: ${JSON.stringify({ sources })}\n\n`;
+        controller.enqueue(new TextEncoder().encode(event));
+      }
+      await onFinished(readAnswerText(sent));
+      controller.close();
     },
     cancel(reason) {
+      stopped = true;
       return reader.cancel(reason);
     },
   });
+}
+
+/** The answer's text, from the events that carried it. */
+function readAnswerText(events: string): string {
+  return events
+    .split('\n')
+    .filter((line) => line.startsWith('data: ') && line !== 'data: [DONE]')
+    .map((line) => {
+      const event = JSON.parse(line.slice(6)) as {
+        choices?: { delta?: { content?: string } }[];
+      };
+      return event.choices?.[0]?.delta?.content ?? '';
+    })
+    .join('');
+}
+
+/** Saves a finished answer. A save that fails or hangs never affects the answer. */
+async function saveFinishedAnswer(
+  exchange: Parameters<typeof saveChatExchange>[0],
+): Promise<void> {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    saveChatExchange(exchange).catch((err: unknown) => {
+      console.error('[chat] Failed to save an answer:', describeError(err));
+    }),
+    new Promise<void>((resolve) => {
+      timeout = setTimeout(resolve, SAVE_WAIT_MS);
+    }),
+  ]);
+  clearTimeout(timeout);
 }
 
 function setChatSessionCookie(
@@ -239,11 +287,49 @@ function setChatSessionCookie(
   });
 }
 
+/**
+ * Who is asking, from the cookie alone. Null without a valid one: that visitor
+ * has no messages, so the database isn't asked.
+ */
+async function readSessionHash(cookies: Cookies): Promise<string | null> {
+  const token = cookies.get(CHAT_SESSION_COOKIE_NAME);
+  return token && isValidSessionToken(token) ? sha256Hex(token) : null;
+}
+
+// ---------------------------------------------------------------------------
+// GET and DELETE /api/chat: the visitor's own conversation
+// ---------------------------------------------------------------------------
+
+export const GET: RequestHandler = async ({ cookies }) => {
+  const headers = { 'Cache-Control': 'no-store' };
+  try {
+    const sessionHash = await readSessionHash(cookies);
+    const messages = sessionHash ? await listChatMessages(sessionHash) : [];
+    return json({ messages }, { headers });
+  } catch (err: unknown) {
+    console.error('[chat] Failed to load a conversation:', describeError(err));
+    return json({ error: 'Could not load the conversation' }, { status: 503, headers });
+  }
+};
+
+export const DELETE: RequestHandler = async ({ cookies }) => {
+  try {
+    const sessionHash = await readSessionHash(cookies);
+    if (sessionHash) await deleteChatMessages(sessionHash);
+    return new Response(null, { status: 204 });
+  } catch (err: unknown) {
+    console.error('[chat] Failed to delete a conversation:', describeError(err));
+    return json({ error: 'Could not delete the conversation' }, { status: 503 });
+  }
+};
+
 // ---------------------------------------------------------------------------
 // POST /api/chat
 // ---------------------------------------------------------------------------
 
-export const POST: RequestHandler = async ({ request, cookies, url }) => {
+export const POST: RequestHandler = async ({ request, cookies, url, platform }) => {
+  const askedAt = new Date();
+
   // --- 1. Parse and validate request body ---
   let message: string;
   try {
@@ -287,7 +373,7 @@ export const POST: RequestHandler = async ({ request, cookies, url }) => {
       windowMs: RATE_LIMIT_WINDOW_MS,
     });
   } catch (err: unknown) {
-    const detail = err instanceof Error ? err.message : String(err);
+    const detail = describeError(err);
     console.error('[chat] Rate-limit persistence error:', detail);
     return new Response(JSON.stringify({ error: 'Rate limit check failed' }), {
       status: 503,
@@ -302,27 +388,39 @@ export const POST: RequestHandler = async ({ request, cookies, url }) => {
     );
   }
 
-  // --- 4a. Curated showcase lane (exact suggested-prompt match) ---
-  if (isSuggestedPrompt(message)) {
-    return new Response(makeFallbackStream(SUGGESTED_PROMPT_REPLY), {
+  // An open connection has an address; once the visitor has gone it doesn't.
+  const socket = platform?.req?.socket;
+  const connected = socket?.remoteAddress !== undefined;
+  const hasLeft = () => connected && socket?.remoteAddress === undefined;
+  let interrupted = false;
+  const onInterrupted = () => {
+    interrupted = true;
+  };
+  // Every kind of answer goes out through here, so every finished one is saved.
+  const reply = (stream: ReadableStream<Uint8Array>, sources: ChatSource[] = []) => {
+    const save = async (answer: string) => {
+      if (interrupted || !answer.trim()) return;
+      await saveFinishedAnswer({ sessionHash, question: message, answer, sources, askedAt });
+    };
+    const body = finishAnswer(stream, sources, save, hasLeft);
+    return new Response(body, {
       headers: {
         'Content-Type': 'text/event-stream',
         'Cache-Control': 'no-cache',
         Connection: 'keep-alive',
       },
     });
+  };
+
+  // --- 4a. Curated showcase lane (exact suggested-prompt match) ---
+  if (isSuggestedPrompt(message)) {
+    return reply(makeFallbackStream(SUGGESTED_PROMPT_REPLY));
   }
 
   // --- 4b. Short social-chat lane (safe, no factual claims) ---
   const socialIntent = detectSocialIntent(message);
   if (socialIntent) {
-    return new Response(makeFallbackStream(buildSocialReply(socialIntent)), {
-      headers: {
-        'Content-Type': 'text/event-stream',
-        'Cache-Control': 'no-cache',
-        Connection: 'keep-alive',
-      },
-    });
+    return reply(makeFallbackStream(buildSocialReply(socialIntent)));
   }
 
   // --- 4c. Catalog lane (questions about the collection, not its contents) ---
@@ -352,20 +450,14 @@ export const POST: RequestHandler = async ({ request, cookies, url }) => {
       // a plain factual answer, not back to "I don't have a note on that yet".
       let catalogStream: ReadableStream<Uint8Array>;
       try {
-        catalogStream = await streamChatCompletion(catalogMessages);
+        catalogStream = await streamChatCompletion(catalogMessages, onInterrupted);
       } catch (err: unknown) {
-        const detail = err instanceof Error ? err.message : String(err);
+        const detail = describeError(err);
         console.error('[chat] Catalog lane LLM error, serving deterministic answer:', detail);
         catalogStream = makeFallbackStream(buildCatalogFallbackResponse(catalog));
       }
 
-      return new Response(appendChatSourcesToStream(catalogStream, catalogSources), {
-        headers: {
-          'Content-Type': 'text/event-stream',
-          'Cache-Control': 'no-cache',
-          Connection: 'keep-alive',
-        },
-      });
+      return reply(catalogStream, catalogSources);
     }
   }
 
@@ -376,7 +468,7 @@ export const POST: RequestHandler = async ({ request, cookies, url }) => {
   try {
     assembledCtx = await assembleContext(message);
   } catch (err: unknown) {
-    const detail = err instanceof Error ? err.message : String(err);
+    const detail = describeError(err);
     console.error('[chat] Retrieval error:', detail);
     return new Response(JSON.stringify({ error: 'Retrieval failed' }), {
       status: 503,
@@ -388,19 +480,13 @@ export const POST: RequestHandler = async ({ request, cookies, url }) => {
   // --- 6. Confidence gate: short-circuit to fallback when retrieval is low-confidence or empty ---
   if (!hasSufficientCoverage(assembledCtx)) {
     const fallbackText = buildFallbackResponse(message);
-    return new Response(makeFallbackStream(fallbackText), {
-      headers: {
-        'Content-Type': 'text/event-stream',
-        'Cache-Control': 'no-cache',
-        Connection: 'keep-alive',
-      },
-    });
+    return reply(makeFallbackStream(fallbackText));
   }
 
   // --- 7. Record citations (fire-and-forget — does not block the stream) ---
   if (citedSlugs.length > 0) {
     recordCitations(citedSlugs).catch((err: unknown) => {
-      console.error('[chat] Failed to record citations:', err);
+      console.error('[chat] Failed to record citations:', describeError(err));
     });
   }
 
@@ -420,9 +506,9 @@ export const POST: RequestHandler = async ({ request, cookies, url }) => {
   // --- 9. Stream the LLM response ---
   let stream: ReadableStream<Uint8Array>;
   try {
-    stream = await streamChatCompletion(messages);
+    stream = await streamChatCompletion(messages, onInterrupted);
   } catch (err: unknown) {
-    const detail = err instanceof Error ? err.message : String(err);
+    const detail = describeError(err);
     console.error('[chat] OpenRouter error:', detail);
     return new Response(JSON.stringify({ error: 'LLM request failed' }), {
       status: 503,
@@ -430,11 +516,5 @@ export const POST: RequestHandler = async ({ request, cookies, url }) => {
     });
   }
 
-  return new Response(appendChatSourcesToStream(stream, sources), {
-    headers: {
-      'Content-Type': 'text/event-stream',
-      'Cache-Control': 'no-cache',
-      Connection: 'keep-alive',
-    },
-  });
+  return reply(stream, sources);
 };

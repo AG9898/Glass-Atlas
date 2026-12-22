@@ -2,6 +2,7 @@ import {
   customType,
   index,
   integer,
+  jsonb,
   pgSchema,
   primaryKey,
   serial,
@@ -10,6 +11,7 @@ import {
   unique,
 } from 'drizzle-orm/pg-core';
 import type { AdapterAccountType } from '@auth/core/adapters';
+import type { ChatSource } from '../../utils/chat-format';
 
 // All Glass Atlas tables live in the glass_atlas Postgres schema (not public).
 // The Techy project owns the public schema on the same Neon database.
@@ -220,3 +222,33 @@ export const chatRateLimits = glassAtlas.table('chat_rate_limits', {
   messageCount: integer('message_count').default(0).notNull(),
   windowStart: timestamp('window_start', { withTimezone: true }).defaultNow().notNull(),
 });
+
+// ---------------------------------------------------------------------------
+// Chat messages
+// ---------------------------------------------------------------------------
+// A visitor's conversation, kept for 24 hours. Read and written only through
+// chat-messages.ts, which also deletes expired rows.
+
+/** What an answer showed besides its text. */
+export type ChatMessageExtras = { sources: ChatSource[] };
+
+export const chatMessages = glassAtlas.table(
+  'chat_messages',
+  {
+    id: serial('id').primaryKey(),
+    // SHA-256 of the chat cookie, as in chat_rate_limits. Never the cookie itself.
+    sessionHash: text('session_hash').notNull(),
+    role: text('role', { enum: ['user', 'assistant'] }).notNull(),
+    content: text('content').notNull(),
+    // The note that was open when the question was asked.
+    noteSlug: text('note_slug'),
+    extras: jsonb('extras').$type<ChatMessageExtras>(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('chat_messages_session_hash_created_at_idx').on(table.sessionHash, table.createdAt),
+    index('chat_messages_created_at_idx').on(table.createdAt),
+  ],
+);
+
+export type ChatMessageRow = typeof chatMessages.$inferSelect;

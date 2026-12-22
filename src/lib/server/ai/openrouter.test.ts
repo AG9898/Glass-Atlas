@@ -123,6 +123,17 @@ describe('streamChatCompletion', () => {
     ).rejects.toThrow('OpenRouter chat request failed with 400: bad request');
   });
 
+  it("keeps only the provider's own message, because the full reply can quote the visitor", async () => {
+    const refusal = {
+      error: { code: 403, message: 'Input was flagged', metadata: { flagged_input: 'private words' } },
+    };
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json(refusal, { status: 403 })));
+
+    await expect(
+      streamChatCompletion([{ role: 'user', content: 'private words' }]),
+    ).rejects.toThrow(/^OpenRouter chat request failed with 403: Input was flagged$/);
+  });
+
   it('rejects when the response body is null', async () => {
     const mockResponse = new Response(null, { status: 200 });
     vi.stubGlobal('fetch', vi.fn(async () => mockResponse));

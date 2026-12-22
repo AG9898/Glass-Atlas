@@ -1,4 +1,5 @@
 import { env } from '$env/dynamic/private';
+import { readProviderError } from './ai/openrouter';
 import { replaceNoteChunks, updateNote } from './db/notes';
 
 const DEFAULT_OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1';
@@ -58,7 +59,7 @@ export async function embedText(text: string): Promise<number[]> {
   });
 
   if (!response.ok) {
-    const detail = await response.text().catch(() => '');
+    const detail = await readProviderError(response);
     throw new Error(`OpenRouter embeddings request failed with ${response.status}: ${detail}`);
   }
 

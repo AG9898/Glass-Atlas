@@ -2972,7 +2972,7 @@
       "id": "CHAT-09B",
       "title": "Save conversations for 24 hours",
       "description": "Add the chat_messages table, its helpers in src/lib/server/db/chat-messages.ts, saving on a finished answer, GET and DELETE on /api/chat, and expiry, exactly as described under Conversations in the Phase 8 target. Generate the migration with Drizzle and apply it with npm run db:migrate:http. This task authorises that one migration against the production database, which is what .env.local points at, only if the generated SQL does nothing except create the new table and its indexes. If it contains anything else, stop and report BLOCKED. Load the environment without printing any value.",
-      "status": "todo",
+      "status": "done",
       "priority": "high",
       "group_id": "CHAT",
       "depends_on": [

@@ -54,6 +54,26 @@ function isRetryableStatus(status: number): boolean {
   return status === 408 || status === 429 || status === 502 || status === 503 || status === 504;
 }
 
+/**
+ * Why a provider refused a request, for errors and logs. The full reply can
+ * quote the visitor's message (moderation refusals do), so only the error's
+ * own message is kept.
+ */
+export async function readProviderError(response: Response): Promise<string> {
+  const body = await response.text().catch(() => '');
+  try {
+    const { error } = Object(JSON.parse(body)) as { error?: unknown };
+    return providerErrorMessage(error);
+  } catch {
+    return body.slice(0, 200);
+  }
+}
+
+function providerErrorMessage(error: unknown): string {
+  const { message } = Object(error) as { message?: unknown };
+  return typeof message === 'string' ? message : 'no reason given';
+}
+
 function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -115,14 +135,7 @@ function parseSseData(data: string): SseParsedEvent {
   }
 
   if (typeof payload === 'object' && payload !== null && 'error' in payload) {
-    const rawError = (payload as { error?: unknown }).error;
-    const message =
-      typeof rawError === 'object' &&
-      rawError !== null &&
-      typeof (rawError as { message?: unknown }).message === 'string'
-        ? (rawError as { message: string }).message
-        : JSON.stringify(rawError);
-    return { type: 'error', message };
+    return { type: 'error', message: providerErrorMessage(payload.error) };
   }
 
   const content = extractVisibleContent(payload);
@@ -212,10 +225,13 @@ async function* iterateSseDataPayloads(
  * closing early, or a stall) is logged and closes the stream gracefully with
  * a `[DONE]` sentinel — content has already reached the client, so a
  * fallback retry would duplicate/garble the answer instead of fixing it.
+ * `onInterrupted` is then called before the close, because nothing in the
+ * stream itself says that the answer was cut short.
  */
 function makeLiveStream(
   primedChunks: Uint8Array[],
   events: AsyncGenerator<string, void, void>,
+  onInterrupted: () => void,
 ): ReadableStream<Uint8Array> {
   let primedIndex = 0;
 
@@ -236,12 +252,15 @@ function makeLiveStream(
             '[openrouter] Stream interrupted after visible content had already started:',
             describeError(error),
           );
+          onInterrupted();
           controller.enqueue(encodeDoneLine());
           controller.close();
           return;
         }
 
         if (next.done) {
+          console.error('[openrouter] Stream closed before the answer was finished.');
+          onInterrupted();
           controller.enqueue(encodeDoneLine());
           controller.close();
           return;
@@ -254,6 +273,7 @@ function makeLiveStream(
             '[openrouter] In-band error after visible content had already started:',
             parsed.message,
           );
+          onInterrupted();
           controller.enqueue(encodeDoneLine());
           controller.close();
           return;
@@ -315,7 +335,7 @@ async function performHttpFetch({ apiKey, baseUrl, model, messages }: ChatComple
   }
 
   if (!response.ok) {
-    const detail = await response.text().catch(() => '');
+    const detail = await readProviderError(response);
     const message = `OpenRouter chat request failed with ${response.status}: ${detail}`;
     if (isRetryableStatus(response.status)) {
       throw new RetryableOpenRouterError(message);
@@ -351,7 +371,11 @@ async function attemptModelStream({
   model,
   messages,
   stallTimeoutMs,
-}: ChatCompletionRequest & { stallTimeoutMs: number }): Promise<ModelAttemptOutcome> {
+  onInterrupted,
+}: ChatCompletionRequest & {
+  stallTimeoutMs: number;
+  onInterrupted: () => void;
+}): Promise<ModelAttemptOutcome> {
   let response: Response;
   try {
     response = await performHttpFetch({ apiKey, baseUrl, model, messages });
@@ -394,7 +418,7 @@ async function attemptModelStream({
 
     if (parsed.type === 'content') {
       primedChunks.push(encodeDataLine(makeVisibleContentChunk(parsed.content, parsed.index)));
-      return { ok: true, stream: makeLiveStream(primedChunks, events) };
+      return { ok: true, stream: makeLiveStream(primedChunks, events, onInterrupted) };
     }
 
     // 'other' (e.g. reasoning-only delta or role announcement) — keep reading.
@@ -414,8 +438,13 @@ async function attemptModelStream({
  * content, or stalls. If both models fail, throws an Error carrying both
  * failure details so the caller's existing error handling (never an empty
  * 200 SSE stream) takes over.
+ *
+ * `onInterrupted` is called if the answer is cut short after it has started.
  */
-export async function streamChatCompletion(messages: ChatMessage[]): Promise<ReadableStream<Uint8Array>> {
+export async function streamChatCompletion(
+  messages: ChatMessage[],
+  onInterrupted: () => void = () => {},
+): Promise<ReadableStream<Uint8Array>> {
   const apiKey = env.OPENROUTER_API_KEY;
   if (!apiKey) {
     throw new Error('OPENROUTER_API_KEY is not configured.');
@@ -431,6 +460,7 @@ export async function streamChatCompletion(messages: ChatMessage[]): Promise<Rea
     model: primaryModel,
     messages,
     stallTimeoutMs: DEFAULT_OPENROUTER_STREAM_STALL_TIMEOUT_MS,
+    onInterrupted,
   });
   if (primaryOutcome.ok) return primaryOutcome.stream;
 
@@ -445,6 +475,7 @@ export async function streamChatCompletion(messages: ChatMessage[]): Promise<Rea
     model: fallbackModel,
     messages,
     stallTimeoutMs: DEFAULT_OPENROUTER_STREAM_STALL_TIMEOUT_MS,
+    onInterrupted,
   });
   if (fallbackOutcome.ok) return fallbackOutcome.stream;
 

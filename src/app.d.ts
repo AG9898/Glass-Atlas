@@ -1,3 +1,4 @@
+import type { IncomingMessage } from 'node:http';
 import type { Session } from '@auth/core/types';
 
 declare global {
@@ -7,7 +8,10 @@ declare global {
     }
     interface PageData {}
     interface PageState {}
-    interface Platform {}
+    interface Platform {
+      /** Set by adapter-node, so only on the built server. */
+      req?: IncomingMessage;
+    }
     interface Error {}
   }
 }

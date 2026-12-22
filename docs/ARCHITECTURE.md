@@ -11,7 +11,7 @@ Glass Atlas is a SvelteKit-based editorial site where the author publishes notes
 | Service | Where it runs |
 |---|---|
 | SvelteKit app (UI + API routes) | Railway (persistent Bun HTTP server; SvelteKit node adapter; auto-deploy on push to `main`) |
-| PostgreSQL database (notes, note_chunks, citation_events, conversations, messages, Auth.js tables) | Neon (serverless HTTP driver; `glass_atlas` Postgres schema; production project + dev branch) |
+| PostgreSQL database (notes, note_chunks, citation_events, chat_messages, chat_rate_limits, Auth.js tables) | Neon (serverless HTTP driver; `glass_atlas` Postgres schema; production project + dev branch) |
 | Object storage (note media uploads) | Railway Storage Buckets (private, S3-compatible; presigned URL upload + delivery) |
 | LLM inference (chat completions, streaming) | OpenRouter API (remote, HTTP) |
 | Embedding generation (query + note body vectors) | OpenRouter API (remote, HTTP) |
@@ -38,8 +38,10 @@ The server is a persistent Bun process. In-memory state survives between request
 ### Server-side lib (`src/lib/server/`)
 
 - `db/index.ts` — Drizzle ORM client wired to the Neon HTTP driver; all SQL goes through here
-- `db/schema.ts` — Drizzle table definitions: `notes`, `note_chunks`, `note_links`, `citation_events`, Auth.js tables. `notes` stores semantic index metadata (`semantic_index_status`, `semantic_index_error`, `semantic_indexed_at`, `semantic_index_source_updated_at`) alongside the note-level vector.
+- `db/schema.ts` — Drizzle table definitions: `notes`, `note_chunks`, `note_links`, `citation_events`, `chat_rate_limits`, `chat_messages`, Auth.js tables. `notes` stores semantic index metadata (`semantic_index_status`, `semantic_index_error`, `semantic_indexed_at`, `semantic_index_source_updated_at`) alongside the note-level vector.
 - `db/notes.ts` — note CRUD helpers: `listNotes(filter?)`, `getNoteBySlug`, `createNote`, `updateNote`, `deleteNote`, `getOutlinks`; `getNoteConnections()` (see [Note connections](#note-connections)); RAG helpers: `searchNotesBySimilarity` (published notes ordered by pgvector cosine distance), `replaceNoteChunks`, `searchChunksBySimilarity` (chunk-level cosine similarity over published notes with current semantic indexes only), `searchNotesByLexical` (natural-language topic/token matching against title/tags/category, filtered to published notes with current semantic indexes), `recordCitations`, `getTotalCitations`; semantic maintenance helpers: `hasCurrentSemanticIndex()` (central freshness predicate) and `getNoteChunkCount()`; chat quota helper: `consumeChatRateLimit` (atomic window-reset + increment keyed by `chat_rate_limits.session_hash`); similar-notes helper: `getRelatedNotes(slug, limit)` (looks up the source note's own current embedding, then returns published/current notes ordered by pgvector cosine distance to it, excluding the source note — empty when the source has no current semantic index; kept separate from the links the author wrote). Exports plain-object types `Note`, `CreateNoteInput`, `UpdateNoteInput`, `RetrievedLexicalNote`, `RelatedNote`, including note metadata (`image`, `mediaType`, `publishedAt`, `series`) and semantic index state.
+- `db/chat-messages.ts` — a visitor's saved conversation: `listChatMessages()`, `saveChatExchange()`, `deleteChatMessages()`, and `deleteExpiredChatMessages()` with its timer (see [Conversations](#conversations))
+- `db/describe-error.ts` — `describeError()`, an error as text that is safe to log. Drizzle puts a failed query's parameters in its message, which for the chat are the visitor's words
 - `chat.ts` — `assembleContext()` runs semantic and lexical/topic retrieval in parallel, fuses candidates (semantic-first, lexical support/fill, capped at 5 notes), and assembles a compact context block per note; never injects full note bodies. Context labels frame snippets as evidence to paraphrase/synthesize, not prose to copy: assistant answers should paraphrase and connect retrieved chunks conversationally unless the user asks for a quote. Each `citedNotes` entry carries a `snippet` (HTML-escaped, truncated excerpt from the cited chunk/takeaway via `buildSourceSnippet()` in `chat-format.ts`) alongside `slug`/`title`. `buildChatSources()` filters `citedNotes` to safe-slug, non-empty-snippet entries — this is the source-of-truth contract for public chat source transparency: titles, slugs, and brief retrieved snippets can be exposed to the client, but model-invented citations cannot. Low-confidence fallback ignores retrieved nearest-neighbor candidates entirely so irrelevant notes are not presented as sources or related links.
 - `note-page.ts` — `loadNotePage(slug, { drafts })`: everything the note page shows (see [Note page](#note-page))
 - `markdown.ts` — `renderMarkdown(markdown, noteTitles, noteCategories)` for note bodies; `mermaid-render.ts` draws the diagrams, with `svg-box.ts` working out sizes that a real browser would measure
@@ -66,7 +68,8 @@ A separate authoring lane lets the author direct an agent to write a full note i
 
 ### API routes
 
-- `POST /api/chat` — public; accepts `{ message }` (max 2 000 characters, rejected with 400 otherwise); reads/sets an anonymous `chat_session` cookie, enforces 50 messages a day per anonymous browser session (past that, a 429 with `{ error, limit, resetAt }`, `resetAt` being an ISO time), serves the author-curated showcase reply when the message is an exact case-insensitive match for the suggested prompt (`SUGGESTED_CHAT_PROMPT` in `chat-format.ts`, "How does this site work?" — a static, factually accurate description of the stack and grounding contract, same trust level as the /how-it-works page; added because the notes corpus does not document the site's own build, so the real RAG path answers this thinly), serves an allowlisted social-intent reply for lightweight small-talk turns (greeting/thanks/capability/identity prompts), serves a **catalog answer** for allowlisted questions about the collection itself (most recent note, how many notes, what topics exist) by querying note metadata directly instead of running retrieval, otherwise embeds query, runs hybrid retrieval, and streams either an index-grounded steer or a normal grounded LLM answer via SSE. On the citable LLM path (retrieval confidence high or borderline), the route calls `buildChatSources(citedNotes)` and, only when it returns at least one source, appends a single trailing SSE `data:` event shaped `{ "sources": [{ slug, title, snippet }, ...] }` after the LLM stream completes. This payload omits the OpenAI `choices` shape so existing/older clients parse it as an empty, ignorable token. The social-intent lane and the low-confidence fallback never call `buildChatSources` and never emit a `sources` event; low-confidence copy should be explicit about missing documentation rather than surfacing unrelated source links.
+- `POST /api/chat` — public; accepts `{ message }` (max 2 000 characters, rejected with 400 otherwise); reads/sets an anonymous `chat_session` cookie, enforces 50 messages a day per anonymous browser session (past that, a 429 with `{ error, limit, resetAt }`, `resetAt` being an ISO time), serves the author-curated showcase reply when the message is an exact case-insensitive match for the suggested prompt (`SUGGESTED_CHAT_PROMPT` in `chat-format.ts`, "How does this site work?" — a static, factually accurate description of the stack and grounding contract, same trust level as the /how-it-works page; added because the notes corpus does not document the site's own build, so the real RAG path answers this thinly), serves an allowlisted social-intent reply for lightweight small-talk turns (greeting/thanks/capability/identity prompts), serves a **catalog answer** for allowlisted questions about the collection itself (most recent note, how many notes, what topics exist) by querying note metadata directly instead of running retrieval, otherwise embeds query, runs hybrid retrieval, and streams either an index-grounded steer or a normal grounded LLM answer via SSE. On the citable LLM path (retrieval confidence high or borderline), the route calls `buildChatSources(citedNotes)` and, only when it returns at least one source, appends a single trailing SSE `data:` event shaped `{ "sources": [{ slug, title, snippet }, ...] }` after the LLM stream completes. This payload omits the OpenAI `choices` shape so existing/older clients parse it as an empty, ignorable token. The social-intent lane and the low-confidence fallback never call `buildChatSources` and never emit a `sources` event; low-confidence copy should be explicit about missing documentation rather than surfacing unrelated source links. A finished answer is then saved.
+- `GET /api/chat` and `DELETE /api/chat` — public; return or delete the caller's own saved messages, chosen by the cookie alone (see [Conversations](#conversations)). Neither counts towards the message limit.
 - `POST /api/admin/media/upload-url` — admin-only; accepts `{ filename, contentType }`; validates MIME allowlist (`image/jpeg`, `image/png`, `image/svg+xml`, `image/gif`, `video/mp4`) and returns a short-lived presigned `PUT` URL for direct browser upload to Railway Buckets
 - `GET /api/admin/media/access-url?key=...` — public redirect endpoint; converts a stored object key into a short-lived presigned `GET` URL so bucket objects remain private while note media stays embeddable from stable app URLs
 - `POST /api/admin/notes/review` — admin-only; accepts `{ title, takeaway, body }` from current editor state (new or edit page); calls `ai/review.ts`; streams critique via SSE; does not read from or write to the database; free-tier OpenRouter model; returns `429` or `503` transparently when the model is unavailable
@@ -170,6 +173,8 @@ The sequence below describes the retrieval orchestration as shipped through CHAT
     the in-flight assistant message (shipped: CHAT-06B). When sources exist, the message shows a
     subtle source button that opens a popup listing the retrieved note titles and brief snippets;
     clicking a source title navigates to `/notes/[slug]`. Messages without sources render no control.
+16. Once the last event is sent, API route saves the question and answer, then closes the stream
+    (see Conversations).
 ```
 
 **Latency strategy:** Streaming is the primary UX fix for perceived latency. Gemini Flash targets ~400–600 ms TTFT. Semantic and lexical/topic retrieval execute in parallel via `Promise.all`, so hybrid fusion adds no serial latency. Retrieval limits remain small (20 semantic chunks, 10 lexical notes, 5 fused notes) and deterministic for bounded latency control. Prompt size stays compact (note summary + bounded evidence excerpts), not full bodies.
@@ -177,6 +182,18 @@ The sequence below describes the retrieval orchestration as shipped through CHAT
 **Current retrieval (CHAT-04D through CHAT-07D shipped):** `POST /api/chat` now has a short social-intent lane before retrieval for lightweight conversational turns, followed by a catalog lane for questions about the note collection itself. Non-social requests continue through `assembleContext()`, which expands narrow local aliases for semantic embedding, then runs semantic chunk retrieval and lexical/topic note retrieval in parallel. Both retrieval branches are filtered to published notes whose semantic index is `current`, has note-level embedding metadata, has an indexed/source timestamp, and is not older than the saved note content. Semantic chunks are grouped by note (≤2 chunks per note) and ranked by cosine distance. Lexical/topic retrieval reduces the original query to a bounded set of meaningful lowercase terms, dropping stop words, duplicates, and punctuation before matching title, category, and tags; this lets full questions provide support for terms such as RAG, embeddings, security, documentation, agents, and loop prompts without turning the entire question into a noisy substring. Lexical-only notes not already in the semantic set are appended in publication-date order. The combined slate is capped at 5 distinct notes. Semantic notes contribute title, section headings, and chunk evidence labeled for paraphrase; lexical-only notes contribute title and takeaway evidence labeled for synthesis. Full note bodies are never sent to the LLM. Confidence gating uses semantic distance tiers exposed on assembled context metadata: high-confidence evidence proceeds to the normal LLM answer path, borderline evidence proceeds to a stricter limited-coverage prompt that must identify the evidence as adjacent or partial, and low-confidence retrieval streams an index-grounded steer without nearest-neighbor related/source links. The steer's index is built from the same `listPublishedNoteCatalog()` helper the catalog lane uses, so there is one corpus-listing query in the codebase, and it is scoped to the low tier only — the high and borderline paths are unchanged and never receive it. Lexical/topic matches are supporting evidence; they do not override a clearly irrelevant semantic distance.
 
 **Source transparency (backend + frontend shipped, CHAT-06A/CHAT-06B):** Public chat source metadata is driven by retrieval metadata, not by LLM-generated prose. `buildChatSources()` in `chat.ts` derives `{ slug, title, snippet }` entries from `citedNotes` — the same candidates already selected for prompt assembly — and drops unsafe slugs or empty snippets using `isSafeNoteSlug()`. `POST /api/chat` only calls it on the citable LLM path (high/borderline confidence) and only emits the trailing `sources` SSE event when at least one source remains; the low-confidence fallback and social-intent lane never call it. Snippets are collapsed-whitespace, truncated, HTML-escaped excerpts from the cited chunk text or takeaway (`buildSourceSnippet()` in `chat-format.ts`) — never full note bodies. `Chat.svelte` renders this metadata behind a compact source-popup `Dialog` trigger that only appears when a message has sources; the popup lists each source's linked title and snippet, and coverage stays subtle and does not distract from reading the answer.
+
+### Conversations
+
+The server keeps each visitor's conversation for 24 hours. The current `Chat.svelte` doesn't load it yet; `CHAT-10A` adds that.
+
+- **Table `chat_messages`** in the `glass_atlas` schema: `id`, `session_hash`, `role` (`user` or `assistant`), `content`, `note_slug` (the note that was open, or null; always null until `CHAT-09C`), `extras` (JSON: `{ sources }`, or null), `created_at`. Indexed on (`session_hash`, `created_at`) and on `created_at`. All access goes through `db/chat-messages.ts`. The Techy project has its own `public.chat_messages`; the two are unrelated.
+- **Identity** is the `chat_session` cookie, which lasts a year. Only its hash is stored.
+- **Saving:** the question and its answer are saved together, in one statement, when the answer finishes. Both rows get the time the question was sent, so they stay together and expire together. This covers every kind of answer, including the curated, social, catalog and not-covered ones. The stream stays open while saving, for 3 seconds at most. A save that fails is logged without message text and never changes the answer.
+- **What isn't saved:** an answer that fails, comes back empty, is cut short by the provider, or is stopped by the visitor. `streamChatCompletion()` reports a cut-short answer through its `onInterrupted` callback. Bun doesn't cancel the stream when a visitor leaves, so the route also checks whether the connection still has a remote address.
+- **Reading:** `GET /api/chat` returns `{ messages: [{ role, content, noteSlug, extras, createdAt }] }`, oldest first, from the last 24 hours. The cookie is the only way to choose a conversation. Without a valid cookie the list is empty and the database isn't asked.
+- **Starting over:** `DELETE /api/chat` deletes the caller's messages and returns 204. It does not reset the message limit.
+- **Deleting:** every read ignores messages that are 24 hours old. One timer, set for the moment the oldest message expires, deletes them; with nothing stored there is no timer. The same clean-up runs once at server start (`init` in `hooks.server.ts`), without delaying it. After a failure it tries again in a minute, then waits twice as long each time, up to a day. Never poll the database on a fixed interval: that kept the shared Neon compute awake and used up its monthly hours (see AGENTS.md, 2026-07-14).
 
 ### Note save flow (admin)
 
@@ -333,15 +350,6 @@ The second view of `/notes`: one note and the notes it links with, in `PaneMap.s
 | `/ask` | New. Full-page chat, same conversation. In the sitemap |
 | `/notes/[slug]` | Chat in the empty right-hand column, and a phone bar with the chat and the contents. Drafts and admin preview have no chat |
 
-### Conversations
-
-- **Table `chat_messages`** in the `glass_atlas` schema: `id`, `session_hash`, `role` (`user` or `assistant`), `content`, `note_slug` (the note that was open, or null), `extras` (JSON: used sources and the validated component, or null), `created_at`. Indexed on (`session_hash`, `created_at`) and on `created_at`.
-- **Identity** is the existing `chat_session` cookie. Only its hash is stored. The cookie must last at least 24 hours.
-- **Saving:** the question and its answer are saved together when the answer finishes. A failed answer saves nothing. A save that fails is logged without message text and never breaks the answer.
-- **Reading:** `GET /api/chat` returns the caller's own messages from the last 24 hours. The cookie is the only way to choose a conversation; no ID is accepted from the client.
-- **Starting over:** `DELETE /api/chat` deletes the caller's messages. It does not reset the message limit.
-- **Deleting:** every read ignores messages older than 24 hours. Rows are deleted when they expire by a timer that is only set while unexpired messages exist, plus once at server start. Never poll the database on a fixed interval: that kept the shared Neon compute awake and used up its monthly hours (see AGENTS.md, 2026-07-14).
-
 ### Chat request
 
 `POST /api/chat` accepts `{ message, noteSlug? }`. Order of work:
@@ -352,7 +360,7 @@ The second view of `/notes`: one note and the notes it links with, in `PaneMap.s
 4. **Open note.** If `noteSlug` is a published note, add its two best-matching passages and tell the model which note is open. A question about "this note" is answered from that note.
 5. **One model request.** History goes in as earlier turns, clearly separate from the evidence. Earlier answers are context, never evidence: facts still come only from the notes retrieved now.
 6. **Stream.** Events, in order: `sources` (before any text), text, then one final event with `used`, `component` and `suggestions`.
-7. Save the exchange.
+7. Save the exchange, as today (see [Conversations](#conversations)), now with `note_slug` and the component.
 
 `suggestions` are up to two follow-up questions built in code from links between the used notes.
 
@@ -379,7 +387,7 @@ atlas>>>
 - `src/lib/server/chat-components.ts` parses and checks the block. Every id must be one that was in this request's prompt, counts must be in range, `about` is at most 40 characters and `why` at most 140, both plain text. Anything else: drop the component, keep the text, log the reason without message text.
 - The server then fills in titles, dates, categories, quotes, links and list items from the database. Quotes are cut at a sentence end, at 320 characters or fewer.
 - If `used` is missing or invalid, the retrieved sources are shown.
-- The filled-in result is saved with the message, so a later note edit cannot break an open conversation.
+- The filled-in result is saved with the message, in `extras`, so a later note edit cannot break an open conversation.
 - Types shared with the client live in `src/lib/utils/chat-components.ts`.
 
 ---
@@ -388,7 +396,7 @@ atlas>>>
 
 | Actor | Auth mechanism | What they can access |
 |---|---|---|
-| Anonymous visitor | None (no session) | All public routes and `POST /api/chat` |
+| Anonymous visitor | None (no session) | All public routes, and `/api/chat` for their own conversation |
 | Admin (site author) | GitHub OAuth via Auth.js | All `/admin/**` routes and `/api/admin/**` endpoints |
 
 **Credential issuance:** The author signs in via GitHub OAuth. Auth.js validates the OAuth callback and issues a **stateless JWT session** (no DrizzleAdapter; no database session storage). Sessions are signed with `AUTH_SECRET` and stored in an HTTP-only cookie. Only the author's specific GitHub account should be permitted — enforced via an Auth.js callback that checks the GitHub user identity.
@@ -401,7 +409,7 @@ atlas>>>
 
 **Credential verification:** `src/hooks.server.ts` calls `event.locals.auth()` on every `/admin/**` request. Any request to an `/admin` or `/api/admin` path without a valid session is redirected to `/signin` (the custom sign-in page that posts into Auth.js OAuth actions). No `/admin` route handler is ever reached without a confirmed session.
 
-**Visitor chat sessions:** Visitor identity for rate limiting is an anonymous browser cookie (`chat_session`) generated server-side and stored as an opaque random token. Chat history is not persisted in Phase 1 — it lives exclusively in the `Chat.svelte` component's `$state` and clears on page reload. The `conversations` and `messages` tables exist in the schema and are reserved for a future persistence phase. Chat quota persistence uses `chat_rate_limits.session_hash` (hash only, never raw token) with atomic window-reset/increment logic in `consumeChatRateLimit`, and `/api/chat` issues/reads the cookie before retrieval and LLM calls. Clearing cookies can reset quota; this is an accepted no-login tradeoff. The only other chat-related data written per request is `citation_events` rows (one per note retrieved by the RAG search), which power the landing page "total citations served" stat.
+**Visitor chat sessions:** Visitor identity for rate limiting is an anonymous browser cookie (`chat_session`) generated server-side and stored as an opaque random token. Messages are saved for 24 hours against the hash of that token (see [Conversations](#conversations)); the current `Chat.svelte` still starts empty on each page load. Chat quota persistence uses `chat_rate_limits.session_hash` (hash only, never raw token) with atomic window-reset/increment logic in `consumeChatRateLimit`, and `/api/chat` issues/reads the cookie before retrieval and LLM calls. Clearing cookies can reset quota; this is an accepted no-login tradeoff. The only other chat-related data written per request is `citation_events` rows (one per note retrieved by the RAG search), which power the landing page "total citations served" stat.
 
 ---
 
@@ -409,7 +417,7 @@ atlas>>>
 
 | Dependency | Role | Required | Notes |
 |---|---|---|---|
-| Neon PostgreSQL | Primary database (notes, conversations, messages, auth tables) | Yes | Accessed via Neon serverless HTTP driver; pgvector extension required for embedding storage and cosine similarity search |
+| Neon PostgreSQL | Primary database (notes, chat messages and limits, auth tables) | Yes | Accessed via Neon serverless HTTP driver; pgvector extension required for embedding storage and cosine similarity search |
 | Railway Storage Buckets | First-party note media object storage | Yes | Private-only buckets; media served via presigned URLs by default; browser upload requires bucket CORS configuration for app origins |
 | OpenRouter API | LLM completions (streaming) + embedding generation | Yes | Default chat model: `nvidia/nemotron-3-ultra-550b-a55b:free` with `openrouter/free` fallback; embedding model: `text-embedding-3-small` (vector dimension: 1536) |
 | GitHub OAuth | Admin authentication provider | Yes | Only the author's GitHub account is permitted; OAuth app credentials stored as environment variables |

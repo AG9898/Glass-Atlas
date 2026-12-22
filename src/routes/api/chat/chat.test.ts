@@ -2,7 +2,7 @@
  * Unit tests for POST /api/chat
  */
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockEnv = vi.hoisted((): Record<string, string | undefined> => ({}));
 vi.mock('$env/dynamic/private', () => ({ env: mockEnv }));
@@ -32,7 +32,14 @@ vi.mock('$lib/server/db/notes', () => ({
   recordCitations: vi.fn(),
 }));
 
-import { POST } from './+server';
+vi.mock('$lib/server/db/chat-messages', () => ({
+  deleteChatMessages: vi.fn(),
+  listChatMessages: vi.fn(),
+  saveChatExchange: vi.fn(),
+}));
+
+import { DrizzleQueryError } from 'drizzle-orm';
+import { DELETE, GET, POST } from './+server';
 import {
   assembleContext,
   hasSufficientCoverage,
@@ -48,6 +55,12 @@ import {
   listPublishedNoteCatalog,
   recordCitations,
 } from '$lib/server/db/notes';
+import {
+  deleteChatMessages,
+  listChatMessages,
+  saveChatExchange,
+  type SavedChatMessage,
+} from '$lib/server/db/chat-messages';
 
 const mockAssembleContext = vi.mocked(assembleContext);
 const mockHasSufficientCoverage = vi.mocked(hasSufficientCoverage);
@@ -60,6 +73,9 @@ const mockDetectCatalogIntent = vi.mocked(detectCatalogIntent);
 const mockBuildCatalogContext = vi.mocked(buildCatalogContext);
 const mockBuildCatalogFallbackResponse = vi.mocked(buildCatalogFallbackResponse);
 const mockListPublishedNoteCatalog = vi.mocked(listPublishedNoteCatalog);
+const mockSaveChatExchange = vi.mocked(saveChatExchange);
+const mockListChatMessages = vi.mocked(listChatMessages);
+const mockDeleteChatMessages = vi.mocked(deleteChatMessages);
 
 const CATALOG_CONTEXT = {
   intent: 'recent' as const,
@@ -158,7 +174,7 @@ beforeEach(() => {
   // Default: no source metadata attached, so most tests don't need to drain
   // the wrapped stream's upstream reader.
   mockBuildChatSources.mockReturnValue([]);
-  mockStreamChatCompletion.mockResolvedValue(new ReadableStream());
+  mockStreamChatCompletion.mockImplementation(async () => new ReadableStream());
   mockConsumeChatRateLimit.mockResolvedValue({
     allowed: true,
     messageCount: 1,
@@ -173,6 +189,9 @@ beforeEach(() => {
   mockBuildCatalogContext.mockReturnValue(CATALOG_CONTEXT);
   mockBuildCatalogFallbackResponse.mockReturnValue('My most recent note is "Note A".');
   mockListPublishedNoteCatalog.mockResolvedValue([]);
+  mockSaveChatExchange.mockResolvedValue(undefined);
+  mockListChatMessages.mockResolvedValue([]);
+  mockDeleteChatMessages.mockResolvedValue(undefined);
 });
 
 describe('POST /api/chat', () => {
@@ -792,5 +811,335 @@ describe('POST /api/chat catalog lane', () => {
 
     expect(res.status).toBe(429);
     expect(mockListPublishedNoteCatalog).not.toHaveBeenCalled();
+  });
+});
+
+const TOKEN_A = 'a'.repeat(32);
+const TOKEN_B = 'b'.repeat(32);
+
+describe('POST /api/chat saving', () => {
+  const QUESTION = 'What did you write about pigeons?';
+
+  async function ask(message = QUESTION, token = TOKEN_A): Promise<string> {
+    return readStreamBody(await callPost(makeEvent({ message }, createCookies({ chat_session: token }))));
+  }
+
+  /** Runs the real OpenRouter adapter against one made-up provider reply per model. */
+  async function answerWith(...replies: (() => Response)[]) {
+    const real = await vi.importActual<typeof import('$lib/server/ai/openrouter')>(
+      '$lib/server/ai/openrouter',
+    );
+    const fetchMock = vi.fn();
+    for (const reply of replies) fetchMock.mockImplementationOnce(async () => reply());
+    vi.stubGlobal('fetch', fetchMock);
+    mockEnv.OPENROUTER_API_KEY = 'test-key';
+    mockStreamChatCompletion.mockImplementation(real.streamChatCompletion);
+  }
+
+  const text = (content: string) => JSON.stringify({ choices: [{ delta: { content } }] });
+  const sse = (...events: string[]) => () => new Response(events.map((e) => `data: ${e}\n\n`).join(''));
+
+  let errors: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    // Whatever went wrong, the visitor's words stay out of the logs.
+    expect(JSON.stringify(errors.mock.calls)).not.toContain('pigeons');
+    errors.mockRestore();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+    delete mockEnv.OPENROUTER_API_KEY;
+  });
+
+  it('saves the question with the whole answer and its sources, against the cookie hash only', async () => {
+    const sources = [{ slug: 'note-a', title: 'Note A', snippet: 'An excerpt.' }];
+    mockBuildChatSources.mockReturnValue(sources);
+    await answerWith(sse(text('They come '), text('home. "Ünïcode"\n\nTwo.'), '[DONE]'));
+
+    await ask();
+
+    expect(mockSaveChatExchange).toHaveBeenCalledTimes(1);
+    const saved = mockSaveChatExchange.mock.calls[0][0];
+    expect(saved).toEqual({
+      sessionHash: mockConsumeChatRateLimit.mock.calls[0][0].sessionHash,
+      question: QUESTION,
+      answer: 'They come home. "Ünïcode"\n\nTwo.',
+      sources,
+      askedAt: expect.any(Date),
+    });
+    expect(saved.sessionHash).toMatch(/^[a-f0-9]{64}$/);
+    expect(JSON.stringify(saved)).not.toContain(TOKEN_A);
+  });
+
+  it.each([
+    ['curated', 'How does this site work?', () => {}],
+    ['social', 'hello', () => {}],
+    ['not covered', 'What about pigeons?', () => mockHasSufficientCoverage.mockReturnValue(false)],
+    [
+      'catalog',
+      'What is your latest note?',
+      () => {
+        mockDetectCatalogIntent.mockReturnValue('recent');
+        mockStreamChatCompletion.mockRejectedValue(new Error('both models failed'));
+      },
+    ],
+  ])('saves a %s answer too', async (_name, message, arrange) => {
+    arrange();
+    await ask(message);
+
+    expect(mockSaveChatExchange).toHaveBeenCalledTimes(1);
+    expect(mockSaveChatExchange.mock.calls[0][0]).toMatchObject({ question: message, sources: [] });
+    expect(mockSaveChatExchange.mock.calls[0][0].answer).not.toBe('');
+  });
+
+  it('saves nothing when both models fail', async () => {
+    const refusal = () =>
+      Response.json(
+        { error: { code: 429, message: 'Rate limited', metadata: { flagged_input: QUESTION } } },
+        { status: 429 },
+      );
+    await answerWith(refusal, refusal);
+
+    const res = await callPost(makeEvent({ message: QUESTION }));
+
+    expect(res.status).toBe(503);
+    expect(await res.text()).not.toContain('pigeons');
+    expect(JSON.stringify(errors.mock.calls)).toContain('Rate limited');
+    expect(mockSaveChatExchange).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['sends an error inside a 200 stream', [JSON.stringify({ error: { message: 'overloaded' } }), '[DONE]']],
+    ['comes back empty', ['[DONE]']],
+  ])('saves nothing when the answer %s', async (_name, events) => {
+    await answerWith(sse(...events), sse(...events));
+
+    expect((await callPost(makeEvent({ message: QUESTION }))).status).toBe(503);
+    expect(mockSaveChatExchange).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['an error arrives', [JSON.stringify({ error: { message: 'overloaded' } }), '[DONE]']],
+    ['the connection closes early', []],
+  ])('saves nothing when %s after the answer has started', async (_name, rest) => {
+    await answerWith(sse(text('They come'), ...rest));
+
+    expect(await ask()).toContain('They come');
+    expect(mockSaveChatExchange).not.toHaveBeenCalled();
+  });
+
+  it('saves nothing when the stream breaks', async () => {
+    mockStreamChatCompletion.mockResolvedValue(
+      new ReadableStream({
+        pull(controller) {
+          controller.error(new Error('connection reset'));
+        },
+      }),
+    );
+
+    await expect(ask()).rejects.toThrow('connection reset');
+    expect(mockSaveChatExchange).not.toHaveBeenCalled();
+  });
+
+  it('saves nothing when the text is only white space', async () => {
+    mockStreamChatCompletion.mockResolvedValue(makeUpstreamStream(' \n'));
+    await ask();
+
+    expect(mockSaveChatExchange).not.toHaveBeenCalled();
+  });
+
+  it('saves nothing when the visitor stops the answer while the model is still writing', async () => {
+    const upstreamCancel = vi.fn();
+    mockStreamChatCompletion.mockResolvedValue(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode(`data: ${text('They come')}\n\n`));
+        },
+        cancel: upstreamCancel,
+      }),
+    );
+    const res = await callPost(makeEvent({ message: QUESTION }));
+    const reader = res.body!.getReader();
+    await reader.read();
+    // By now the route is waiting for the model's next words.
+    const waiting = reader.read();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await reader.cancel();
+    await waiting;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(upstreamCancel).toHaveBeenCalled();
+    expect(mockSaveChatExchange).not.toHaveBeenCalled();
+  });
+
+  it('ends and saves nothing when the visitor has gone but the server never said so, as on Bun', async () => {
+    const socket: { remoteAddress?: string } = { remoteAddress: '203.0.113.1' };
+    const upstreamCancel = vi.fn();
+    mockStreamChatCompletion.mockResolvedValue(
+      new ReadableStream({
+        pull(controller) {
+          controller.enqueue(new TextEncoder().encode(`data: ${text('word ')}\n\n`));
+        },
+        cancel: upstreamCancel,
+      }),
+    );
+    const event = { ...makeEvent({ message: QUESTION }), platform: { req: { socket } } };
+    const reader = (await callPost(event)).body!.getReader();
+    await reader.read();
+    socket.remoteAddress = undefined;
+    while (!(await reader.read()).done);
+
+    expect(upstreamCancel).toHaveBeenCalled();
+    expect(mockSaveChatExchange).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['400', () => callPost(makeEvent({ message: 'pigeons'.repeat(400) }))],
+    [
+      '429',
+      () => {
+        mockConsumeChatRateLimit.mockResolvedValue({
+          allowed: false,
+          messageCount: 51,
+          remaining: 0,
+          limit: 50,
+          windowStart: new Date(),
+          resetAt: new Date(),
+        });
+        return callPost(makeEvent({ message: QUESTION }));
+      },
+    ],
+  ])('saves nothing for a %s', async (status, send) => {
+    expect((await send()).status).toBe(Number(status));
+    expect(mockSaveChatExchange).not.toHaveBeenCalled();
+  });
+
+  it('delivers the same answer when saving fails, and logs why without the message', async () => {
+    const sources = [{ slug: 'note-a', title: 'Note A', snippet: 'An excerpt.' }];
+    mockBuildChatSources.mockReturnValue(sources);
+    mockStreamChatCompletion.mockImplementation(async () => makeUpstreamStream('Home.'));
+    const saved = await ask();
+    mockSaveChatExchange.mockRejectedValue(
+      new DrizzleQueryError('insert into chat_messages', [QUESTION], new Error('fetch failed')),
+    );
+
+    expect(await ask()).toBe(saved);
+    expect(errors).toHaveBeenCalledWith(
+      '[chat] Failed to save an answer:',
+      'Database query failed: fetch failed',
+    );
+  });
+
+  it('ends the answer after a few seconds when saving hangs', async () => {
+    vi.useFakeTimers();
+    mockStreamChatCompletion.mockResolvedValue(makeUpstreamStream('Home.'));
+    mockSaveChatExchange.mockReturnValue(new Promise(() => {}));
+
+    const body = ask();
+    await vi.waitFor(() => expect(mockSaveChatExchange).toHaveBeenCalled());
+    await vi.advanceTimersByTimeAsync(3000);
+
+    expect(await body).toContain('Home.');
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('keeps the message out of the log when the search query fails', async () => {
+    mockAssembleContext.mockRejectedValue(
+      new DrizzleQueryError('select from notes', ['pigeons'], new Error('fetch failed')),
+    );
+
+    const res = await callPost(makeEvent({ message: QUESTION }));
+
+    expect(res.status).toBe(503);
+    expect(await res.text()).not.toContain('pigeons');
+    expect(errors).toHaveBeenCalledWith(
+      '[chat] Retrieval error:',
+      'Database query failed: fetch failed',
+    );
+  });
+});
+
+describe('GET and DELETE /api/chat', () => {
+  type Method = typeof GET;
+  const call = (method: Method, cookies: Record<string, string>, query = '') =>
+    Promise.resolve(
+      method({
+        request: new Request(`http://localhost/api/chat${query}`),
+        cookies: createCookies(cookies),
+        url: new URL(`http://localhost/api/chat${query}`),
+      } as unknown as Parameters<Method>[0]),
+    );
+  const contents = async (res: Response) =>
+    ((await res.json()) as { messages: { content: string }[] }).messages.map((m) => m.content);
+
+  /** Stands in for the table, keyed as the helpers key it. */
+  let stored: Map<string, SavedChatMessage[]>;
+  beforeEach(async () => {
+    stored = new Map();
+    mockSaveChatExchange.mockImplementation(async ({ sessionHash, question, answer, askedAt }) => {
+      const base = { noteSlug: null, extras: null, createdAt: askedAt };
+      stored.set(sessionHash, [
+        { role: 'user', content: question, ...base },
+        { role: 'assistant', content: answer, ...base },
+      ]);
+    });
+    mockListChatMessages.mockImplementation(async (hash) => stored.get(hash) ?? []);
+    mockDeleteChatMessages.mockImplementation(async (hash) => void stored.delete(hash));
+    mockStreamChatCompletion.mockImplementation(async () => makeUpstreamStream('An answer.'));
+    for (const [token, message] of [[TOKEN_A, 'From A'], [TOKEN_B, 'From B']]) {
+      await readStreamBody(
+        await callPost(makeEvent({ message }, createCookies({ chat_session: token }))),
+      );
+    }
+    vi.clearAllMocks();
+  });
+
+  it("returns the visitor's own conversation and tells caches not to keep it", async () => {
+    const res = await call(GET, { chat_session: TOKEN_A });
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+    expect(await contents(res)).toEqual(['From A', 'An answer.']);
+  });
+
+  it('deletes only the visitor\'s own conversation, and leaves the message limit alone', async () => {
+    const res = await call(DELETE, { chat_session: TOKEN_A });
+
+    expect(res.status).toBe(204);
+    expect(await contents(await call(GET, { chat_session: TOKEN_A }))).toEqual([]);
+    expect(await contents(await call(GET, { chat_session: TOKEN_B }))).toEqual(['From B', 'An answer.']);
+    expect(mockConsumeChatRateLimit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['missing', undefined],
+    ['malformed', "' OR 1=1 --"],
+    ['forged', 'c'.repeat(32)],
+    ['a stored hash instead of the cookie', 'hash of A'],
+  ])('gives nothing away and deletes nothing when the cookie is %s', async (_name, value) => {
+    const [hashOfA] = stored.keys();
+    const token = value === 'hash of A' ? hashOfA : value;
+    const cookies: Record<string, string> = token ? { chat_session: token } : {};
+    const query = `?session=${TOKEN_A}&sessionHash=${hashOfA}&id=1`;
+
+    const read = await call(GET, cookies, query);
+    expect(read.status).toBe(200);
+    expect(await read.json()).toEqual({ messages: [] });
+    expect((await call(DELETE, cookies, query)).status).toBe(204);
+    expect(stored.size).toBe(2);
+  });
+
+  it('answers 503 without details when the database fails', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockListChatMessages.mockRejectedValue(new Error('fetch failed'));
+    mockDeleteChatMessages.mockRejectedValue(new Error('fetch failed'));
+
+    for (const method of [GET, DELETE]) {
+      const res = await call(method, { chat_session: TOKEN_A });
+      expect(res.status).toBe(503);
+      expect(await res.text()).not.toContain('fetch failed');
+    }
+    errors.mockRestore();
   });
 });

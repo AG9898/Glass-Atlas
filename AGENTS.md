@@ -498,5 +498,8 @@ Railway serves both the apex and `www`, but `canonicalHostRedirect` must stay th
 ### 2026-09-18 — Styleguide tokens are not live until they exist in every `app.css` theme block
 `docs/styleguide.md` and the handoff token file already defined the warm-taupe `--color-accent2-*` scale, but `src/app.css` omitted it, so SVG declarations such as `stroke: var(--color-accent2-700)` computed to `none` and silently hid the semantic graph layer. When adopting a documented token, verify it exists in the base `:root`, system-dark media block, and class-based `:root.dark`; an undefined custom property can fail without a build or lint error.
 
+### 2026-12-22 — A 500 or 503 from real chat questions can mean a dead OpenRouter key
+Every retrieval-lane question embeds the query through OpenRouter first, so a revoked key fails in `embedText()` (`401 User not found`) before any LLM call. The suggested-prompt and social lanes never call OpenRouter and keep working, which hides the outage, so test with a real content question. Check the Railway logs for `[chat] Retrieval error`.
+
 ### 2026-12-22 — Public notes and the admin live preview resolve wiki-links separately
 The live preview uses `renderWikiLinks()`, while public pages use the `remarkWikiLinks` plugin inside `renderMarkdown()`, which needs the published slug-to-title map passed in. The public side was missing until this date, so readers saw raw `[[slug|text]]` while the preview looked right. Check wiki-link changes on a real `/notes/[slug]` page.

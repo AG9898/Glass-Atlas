@@ -340,6 +340,16 @@ describe('POST /api/chat', () => {
     expect(mockRecordCitations).not.toHaveBeenCalled();
   });
 
+  it('returns 503 without calling the LLM when retrieval throws', async () => {
+    mockAssembleContext.mockRejectedValueOnce(new Error('embeddings request failed with 401'));
+
+    const res = await callPost(makeEvent({ message: 'Tell me about retrieval.' }));
+
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: 'Retrieval failed' });
+    expect(mockStreamChatCompletion).not.toHaveBeenCalled();
+  });
+
   it('returns 503 when streamChatCompletion throws', async () => {
     mockStreamChatCompletion.mockRejectedValueOnce(new Error('OpenRouter down'));
 

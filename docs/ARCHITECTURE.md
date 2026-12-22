@@ -143,7 +143,7 @@ The sequence below describes the retrieval orchestration as shipped through CHAT
      [personality block from personality.ts]
      + [retrieved note evidence to paraphrase/synthesize — chunks with section headings, lexical-only notes with takeaway]
 9. API route calls OpenRouter with the primary free chat model (`nvidia/nemotron-3-ultra-550b-a55b:free` by default, overrideable via `OPENROUTER_MODEL`) and `stream: true`; the adapter retries once through `OPENROUTER_FALLBACK_MODEL` (`openrouter/free` by default) for rate limits, temporary provider failures, timeouts, in-band SSE `error` events, zero-visible-content stream completions, and stalled streams (no data for 15s)
-10. OpenRouter streams tokens → the adapter forwards only visible `delta.content` SSE chunks (reasoning fields are ignored) → API route pipes them as SSE to the frontend. If both the primary and fallback models fail, the route returns a `503` JSON error instead of an empty SSE stream.
+10. OpenRouter streams tokens → the adapter forwards only visible `delta.content` SSE chunks (reasoning fields are ignored) → API route pipes them as SSE to the frontend. If both the primary and fallback models fail, the route returns a `503` JSON error instead of an empty SSE stream. Retrieval failures return `503` too: embedding the query also calls OpenRouter, so a rejected key or an outage surfaces there first. The client shows a fixed "unavailable" message and never the response body.
 11. Frontend renders tokens as they arrive
 12. Before starting the stream, API route calls `recordCitations(citedSlugs)` to insert
     citation_events rows for each retrieved note slug (fire-and-forget; does not block streaming)

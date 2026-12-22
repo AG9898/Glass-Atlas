@@ -23,6 +23,7 @@
   const PLACEHOLDER = 'Ask anything grounded in these notes…';
   const SEARCHING_MESSAGE = 'Searching notes…';
   const RATE_LIMIT_MESSAGE = 'Rate limit reached — try again in an hour.';
+  const UNAVAILABLE_MESSAGE = 'Chat is unavailable right now. Please try again later.';
 
   let { compact = false }: { compact?: boolean } = $props();
 
@@ -414,8 +415,7 @@
       }
 
       if (!response.ok) {
-        const detail = await response.text().catch(() => '');
-        throw new Error(detail || `Chat request failed with status ${response.status}.`);
+        throw new Error(`Chat request failed with status ${response.status}.`);
       }
 
       const stream = response.body;
@@ -452,8 +452,8 @@
         setLastAssistantMessage('No response returned.');
       }
     } catch (err: unknown) {
-      const detail = err instanceof Error ? err.message : 'Request failed.';
-      error = detail;
+      console.error('[chat]', err);
+      error = UNAVAILABLE_MESSAGE;
       setLastAssistantMessage('Unable to load a response right now.');
     } finally {
       loading = false;

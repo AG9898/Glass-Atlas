@@ -23,5 +23,5 @@ export default [
     files: ['src/app.d.ts'],
     rules: { '@typescript-eslint/no-empty-object-type': 'off' },
   },
-  { ignores: ['.svelte-kit/', 'build/', 'node_modules/'] },
+  { ignores: ['.svelte-kit/', 'build/', 'node_modules/', 'reference/'] },
 ];

@@ -370,7 +370,19 @@ export const POST: RequestHandler = async ({ request, cookies, url }) => {
   }
 
   // --- 5. Build RAG context ---
-  const assembledCtx = await assembleContext(message);
+  // Embedding the query calls OpenRouter, so an expired key or an outage
+  // surfaces here before the LLM call is ever attempted.
+  let assembledCtx: Awaited<ReturnType<typeof assembleContext>>;
+  try {
+    assembledCtx = await assembleContext(message);
+  } catch (err: unknown) {
+    const detail = err instanceof Error ? err.message : String(err);
+    console.error('[chat] Retrieval error:', detail);
+    return new Response(JSON.stringify({ error: 'Retrieval failed' }), {
+      status: 503,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
   const { context, citedSlugs, citedNotes } = assembledCtx;
 
   // --- 6. Confidence gate: short-circuit to fallback when retrieval is low-confidence or empty ---

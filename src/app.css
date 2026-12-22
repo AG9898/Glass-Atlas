@@ -502,100 +502,75 @@ select {
     flex-shrink: 0;
   }
 
-  /* --- Code block controls (blueprint technical panel) ---
-     Emitted server-side by `src/lib/server/markdown.ts` (rehypeWrapCodeBlocks)
-     around every rendered `<pre><code>` block, then injected into the page via
-     `{@html bodyHtml}` in NoteDetail.svelte — so these classes must stay global
-     (never route/component-scoped) for the injected HTML to pick them up.
-     Click behavior (copy / wrap toggle) is wired up in NoteDetail.svelte via
-     event delegation on the `data-role` hooks below. */
+  /* --- Code blocks in a note ---
+     The HTML comes from `src/lib/server/markdown.ts` (rehypeWrapCodeBlocks), so these
+     classes must stay global. NoteDetail.svelte makes the Copy and Wrap buttons work. */
 
   .ga-code-block {
-    border: var(--line-std) solid var(--color-line-3);
-    background: var(--color-surface-2);
-    margin: 1.5rem 0;
+    margin: 8px 0 32px;
+    background: var(--well);
   }
 
   .ga-code-block__header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 0.75rem;
-    border-bottom: var(--line-thin) solid var(--color-line-1);
-    padding: 0.5rem 0.75rem;
+    gap: 12px;
+    padding: 0 8px 0 20px;
   }
 
   .ga-code-block__meta {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
     min-width: 0;
-  }
-
-  .ga-code-block__lang,
-  .ga-code-block__filename {
-    color: var(--color-text-muted);
-    font-family: var(--site);
-    font-size: 0.68rem;
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
+    overflow: hidden;
+    color: var(--soft);
+    font: 400 15px/1.5 var(--site);
+    text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .ga-code-block__filename {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    border-left: var(--line-thin) solid var(--color-line-2);
-    padding-left: 0.75rem;
+  /* The filename says more than the language */
+  .ga-code-block__lang:has(+ .ga-code-block__filename) {
+    display: none;
   }
 
   .ga-code-block__controls {
     display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    flex-shrink: 0;
+    flex: none;
   }
 
+  /* Without scripts the buttons do nothing */
+  @media (scripting: none) {
+    .ga-code-block__controls {
+      visibility: hidden;
+    }
+  }
+
+  /* Wide enough for "Selected", so a changed label doesn't move the other button */
   .ga-code-block__control {
-    border: var(--line-thin) solid var(--color-line-2);
-    border-radius: 0;
-    background: transparent;
-    color: var(--color-text-muted);
-    font-family: var(--site);
-    font-size: 0.62rem;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    padding: 0.25rem 0.55rem;
-    min-width: 3.75rem;
+    min-width: 76px;
+    min-height: 44px;
+    padding: 0 8px;
+    border: 0;
+    background: none;
+    color: var(--ink);
+    font: 400 15px/1.3 var(--site);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
     cursor: pointer;
-    transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
   }
 
   .ga-code-block__control:hover {
-    background: var(--color-surface-1);
-    color: var(--color-text-strong);
+    text-decoration-thickness: 2px;
   }
 
-  .ga-code-block__control:focus-visible {
-    outline: 3px solid currentColor;
-    outline-offset: 3px;
-  }
-
-  /* Wrap-toggle active state — border/color only, no size change, so
-     toggling never shifts surrounding layout. */
   .ga-code-block__control[aria-pressed="true"] {
-    border-color: var(--color-accent-700);
-    color: var(--color-accent-700);
-    background: var(--color-accent-100);
+    background: var(--ink);
+    color: var(--page);
   }
 
-  /* Transient copy-feedback state — also border/color only. */
-  .ga-code-block__control--copied {
-    border-color: var(--color-success);
-    color: var(--color-success);
+  .ga-code-block__control:focus-visible,
+  .ga-code-block__body:focus-visible {
+    outline-offset: -3px;
   }
 
   .ga-code-block__body {
@@ -603,23 +578,47 @@ select {
   }
 
   .ga-code-block__body pre {
+    width: max-content;
+    min-width: 100%;
     margin: 0;
-    padding: 1.25rem 1.5rem;
+    padding: 2px 20px 20px;
+    font-size: 16.5px;
+    line-height: 1.58;
   }
 
-  /* Wrap toggle — reflows long lines instead of horizontal scroll. Only the
-     `.ga-code-block--wrap` modifier class changes; the header/controls never
-     resize, so toggling does not shift the panel's own layout. */
-  .ga-code-block--wrap .ga-code-block__body {
-    overflow-x: hidden;
+  .ga-code-block__body code {
+    font-size: 0.83em;
+  }
+
+  /* Shiki writes its dark theme inline, for one background only. Code here is ink on --well in
+     both themes, with comments in --soft. */
+  .ga-code-block__body :is(pre, pre span) {
+    background: none !important;
+    color: inherit !important;
+  }
+
+  .ga-code-block__body span[style*="#6A9955"] {
+    color: var(--soft) !important;
   }
 
   .ga-code-block--wrap .ga-code-block__body pre {
+    width: auto;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
 
-  .ga-code-block--wrap .ga-code-block__body pre code {
-    white-space: inherit;
+  @media (max-width: 899px) {
+    .ga-code-block {
+      margin-inline: calc(-1 * var(--gut));
+    }
+
+    .ga-code-block__header {
+      padding-left: var(--gut);
+    }
+
+    .ga-code-block__body pre {
+      padding-inline: var(--gut);
+      font-size: 15px;
+    }
   }
 }

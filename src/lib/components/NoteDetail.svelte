@@ -1,278 +1,198 @@
 <script lang="ts">
-  import { createPublicGsapContext } from '$lib/motion';
-  import NoteGraph from '$lib/components/NoteGraph.svelte';
-  import NoteGraphDialog from '$lib/components/NoteGraphDialog.svelte';
+  // The note page, shared by /notes/[slug] and the admin draft preview. What it shows is chosen in
+  // src/lib/server/note-page.ts. The column on the right stays empty until PUBLIC-09C adds the chat.
+  import NotePane from '$lib/components/NotePane.svelte';
+  import { topicTint } from '$lib/utils/note-panes';
+  import { categoryLabel } from '$lib/utils/note-taxonomy';
 
-  type NoteDetailNote = {
-    slug: string;
-    title: string;
-    body: string;
-    takeaway: string | null;
-    category: string | null;
-    tags: string[] | null;
-    image: string | null;
-    mediaType: string;
-    publishedAt: Date | null;
-    series: string | null;
-  };
-
-  type NoteGraphData = {
-    nodes: { slug: string; title: string; isCurrent: boolean }[];
-    edges: { source: string; target: string }[];
-  };
-
-  // Semantic "next read" suggestion — deliberately narrower than
-  // NoteDetailNote. Public reader-path UI should not receive the full
-  // note body, and the underlying cosine distance is never rendered
-  // (see docs/ARCHITECTURE.md "Reader path model").
-  type RelatedNote = {
-    slug: string;
-    title: string;
-    takeaway: string | null;
-    category: string | null;
-    image: string | null;
-    publishedAt: Date | null;
-  };
-
-  // Explicit wiki-link connection (backlink or outlink) — title + date is
-  // all the reader-path list needs to render.
-  type NoteConnection = {
-    slug: string;
-    title: string;
-    publishedAt: Date | null;
-  };
+  type NoteLink = { sourceSlug: string; words: string; sentence: string; wordsStart: number };
 
   type Props = {
-    note: NoteDetailNote;
+    note: {
+      slug: string;
+      title: string;
+      takeaway: string | null;
+      category: string | null;
+      tags: string[] | null;
+      image: string | null;
+      mediaType: string;
+      publishedAt: Date | null;
+      series: string | null;
+      minutes: number;
+    };
     bodyHtml: string;
-    allPublished: NoteDetailNote[];
-    relatedNotes: RelatedNote[];
-    backlinks?: NoteConnection[];
-    outlinks?: NoteConnection[];
-    graph?: NoteGraphData;
+    /** The body starts with a heading that says the title again. */
+    repeatsTitle: boolean;
+    contents: { id: string; title: string; isSub: boolean }[];
+    /** Notes linked by the author in either direction, each with the sentences that link them. */
+    linked: {
+      slug: string;
+      title: string;
+      takeaway: string | null;
+      category: string | null;
+      links: NoteLink[];
+    }[];
+    /** Notes the site found by comparing texts. */
+    similar: { slug: string; title: string; category: string | null; publishedAt: Date | null }[];
   };
 
-  let {
-    note,
-    bodyHtml,
-    allPublished,
-    relatedNotes,
-    backlinks = [],
-    outlinks = [],
-    graph,
-  }: Props = $props();
+  let { note, bodyHtml, repeatsTitle, contents, linked, similar }: Props = $props();
 
-  // Progressive enhancement for the `.ga-code-block` controls emitted by
-  // `src/lib/server/markdown.ts` inside the static `bodyHtml` string. The
-  // markup only carries `data-role` hooks — click behavior is wired here via
-  // delegation since the buttons live inside `{@html bodyHtml}`, not as
-  // individually bound Svelte elements. Copy failures (e.g. Clipboard API
-  // unavailable) fail soft with no user-facing error, matching the fail-soft
-  // contract used elsewhere for optional editorial affordances.
-  let bodyEl = $state<HTMLDivElement | undefined>(undefined);
-  let viewerEl: HTMLDivElement | null = $state(null);
+  const LONG_TITLE = 70; // characters; a longer one is set smaller
+  const MAX_HANGING = 3; // the rest are only in the list after the body
+  const dateFormat = new Intl.DateTimeFormat('en', { dateStyle: 'long', timeZone: 'UTC' });
 
-  const COPIED_STATE_CLASS = 'ga-code-block__control--copied';
-  const COPIED_STATE_MS = 1500;
+  let body: HTMLElement;
+  let rail = $state<HTMLElement>();
 
-  $effect(() => {
-    const container = bodyEl;
-    if (!container) return;
+  // --- Where the reader is ---
 
-    function handleClick(event: MouseEvent) {
-      const target = event.target as HTMLElement | null;
-      const control = target?.closest<HTMLElement>(
-        '[data-role="copy"], [data-role="wrap-toggle"]',
-      );
-      if (!control || !container!.contains(control)) return;
+  const READING_LINE = 0.2; // how far down the window a heading counts as reached
+  const SCROLL_MARGIN = 30; // where the browser puts a heading it scrolls to; the CSS below sets it
 
-      const block = control.closest<HTMLElement>('.ga-code-block');
-      if (!block) return;
+  let current = $state(-1);
+  let read = $state(0);
 
-      if (control.dataset.role === 'wrap-toggle') {
-        const isWrapped = block.classList.toggle('ga-code-block--wrap');
-        control.setAttribute('aria-pressed', String(isWrapped));
-        return;
-      }
+  function followReading() {
+    if (contents.length < 2) return;
 
-      if (control.dataset.role === 'copy') {
-        const codeEl = block.querySelector('.ga-code-block__body code');
-        const text = codeEl?.textContent?.replace(/\n$/, '') ?? '';
-        if (!text || !navigator.clipboard) return;
+    const tops = contents.map(
+      ({ id }) => document.getElementById(id)?.getBoundingClientRect().top ?? Infinity,
+    );
+    const height = window.innerHeight;
+    const room = document.documentElement.scrollHeight - height;
+    const left = room - window.scrollY;
 
-        navigator.clipboard
-          .writeText(text)
-          .then(() => {
-            control.classList.add(COPIED_STATE_CLASS);
-            window.setTimeout(() => control.classList.remove(COPIED_STATE_CLASS), COPIED_STATE_MS);
-          })
-          .catch(() => {
-            // Clipboard write failed — fail soft, no user-facing error.
-          });
-      }
+    // The line moves to the bottom of the window as the page runs out, so short sections at the end
+    // get their turn too.
+    const lastStretch = Math.min(room, height * (1 - READING_LINE));
+    const ended = lastStretch > 0 ? Math.min(1, Math.max(0, 1 - left / lastStretch)) : 0;
+    const line = height * (READING_LINE + (1 - READING_LINE) * ended);
+    let at = Math.max(0, tops.filter((top) => top <= line).length - 1);
+
+    // A section the reader has just gone to is the current one, even when it is so short that the
+    // next has passed the line, or so near the end that the page can't scroll to it.
+    const target = contents.findIndex(({ id }) => window.location.hash === `#${id}`);
+    const landed =
+      Math.abs(tops[target] - SCROLL_MARGIN) < 4 ||
+      (left < 2 && tops[target] > SCROLL_MARGIN && tops[target] < height);
+    if (landed) at = target;
+
+    const moved = at !== current;
+    current = at;
+
+    const link = rail?.querySelectorAll('a')[at]?.getBoundingClientRect();
+    const list = rail?.querySelector('ol')?.getBoundingClientRect();
+    if (!rail || !link || !list?.height) return; // the rail isn't shown on a phone
+
+    const end = tops[at + 1] ?? body.getBoundingClientRect().bottom;
+    const part = Math.min(1, Math.max(0, (line - tops[at]) / Math.max(1, end - tops[at])));
+    read = (link.top - list.top + link.height * part) / list.height;
+
+    // Contents longer than the window scroll inside themselves: keep the current link in view
+    const frame = rail.getBoundingClientRect();
+    if (moved && (link.top < frame.top || link.bottom > frame.bottom)) {
+      rail.scrollTop += link.top - frame.top - frame.height / 2;
     }
-
-    container.addEventListener('click', handleClick);
-    return () => container.removeEventListener('click', handleClick);
-  });
-
-  const dateFormatter = new Intl.DateTimeFormat('en', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-  });
-
-  const shortDateFormatter = new Intl.DateTimeFormat('en', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  });
-
-  const formattedDate = $derived(
-    note.publishedAt ? dateFormatter.format(note.publishedAt) : null,
-  );
-
-  const shortDate = $derived(
-    note.publishedAt ? shortDateFormatter.format(note.publishedAt) : null,
-  );
-
-  const isVideo = $derived(note.mediaType === 'video-mp4');
-
-  const detailMotionKey = $derived(`${note.slug}:${bodyHtml.length}`);
+  }
 
   $effect(() => {
-    const motionKey = detailMotionKey;
-    const viewer = viewerEl;
-    const articleBody = bodyEl;
-    if (!viewer || !motionKey) return;
-
-    const setup = createPublicGsapContext(viewer, ({ gsap, canUseSpatialMotion }) => {
-      if (!canUseSpatialMotion) return;
-
-      const cover = viewer.querySelector<HTMLElement>('[data-note-detail-motion="cover"]');
-      const headerItems = gsap.utils.toArray<HTMLElement>(
-        '[data-note-detail-motion="header-item"]',
-      );
-      const timeline = gsap.timeline({
-        defaults: {
-          duration: 0.42,
-          ease: 'power2.out',
-        },
-      });
-
-      if (cover) {
-        const coverAsset = cover.querySelector('img, video');
-
-        timeline
-          .from(
-            cover,
-            {
-              y: 14,
-              clipPath: 'inset(0 0 12% 0)',
-              duration: 0.5,
-            },
-            0,
-          );
-
-        if (coverAsset) {
-          timeline.from(
-            coverAsset,
-            {
-              scale: 1.025,
-              duration: 0.68,
-              ease: 'power2.out',
-            },
-            0,
-          );
-        }
-      }
-
-      if (headerItems.length > 0) {
-        timeline.from(
-          headerItems,
-          {
-            y: 12,
-            stagger: 0.055,
-          },
-          cover ? 0.12 : 0,
-        );
-      }
-
-      if (articleBody) {
-        const firstMajorBlocks = Array.from(articleBody.children)
-          .filter((child) =>
-            child.matches(
-              'h1, h2, h3, h4, p, blockquote, ul, ol, table, .inline-media, .ga-code-block, .mermaid-diagram',
-            ),
-          )
-          .slice(0, 4);
-
-        if (firstMajorBlocks.length > 0) {
-          gsap.from(firstMajorBlocks, {
-            y: 12,
-            duration: 0.4,
-            stagger: 0.055,
-            ease: 'power2.out',
-          });
-        }
-      }
-    });
-
-    return () => {
-      void setup.then((cleanup) => cleanup());
-    };
+    void bodyHtml; // a link to another note keeps this component and changes the body
+    followReading();
   });
+
+  // --- Code block buttons, which are part of the body's HTML ---
+
+  let copyStatus = $state('');
+
+  $effect(() => {
+    const onclick = (event: MouseEvent) => {
+      const button = (event.target as Element).closest<HTMLButtonElement>('button[data-role]');
+      const block = button?.closest('.ga-code-block');
+      if (!button || !block) return;
+
+      if (button.dataset.role === 'wrap-toggle') {
+        button.setAttribute('aria-pressed', String(block.classList.toggle('ga-code-block--wrap')));
+      } else {
+        void copyCode(button, block.querySelector('code'));
+      }
+    };
+    body.addEventListener('click', onclick);
+    return () => body.removeEventListener('click', onclick);
+  });
+
+  async function copyCode(button: HTMLButtonElement, code: HTMLElement | null) {
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText((code.textContent ?? '').replace(/\n$/, ''));
+      button.textContent = 'Copied';
+      copyStatus = 'Code copied';
+    } catch {
+      // The browser refused, so leave the code selected for the reader to copy
+      window.getSelection()?.selectAllChildren(code);
+      button.textContent = 'Selected';
+      copyStatus = 'Code selected';
+    }
+    setTimeout(() => {
+      button.textContent = 'Copy';
+      copyStatus = '';
+    }, 1600);
+  }
 </script>
 
-<div class="note-viewer" bind:this={viewerEl}>
-  <aside class="sidebar-left" aria-label="Notes catalog">
-    <div class="sidebar-left__cta-wrap">
-      <a href="/" class="sidebar-left__cta ga-btn ga-btn-sm">
-        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"
-          stroke="currentColor" stroke-width="1.5" stroke-linecap="square">
-          <path d="M1 6h10M6 1v10" />
-        </svg>
-        NEW CONVERSATION
-      </a>
-    </div>
+<svelte:window onscroll={followReading} onresize={followReading} onhashchange={followReading} />
 
-    <nav class="sidebar-left__catalog" aria-label="All published notes">
-      <p class="sidebar-left__catalog-label">TODAY</p>
-      <ul class="sidebar-left__note-list">
-        {#each allPublished as n (n.slug)}
-          <li class="sidebar-left__note-item {n.slug === note.slug ? 'sidebar-left__note-item--active' : ''}">
-            <a href="/notes/{n.slug}" class="sidebar-left__note-link">
-              <span class="sidebar-left__note-title">{n.title}</span>
-              {#if n.tags && n.tags.length > 0}
-                <span class="sidebar-left__note-tags">{n.tags.slice(0, 2).join(' · ')}</span>
-              {/if}
-            </a>
-          </li>
-        {/each}
-      </ul>
-    </nav>
+{#snippet contentsList()}
+  <ol>
+    {#each contents as { id, title, isSub }, i (id)}
+      <li class:sub={isSub}>
+        <a href="#{id}" aria-current={i === current ? 'true' : undefined}>{title}</a>
+      </li>
+    {/each}
+  </ol>
+{/snippet}
 
-    {#if graph}
-      <div class="sidebar-left__graph">
-        <div class="sidebar-left__graph-header">
-          <p class="sidebar-left__catalog-label">CONNECTIONS</p>
-          <NoteGraphDialog focusSlug={note.slug} />
+{#snippet date(value: Date | null)}
+  {#if value}
+    <time datetime={value.toISOString()}>{dateFormat.format(value)}</time>
+  {:else}
+    <span>No date recorded</span>
+  {/if}
+{/snippet}
+
+<main id="main" tabindex="-1" class="note-page">
+  <article aria-labelledby="note-title">
+    <header class="hero" class:alone={linked.length === 0}>
+      <NotePane category={note.category} class="lead">
+        <div class="lead-text">
+          <h1 id="note-title" class:long={note.title.length > LONG_TITLE}>{note.title}</h1>
+          {#if note.takeaway}<p class="take">{note.takeaway}</p>{/if}
+          <p class="facts">
+            {@render date(note.publishedAt)}
+            <span>{note.minutes} minute read</span>
+            {#if note.category}
+              <a href="/notes?topic={note.category}">{categoryLabel(note.category)}</a>
+            {/if}
+            {#if note.series}<span>Part of {note.series}</span>{/if}
+          </p>
         </div>
-        <NoteGraph {graph} />
-      </div>
-    {/if}
-  </aside>
+      </NotePane>
+      {#if linked.length > 0}
+        <ul class="hang" aria-label="Linked notes">
+          {#each linked.slice(0, MAX_HANGING) as { slug, title, category, links } (slug)}
+            <NotePane tag="li" {category} class="hung">
+              <p class="words">{links[0].words}</p>
+              <a href="/notes/{slug}">{title}</a>
+            </NotePane>
+          {/each}
+        </ul>
+      {/if}
+    </header>
 
-  <main id="main" tabindex="-1" class="note-main" aria-labelledby="note-title">
     {#if note.image}
-      <div class="cover-media" data-note-detail-motion="cover">
-        {#if isVideo}
-          <video
-            src={note.image}
-            controls
-            preload="metadata"
-            aria-label="Cover video for {note.title}"
-          >
+      <div class="cover">
+        {#if note.mediaType === 'video-mp4'}
+          <video src={note.image} controls preload="metadata" aria-label="Cover video for {note.title}">
             <track kind="captions" />
           </video>
         {:else}
@@ -281,713 +201,825 @@
       </div>
     {/if}
 
-    <header class="note-header">
-      {#if note.category}
-        <p class="eyebrow" data-note-detail-motion="header-item">{note.category}</p>
+    <div class="read" class:with-rail={contents.length > 1} style:--g={topicTint(note.category)}>
+      {#if contents.length > 1}
+        <nav class="rail" aria-label="Contents" bind:this={rail}>
+          <div class="track" style:--read={read} aria-hidden="true"></div>
+          {@render contentsList()}
+        </nav>
+        <details class="contents">
+          <summary>Contents</summary>
+          <nav aria-label="Contents">{@render contentsList()}</nav>
+        </details>
       {/if}
-
-      <h1 id="note-title" class="note-title" data-note-detail-motion="header-item">
-        {note.title}
-      </h1>
-
-      <div class="note-meta" data-note-detail-motion="header-item">
-        {#if formattedDate}
-          <time class="note-date" datetime={note.publishedAt?.toISOString() ?? ''}>
-            {formattedDate}
-          </time>
-        {/if}
-        {#if note.series}
-          <span class="note-series">{note.series}</span>
+      <div>
+        <div id="opening" class="body" class:repeats-title={repeatsTitle} bind:this={body}>
+          <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+          {@html bodyHtml}
+        </div>
+        {#if note.tags?.length}
+          <p class="tags">
+            Tagged {#each note.tags as tag, i (tag)}{i > 0 ? ', ' : ''}<a
+                href="/notes?q={encodeURIComponent(tag)}">{tag}</a
+              >{/each}
+          </p>
         {/if}
       </div>
-
-      {#if note.tags && note.tags.length > 0}
-        <div class="tag-list" aria-label="Tags" data-note-detail-motion="header-item">
-          {#each note.tags as tag (tag)}
-            <span class="tag-badge">#{tag}</span>
-          {/each}
-        </div>
-      {/if}
-
-      {#if note.takeaway}
-        <p class="note-takeaway" data-note-detail-motion="header-item">{note.takeaway}</p>
-      {/if}
-    </header>
-
-    <div class="note-body prose" bind:this={bodyEl}>
-      <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-      {@html bodyHtml}
     </div>
-  </main>
+    <p class="sr" role="status">{copyStatus}</p>
+  </article>
 
-  <aside class="sidebar-right" aria-label="Related notes and citation">
-    {#if relatedNotes.length > 0}
-      <section class="sidebar-right__section">
-        <h2 class="sidebar-right__section-label">RELATED NOTES</h2>
-        <ul class="sidebar-right__related-list">
-          {#each relatedNotes as related (related.slug)}
-            <li class="sidebar-right__related-item">
-              <a href="/notes/{related.slug}" class="sidebar-right__related-link">
-                <span class="sidebar-right__related-title">{related.title}</span>
-                {#if related.publishedAt}
-                  <time
-                    class="sidebar-right__related-date"
-                    datetime={related.publishedAt.toISOString()}
-                  >
-                    {shortDateFormatter.format(related.publishedAt)}
-                  </time>
-                {/if}
-              </a>
-            </li>
-          {/each}
-        </ul>
-      </section>
-    {/if}
-
-    {#if outlinks.length > 0}
-      <section class="sidebar-right__section">
-        <h2 class="sidebar-right__section-label">LINKS TO</h2>
-        <ul class="sidebar-right__related-list">
-          {#each outlinks as target (target.slug)}
-            <li class="sidebar-right__related-item">
-              <a href="/notes/{target.slug}" class="sidebar-right__related-link">
-                <span class="sidebar-right__related-title">{target.title}</span>
-                {#if target.publishedAt}
-                  <time
-                    class="sidebar-right__related-date"
-                    datetime={target.publishedAt.toISOString()}
-                  >
-                    {shortDateFormatter.format(target.publishedAt)}
-                  </time>
-                {/if}
-              </a>
-            </li>
-          {/each}
-        </ul>
-      </section>
-    {/if}
-
-    {#if backlinks.length > 0}
-      <section class="sidebar-right__section">
-        <h2 class="sidebar-right__section-label">LINKED FROM</h2>
-        <ul class="sidebar-right__related-list">
-          {#each backlinks as source (source.slug)}
-            <li class="sidebar-right__related-item">
-              <a href="/notes/{source.slug}" class="sidebar-right__related-link">
-                <span class="sidebar-right__related-title">{source.title}</span>
-                {#if source.publishedAt}
-                  <time
-                    class="sidebar-right__related-date"
-                    datetime={source.publishedAt.toISOString()}
-                  >
-                    {shortDateFormatter.format(source.publishedAt)}
-                  </time>
-                {/if}
-              </a>
-            </li>
-          {/each}
-        </ul>
-      </section>
-    {/if}
-
-    <section class="sidebar-right__section sidebar-right__cite">
-      <h2 class="sidebar-right__section-label">CITE THIS NOTE</h2>
-      <dl class="sidebar-right__cite-list">
-        <div class="sidebar-right__cite-row">
-          <dt class="sidebar-right__cite-key">SLUG</dt>
-          <dd class="sidebar-right__cite-value sidebar-right__cite-mono">{note.slug}</dd>
-        </div>
-        {#if shortDate}
-          <div class="sidebar-right__cite-row">
-            <dt class="sidebar-right__cite-key">DATE</dt>
-            <dd class="sidebar-right__cite-value">{shortDate}</dd>
-          </div>
-        {/if}
-        <div class="sidebar-right__cite-row">
-          <dt class="sidebar-right__cite-key">URL</dt>
-          <dd class="sidebar-right__cite-value sidebar-right__cite-mono sidebar-right__cite-url">
-            /notes/{note.slug}
-          </dd>
-        </div>
-      </dl>
+  {#if linked.length > 0}
+    <section class="after" aria-labelledby="linked-notes">
+      <h2 id="linked-notes">Where this note meets {linked.length > 1 ? 'others' : 'another'}</h2>
+      <ul class="pairs">
+        {#each linked as { slug, title, takeaway, category, links } (slug)}
+          {@const says = ({ sourceSlug }: NoteLink) =>
+            sourceSlug === note.slug ? 'This note says' : `${title} says`}
+          <li>
+            <NotePane category={note.category} class="pair-this">
+              <p class="says">{says(links[0])}</p>
+            </NotePane>
+            <NotePane {category} class="pair-other">
+              <div class="sentences">
+                {#each links as link, i (link.sourceSlug)}
+                  {@const { words, sentence, wordsStart } = link}
+                  {#if i > 0}<p class="says">{says(link)}</p>{/if}
+                  <p>
+                    {sentence.slice(0, wordsStart)}<strong>{words}</strong>{sentence.slice(
+                      wordsStart + words.length,
+                    )}
+                  </p>
+                {/each}
+              </div>
+              <div class="about">
+                <h3><a href="/notes/{slug}">{title}</a></h3>
+                {#if takeaway}<p>{takeaway}</p>{/if}
+              </div>
+            </NotePane>
+          </li>
+        {/each}
+      </ul>
     </section>
-  </aside>
-</div>
+  {/if}
+
+  {#if similar.length > 0}
+    <section class="after" aria-labelledby="similar-notes">
+      <h2 id="similar-notes">Similar notes</h2>
+      <p class="how">Found by the site from what the notes say, not linked by the author.</p>
+      <ul class="similar">
+        {#each similar as { slug, title, category, publishedAt } (slug)}
+          <li>
+            <h3><a href="/notes/{slug}">{title}</a></h3>
+            <p class="facts">
+              {@render date(publishedAt)}
+              {#if category}<span>{categoryLabel(category)}</span>{/if}
+            </p>
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
+</main>
 
 <style>
-  .note-viewer {
-    display: grid;
-    grid-template-columns: 220px minmax(0, 1fr) 200px;
-    grid-template-areas: "left main right";
-    align-items: start;
-    min-height: calc(100vh - 120px);
-    max-width: 1440px;
+  .note-page {
+    max-width: 1520px;
     margin: 0 auto;
+    padding: 0 var(--gut);
   }
 
-  .sidebar-left {
-    grid-area: left;
-    position: sticky;
-    top: 0;
-    max-height: 100vh;
-    overflow-y: auto;
-    border-right: var(--line-std) solid var(--color-line-3);
-    display: flex;
-    flex-direction: column;
-  }
-
-  .sidebar-left__cta-wrap {
-    padding: 1.25rem 1rem;
-    border-bottom: var(--line-thin) solid var(--color-line-1);
-  }
-
-  .sidebar-left__cta {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    width: 100%;
-    justify-content: center;
-    text-decoration: none;
-    border-color: var(--color-line-3);
-    color: var(--color-text-strong);
-    font-size: 0.68rem;
-    letter-spacing: 0.1em;
-  }
-
-  .sidebar-left__cta:hover {
-    background: var(--color-surface-2);
-  }
-
-  .sidebar-left__catalog {
-    padding: 1rem 0;
-    flex: 1;
-  }
-
-  .sidebar-left__graph {
-    border-top: var(--line-thin) solid var(--color-line-1);
-    padding: 1rem 0 1.25rem;
-  }
-
-  .sidebar-left__graph-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    padding: 0 1rem;
-    margin-bottom: 0.5rem;
-  }
-
-  .sidebar-left__graph-header .sidebar-left__catalog-label {
-    margin: 0;
-    padding: 0;
-  }
-
-  .sidebar-left__catalog-label {
-    margin: 0 0 0.5rem;
-    padding: 0 1rem;
-    color: var(--color-text-muted);
-    font-family: var(--site);
-    font-size: 0.6rem;
-    font-weight: 600;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-  }
-
-  .sidebar-left__note-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-
-  .sidebar-left__note-item {
-    border-bottom: var(--line-thin) solid var(--color-line-1);
-  }
-
-  .sidebar-left__note-item--active {
-    background: var(--color-surface-1);
-    border-left: var(--line-strong) solid var(--color-accent-700);
-  }
-
-  .sidebar-left__note-link {
-    display: flex;
-    flex-direction: column;
-    gap: 0.2rem;
-    padding: 0.65rem 1rem;
-    text-decoration: none;
-    transition: background 100ms ease;
-  }
-
-  .sidebar-left__note-item--active .sidebar-left__note-link {
-    padding-left: calc(1rem - var(--line-strong));
-  }
-
-  .sidebar-left__note-link:hover {
-    background: var(--color-surface-1);
-  }
-
-  .sidebar-left__note-title {
-    color: var(--color-text-strong);
-    font-family: var(--his);
-    font-size: 0.72rem;
-    font-weight: 600;
-    line-height: 1.3;
-    display: -webkit-box;
-    line-clamp: 2;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
-
-  .sidebar-left__note-item--active .sidebar-left__note-title {
-    color: var(--color-accent-700);
-  }
-
-  .sidebar-left__note-tags {
-    color: var(--color-text-muted);
-    font-family: var(--site);
-    font-size: 0.6rem;
-    font-weight: 500;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-  }
-
-  .note-main {
-    grid-area: main;
+  .note-page > * {
     min-width: 0;
-    padding-bottom: 6rem;
   }
 
-  .cover-media {
-    width: 100%;
-    aspect-ratio: 16 / 9;
+  ul,
+  ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 20px;
+    margin: 0;
+    font-size: 16px;
+  }
+
+  .facts a,
+  .tags a,
+  .body :global(a) {
+    color: inherit;
+    text-decoration: underline;
+  }
+
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
     overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
-  .cover-media img,
-  .cover-media video {
+  /* --- The note's pane, with the notes it links with over its lower edge ---
+     Three shared rows: the note's text, the overlaps, and what sticks out below. The panes span
+     them, so an overlap is always exactly as tall as the words in it. */
+  .hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+  }
+
+  .hero :global(.lead) {
+    grid-area: 1 / 1 / 3 / 2;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: subgrid;
+  }
+
+  .lead-text {
+    padding: 44px 64px 38px 48px;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: clamp(40px, 5vw, 74px);
+    line-height: 1.02;
+    letter-spacing: -0.025em;
+    overflow-wrap: break-word;
+  }
+
+  h1.long {
+    font-size: clamp(30px, 3.6vw, 50px);
+    line-height: 1.08;
+  }
+
+  .take {
+    max-width: 34em;
+    margin: 18px 0 0;
+    font: 400 22px/1.42 var(--his);
+    overflow-wrap: break-word;
+    text-wrap: pretty;
+  }
+
+  .lead-text .facts {
+    margin-top: 18px;
+  }
+
+  .hang {
+    grid-area: 2 / 1 / 4 / 2;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: subgrid;
+    column-gap: 20px;
+    margin: 0 48px;
+  }
+
+  .hang :global(.hung) {
+    grid-row: 1 / 3;
+    display: grid;
+    grid-template-rows: subgrid;
+    overflow-wrap: break-word;
+  }
+
+  .words {
+    display: flex;
+    align-items: center;
+    min-height: 90px;
+    margin: 0;
+    padding: 10px 16px;
+    font: italic 500 17px/1.22 var(--his);
+  }
+
+  .words,
+  .hang a {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .hang a {
+    padding: 14px 16px 20px;
+    color: inherit;
+    font: 700 20px/1.16 var(--his);
+    text-decoration: none;
+  }
+
+  .hang a:hover {
+    text-decoration: underline;
+  }
+
+  .cover {
+    margin-top: 40px;
+    aspect-ratio: 16 / 9;
+  }
+
+  .cover img,
+  .cover video {
+    display: block;
     width: 100%;
     height: 100%;
     object-fit: cover;
+  }
+
+  /* --- Contents and body --- */
+  .read {
+    display: grid;
+    grid-template-columns: minmax(0, 640px);
+    justify-content: center;
+    gap: 0 clamp(28px, 3.4vw, 60px);
+    padding: 54px 44px 0 0;
+  }
+
+  .read.with-rail {
+    grid-template-columns: 196px minmax(0, 640px);
+  }
+
+  .contents {
+    display: none;
+  }
+
+  .rail {
+    position: sticky;
+    top: 24px;
+    align-self: start;
+    display: grid;
+    grid-template-columns: 14px minmax(0, 1fr);
+    gap: 0 16px;
+    max-height: calc(100dvh - 48px);
+    padding: 4px 6px 4px 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+
+  .track {
+    background: linear-gradient(var(--g) 0 0) top / 100% calc(var(--read) * 100%) no-repeat var(--well);
+  }
+
+  .rail a,
+  .contents a {
     display: block;
+    color: var(--soft);
+    font: 400 16px/1.3 var(--his);
+    overflow-wrap: break-word;
+    text-decoration: none;
   }
 
-  .note-header {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-    border-top: var(--line-strong) solid var(--color-line-3);
-    border-bottom: var(--line-std) solid var(--color-line-3);
-    padding: 2.5rem 3rem;
+  .rail a {
+    padding: 6px 0;
   }
 
-  .eyebrow {
-    margin: 0;
-    color: var(--color-text-muted);
-    font-family: var(--site);
-    font-size: 0.72rem;
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
+  .sub a {
+    padding-left: 14px;
   }
 
-  .note-title {
-    margin: 0;
-    color: var(--color-text-strong);
-    font-family: var(--his);
-    font-size: clamp(2rem, 4vw, 3.25rem);
-    font-weight: 700;
-    line-height: 1;
-  }
-
-  .note-meta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 1.25rem;
-    align-items: center;
-  }
-
-  .note-date,
-  .note-series {
-    color: var(--color-text-muted);
-    font-family: var(--site);
-    font-size: 0.72rem;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-  }
-
-  .note-series {
-    border-left: var(--line-std) solid var(--color-line-2);
-    padding-left: 1.25rem;
-  }
-
-  .tag-list {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-  }
-
-  .tag-badge {
-    border: var(--line-thin) solid var(--color-line-2);
-    color: var(--color-text-muted);
-    font-family: var(--site);
-    font-size: 0.65rem;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    padding: 0.2rem 0.5rem;
-    text-transform: uppercase;
-  }
-
-  .note-takeaway {
-    margin: 0;
-    border-left: var(--line-strong) solid var(--color-accent-700);
-    color: var(--color-text);
-    font-family: var(--his);
-    font-size: 1.15rem;
-    font-style: italic;
-    line-height: 1.6;
-    padding-left: 1.25rem;
-  }
-
-  .note-body {
-    padding: 3rem 3rem 0;
-    max-width: 72ch;
-  }
-
-  .note-body :global(h1),
-  .note-body :global(h2),
-  .note-body :global(h3),
-  .note-body :global(h4) {
-    color: var(--color-text-strong);
-    font-family: var(--his);
-    font-weight: 700;
-    line-height: 1.15;
-    margin: 2.5rem 0 0.75rem;
-  }
-
-  .note-body :global(h1) { font-size: 2rem; }
-  .note-body :global(h2) { font-size: 1.65rem; }
-  .note-body :global(h3) { font-size: 1.35rem; }
-  .note-body :global(h4) { font-size: 1.1rem; }
-
-  .note-body :global(p) {
-    color: var(--color-text);
-    font-family: var(--his);
-    font-size: 1.125rem;
-    line-height: 1.75;
-    margin: 0 0 1.25rem;
-  }
-
-  .note-body :global(a) {
-    color: var(--color-accent-700);
+  .rail a:hover,
+  .contents a:hover {
+    color: var(--ink);
     text-decoration: underline;
-    text-underline-offset: 3px;
   }
 
-  .note-body :global(a:hover) {
-    color: var(--color-accent-900);
+  .rail a[aria-current],
+  .contents a[aria-current] {
+    color: var(--ink);
+    font-weight: 700;
   }
 
-  .note-body :global(code) {
-    background: var(--color-surface-2);
-    border: var(--line-thin) solid var(--color-line-1);
-    border-radius: 0;
-    font-family: var(--code);
-    font-size: 0.88em;
-    padding: 0.1em 0.35em;
+  .rail a:focus-visible {
+    outline-offset: -3px;
   }
 
-  /* `<pre>` chrome (margin, scroll, wrap toggle) lives in the shared
-     `.ga-code-block` system in app.css since the server renderer
-     (src/lib/server/markdown.ts) always wraps fenced code in that panel.
-     Only reading-surface-specific code text sizing stays scoped here. */
-  .note-body :global(pre code) {
-    background: none;
-    border: none;
-    font-size: 0.875rem;
+  .tags {
+    margin: 34px 0 0;
+    color: var(--soft);
+    font-size: 16px;
+    line-height: 1.7;
+    overflow-wrap: anywhere;
+  }
+
+  .tags a {
+    color: var(--ink);
+  }
+
+  /* --- The body. Its HTML comes from src/lib/server/markdown.ts, so everything inside is :global.
+     Code blocks are styled in app.css. --- */
+  .body {
+    font: 400 19px/1.66 var(--his);
+    overflow-wrap: break-word;
+    scroll-margin-top: 30px;
+  }
+
+  .body :global(:is(p, ul, ol)) {
+    margin: 0 0 1.15em;
     padding: 0;
   }
 
-  .note-body :global(blockquote) {
-    border-left: var(--line-strong) solid var(--color-accent-700);
-    color: var(--color-text-muted);
+  .body :global(:is(h1, h2, h3, h4, h5, h6)) {
+    margin: 58px 0 20px;
     font-family: var(--his);
-    font-style: italic;
-    margin: 1.5rem 0;
-    padding-left: 1.25rem;
+    font-weight: 700;
+    line-height: 1.12;
+    letter-spacing: -0.015em;
+    scroll-margin-top: 30px;
+    text-wrap: balance;
   }
 
-  .note-body :global(ul),
-  .note-body :global(ol) {
-    color: var(--color-text);
-    font-family: var(--his);
-    font-size: 1.125rem;
-    line-height: 1.75;
-    margin: 0 0 1.25rem;
-    padding-left: 1.75rem;
+  .body :global(h1) {
+    font-size: 37px;
   }
 
-  .note-body :global(li) {
-    margin-bottom: 0.4rem;
+  .body :global(h2) {
+    font-size: 33px;
   }
 
-  .note-body :global(table) {
-    border-collapse: collapse;
-    font-size: 0.95rem;
-    margin: 1.5rem 0;
+  .body :global(h3) {
+    margin: 44px 0 14px;
+    font-size: 26px;
+  }
+
+  .body :global(:is(h4, h5, h6)) {
+    margin: 34px 0 10px;
+    font-size: 21px;
+  }
+
+  .body :global(> :first-child),
+  .repeats-title :global(> :nth-child(2)) {
+    margin-top: 0;
+  }
+
+  .body :global(> :last-child) {
+    margin-bottom: 0;
+  }
+
+  /* Kept in the page, because links can point to it */
+  .repeats-title :global(> :first-child) {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+
+  .body :global(.note-link) {
+    margin: 0 -0.08em;
+    padding: 0.04em 0.2em;
+    background: var(--g);
+    font-weight: 600;
+    text-decoration: none;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+
+  .body :global(.note-link:hover) {
+    text-decoration: underline;
+  }
+
+  /* Lists: tinted rectangles, and sans numerals that keep the author's starting number */
+  .body :global(li) {
+    position: relative;
+    margin-bottom: 0.42em;
+    padding-left: 28px;
+    list-style: none;
+  }
+
+  .body :global(li > :is(p, ul, ol)) {
+    margin-bottom: 0.42em;
+  }
+
+  .body :global(li > :is(ul, ol)) {
+    margin-top: 0.42em;
+  }
+
+  .body :global(ul > li::before) {
+    content: '';
+    position: absolute;
+    top: 0.62em;
+    left: 2px;
+    width: 12px;
+    height: 9px;
+    background: var(--g);
+  }
+
+  .body :global(ol > li) {
+    padding-left: 34px;
+  }
+
+  .body :global(ol > li::before) {
+    content: counter(list-item);
+    position: absolute;
+    left: 0;
+    font: 600 16px/1.95 var(--site);
+  }
+
+  .body :global(li.task-list-item::before) {
+    content: none;
+  }
+
+  .body :global(li.task-list-item input) {
+    position: absolute;
+    top: 0.5em;
+    left: 0;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--ink);
+  }
+
+  .body :global(blockquote) {
+    margin: 26px 0 34px;
+    padding: 22px 28px 24px;
+    background: var(--g);
+    font-size: 25px;
+    font-weight: 500;
+    line-height: 1.34;
+  }
+
+  /* Only the outer quote is a pane: a second tint on top would read as a link */
+  .body :global(blockquote blockquote) {
+    margin: 0.8em 0;
+    padding: 0 0 0 20px;
+    border-left: 3px solid currentColor;
+    background: none;
+    font-size: 0.85em;
+  }
+
+  .body :global(blockquote > :last-child) {
+    margin-bottom: 0;
+  }
+
+  .body :global(:not(pre) > code) {
+    padding: 0.12em 0.34em;
+    background: var(--well);
+    font-size: 0.83em;
+    overflow-wrap: anywhere;
+  }
+
+  .body :global(hr) {
+    margin: 44px 0;
+    border: 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .body :global(.table-scroll) {
+    margin: 8px 0 32px;
+    overflow-x: auto;
+  }
+
+  .body :global(table) {
     width: 100%;
+    border-collapse: collapse;
+    font-size: 17px;
+    line-height: 1.4;
   }
 
-  .note-body :global(th),
-  .note-body :global(td) {
-    border: var(--line-std) solid var(--color-line-2);
-    padding: 0.5rem 0.75rem;
+  /* With many columns a phone would leave one word a line, so scroll sooner */
+  .body :global(table:has(th:nth-child(4))) {
+    min-width: 520px;
+  }
+
+  .body :global(th) {
+    border-bottom: 3px solid var(--ink);
+  }
+
+  .body :global(td) {
+    border-bottom: 1px solid var(--line);
+  }
+
+  .body :global(:is(th, td)) {
+    padding: 12px 20px 12px 0;
+    vertical-align: top;
+  }
+
+  .body :global(:is(th, td):last-child) {
+    padding-right: 0;
+  }
+
+  .body :global(:is(th, td):not([align])) {
     text-align: left;
   }
 
-  .note-body :global(th) {
-    background: var(--color-surface-1);
-    color: var(--color-text-strong);
-    font-family: var(--site);
-    font-weight: 600;
+  /* `anywhere` would let a column shrink to one letter instead of scrolling */
+  .body :global(td code) {
+    overflow-wrap: normal;
   }
 
-  .note-body :global(hr) {
-    border: none;
-    border-top: var(--line-std) solid var(--color-line-3);
-    margin: 2.5rem 0;
-  }
-
-  .note-body :global(img) {
+  .body :global(img),
+  .body :global(video) {
     display: block;
     max-width: 100%;
     height: auto;
   }
 
-  .note-body :global(.inline-media) {
-    margin: 2rem 0;
+  .body :global(.inline-media) {
+    margin: 8px 0 36px;
   }
 
-  .note-body :global(.inline-media__asset) {
-    display: block;
+  .body :global(.inline-media--left) {
+    width: 70%;
+  }
+
+  .body :global(.inline-media__asset) {
     width: 100%;
-    max-width: 100%;
-    height: auto;
-    border: var(--line-thin) solid var(--color-line-1);
-    background: var(--color-surface-1);
   }
 
-  .note-body :global(.inline-media__asset--video) {
+  .body :global(.inline-media__asset--video) {
     aspect-ratio: 16 / 9;
+    background: var(--well);
   }
 
-  .note-body :global(.inline-media__caption) {
-    margin-top: 0.65rem;
-    color: var(--color-text-muted);
-    font-family: var(--site);
-    font-size: 0.7rem;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    line-height: 1.4;
-    text-transform: uppercase;
+  .body :global(.inline-media__caption) {
+    margin-top: 10px;
+    color: var(--soft);
+    font: 400 16px/1.45 var(--site);
   }
 
-  .note-body :global(.inline-media--left) {
-    width: min(70%, 36rem);
-    margin-right: auto;
+  .body :global(.mermaid-diagram) {
+    margin: 8px 0 32px;
+    padding: 20px;
+    background: var(--well);
+    overflow-x: auto;
   }
 
-  .note-body :global(.inline-media--center) {
-    width: min(100%, 42rem);
-    margin-left: auto;
-    margin-right: auto;
+  .body :global(:is(.table-scroll, .mermaid-diagram):focus-visible) {
+    outline-offset: -3px;
   }
 
-  .note-body :global(.inline-media--wide) {
-    width: min(100%, 62rem);
-    margin-left: auto;
-    margin-right: auto;
+  .body :global(.footnotes) {
+    margin-top: 44px;
+    padding-top: 20px;
+    border-top: 1px solid var(--line);
+    font-size: 17px;
   }
 
-  .sidebar-right {
-    grid-area: right;
-    position: sticky;
-    top: 0;
-    max-height: 100vh;
-    overflow-y: auto;
-    border-left: var(--line-std) solid var(--color-line-3);
-    display: flex;
-    flex-direction: column;
-    gap: 0;
+  .body :global(.footnotes .sr-only) {
+    position: absolute;
+    clip-path: inset(50%);
   }
 
-  .sidebar-right__section {
-    padding: 1.25rem 1rem;
-    border-bottom: var(--line-thin) solid var(--color-line-1);
+  .body :global(sup) {
+    font: 400 0.7em/0 var(--site);
   }
 
-  .sidebar-right__section:last-child {
-    border-bottom: none;
+  /* --- Linked and similar notes --- */
+  .after {
+    padding: 84px 44px 0 0;
   }
 
-  .sidebar-right__section-label {
-    margin: 0 0 0.75rem;
-    color: var(--color-text-muted);
-    font-family: var(--site);
-    font-size: 0.6rem;
-    font-weight: 600;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
+  .after > h2 {
+    margin: 0 0 24px;
+    font-size: 40px;
   }
 
-  .sidebar-right__related-list {
-    list-style: none;
+  .after h3 {
     margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0;
+    font-size: 24px;
+    overflow-wrap: break-word;
   }
 
-  .sidebar-right__related-item {
-    border-bottom: var(--line-thin) solid var(--color-line-1);
-  }
-
-  .sidebar-right__related-item:last-child {
-    border-bottom: none;
-  }
-
-  .sidebar-right__related-link {
-    display: flex;
-    flex-direction: column;
-    gap: 0.2rem;
-    padding: 0.6rem 0;
+  .after h3 a {
+    color: inherit;
     text-decoration: none;
-    transition: color 100ms ease;
   }
 
-  .sidebar-right__related-link:hover .sidebar-right__related-title {
+  .after h3 a:hover {
     text-decoration: underline;
   }
 
-  .sidebar-right__related-title {
-    color: var(--color-text-strong);
-    font-family: var(--his);
-    font-size: 0.72rem;
-    font-weight: 600;
-    line-height: 1.3;
-    display: -webkit-box;
-    line-clamp: 2;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-    transition: color 100ms ease;
+  /* Each pair is three rows, shared along the line so the overlaps match in height. This note's pane
+     covers the first two and the other note's the last two. */
+  .pairs {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+    column-gap: 26px;
+    margin-bottom: -26px;
   }
 
-  .sidebar-right__related-date {
-    color: var(--color-text-muted);
-    font-family: var(--site);
-    font-size: 0.6rem;
-    font-weight: 500;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+  .pairs > li {
+    grid-row: span 3;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: subgrid;
+    margin-bottom: 26px;
   }
 
-  .sidebar-right__cite-list {
+  .pairs :global(.pair-this),
+  .pairs :global(.pair-other) {
+    grid-column: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: subgrid;
+    overflow-wrap: anywhere;
+  }
+
+  .pairs :global(.pair-this) {
+    grid-row: 1 / 3;
+  }
+
+  .pairs :global(.pair-other) {
+    grid-row: 2 / 4;
+  }
+
+  .says {
+    margin: 0;
+    padding: 16px 20px;
+    font-size: 16px;
+  }
+
+  .sentences {
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
+    justify-content: center;
+    gap: 10px;
+    min-height: 160px;
+    padding: 14px 20px;
+  }
+
+  .sentences p {
     margin: 0;
+    font: italic 400 17.5px/1.36 var(--his);
   }
 
-  .sidebar-right__cite-row {
-    display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
+  .sentences strong {
+    font-style: normal;
+    font-weight: 700;
   }
 
-  .sidebar-right__cite-key {
-    color: var(--color-text-muted);
-    font-family: var(--site);
-    font-size: 0.58rem;
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
+  .sentences .says {
+    padding: 0;
+    font: 400 16px/1.4 var(--site);
   }
 
-  .sidebar-right__cite-value {
-    margin: 0;
-    color: var(--color-text);
-    font-family: var(--site);
-    font-size: 0.68rem;
-    font-weight: 500;
-    line-height: 1.4;
-    word-break: break-all;
+  .about {
+    padding: 18px 20px 22px;
   }
 
-  .sidebar-right__cite-mono {
-    font-family: var(--code);
-    font-size: 0.64rem;
+  .about p {
+    margin: 8px 0 0;
+    font: 400 17px/1.45 var(--his);
   }
 
-  .sidebar-right__cite-url {
-    color: var(--color-text-muted);
+  .how {
+    max-width: 36em;
+    margin: -12px 0 14px;
+    color: var(--soft);
   }
 
-  @media (max-width: 1100px) {
-    .note-viewer {
-      grid-template-columns: 200px minmax(0, 1fr);
-      grid-template-areas:
-        "left main"
-        "left right";
+  .similar li {
+    padding: 18px 0 20px;
+    border-top: 1px solid var(--line);
+  }
+
+  .similar .facts {
+    margin-top: 6px;
+    color: var(--soft);
+  }
+
+  /* The chat's column. Nothing is drawn in it until PUBLIC-09C. */
+  @media (min-width: 1240px) {
+    .note-page {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 392px;
     }
 
-    .sidebar-right {
-      grid-area: right;
-      position: static;
-      max-height: none;
-      border-left: none;
-      border-top: var(--line-std) solid var(--color-line-3);
-      flex-direction: row;
-      flex-wrap: wrap;
-      align-items: start;
-      padding: 0;
-    }
-
-    .sidebar-right__section {
-      flex: 1;
-      min-width: 200px;
+    .note-page > * {
+      grid-column: 1;
     }
   }
 
-  @media (max-width: 768px) {
-    .note-viewer {
-      grid-template-columns: 1fr;
-      grid-template-areas:
-        "main"
-        "left"
-        "right";
+  @media (max-width: 1239px) {
+    .read,
+    .after {
+      padding-right: 0;
     }
 
-    .sidebar-left {
-      position: static;
-      max-height: none;
-      border-right: none;
-      border-top: var(--line-std) solid var(--color-line-3);
+    .read {
+      padding-top: 40px;
+    }
+  }
+
+  /* On a phone the linked notes sit inside the note's pane and stick out on the right */
+  @media (max-width: 899px) {
+    .hero {
+      grid-template-rows: auto auto 22px;
     }
 
-    .sidebar-left__catalog {
-      overflow: hidden;
+    .hero :global(.lead) {
+      grid-row: 1 / 4;
+      margin-right: 28px;
     }
 
-    .sidebar-right {
+    .hero.alone :global(.lead) {
+      margin-right: 0;
+    }
+
+    .lead-text {
+      padding: 26px 20px 30px;
+    }
+
+    .hero.alone .lead-text {
+      padding-bottom: 8px;
+    }
+
+    .take {
+      margin-top: 14px;
+      font-size: 19px;
+    }
+
+    .hang {
+      grid-row: 2;
+      grid-template: none;
+      row-gap: 8px;
+      margin: 0 0 0 40px;
+    }
+
+    .hang :global(.hung) {
+      grid-row: auto;
+      display: flex;
       flex-direction: column;
     }
 
-    .note-header,
-    .note-body {
-      padding-left: 1.25rem;
-      padding-right: 1.25rem;
+    .hang a {
+      padding: 11px 44px 0 14px;
+      font-size: 18px;
+    }
+
+    .words {
+      order: 1;
+      min-height: 0;
+      padding: 2px 44px 12px 14px;
+      font-size: 16px;
+    }
+
+    .cover {
+      margin-top: 28px;
+    }
+
+    .read,
+    .read.with-rail {
+      display: block;
+      max-width: 640px;
+      margin: 0 auto;
+    }
+
+    .rail {
+      display: none;
+    }
+
+    .contents {
+      display: block;
+      margin-bottom: 32px;
+      border-block: 1px solid var(--line);
+    }
+
+    .contents summary {
+      min-height: 44px;
+      padding: 10px 0;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .contents ol {
+      padding-bottom: 12px;
+    }
+
+    .contents a {
+      padding: 11px 0;
+      font-size: 18px;
+    }
+
+    .contents .sub a {
+      padding-left: 14px;
+    }
+
+    .body {
+      font-size: 18px;
+    }
+
+    .body :global(:is(h1, h2)) {
+      margin-top: 46px;
+      font-size: 28px;
+    }
+
+    .body :global(h3) {
+      margin-top: 36px;
+      font-size: 24px;
+    }
+
+    .body :global(blockquote) {
+      padding: 18px 20px;
+      font-size: 21px;
+    }
+
+    .body :global(.inline-media--left) {
+      width: 100%;
+    }
+
+    .after {
+      padding-top: 60px;
+    }
+
+    .after > h2 {
+      font-size: 32px;
     }
   }
 </style>

@@ -34,7 +34,7 @@ The light/dark switch keeps its left-to-right wipe through the View Transitions 
 - Stop observers and animations when a component is removed.
 - Don't move a live component to another place in the page to escape a parent's `transform`. `position: fixed` works normally as long as no element around it keeps a `transform`, so don't animate a parent of the chat panel.
 
-**Still using GSAP:** the short slides on home and note pages, and the chat's expand button. They go when each page is rebuilt (`PUBLIC-08B`, `PUBLIC-09A`, `CHAT-10A`), and `POLISH-09A` removes what is left. Until then they only move things a few pixels, and `createPublicGsapContext()` in `src/lib/motion/gsap.ts` loads and cleans them up. Don't add ScrollTrigger back: it resets the scroll position when it refreshes, which broke the Back button.
+**Still using GSAP:** the short slides on home, and the chat's expand button. They go when each page is rebuilt (`PUBLIC-09A`, `CHAT-10A`), and `POLISH-09A` removes what is left. Until then they only move things a few pixels, and `createPublicGsapContext()` in `src/lib/motion/gsap.ts` loads and cleans them up. Don't add ScrollTrigger back: it resets the scroll position when it refreshes, which broke the Back button.
 
 ## 4) Checking It
 

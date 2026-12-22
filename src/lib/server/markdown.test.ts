@@ -100,6 +100,29 @@ describe('renderMarkdown', () => {
     });
   });
 
+  it('tints links to notes when it knows their topics, and nothing else', async () => {
+    const html = await renderMarkdown(
+      '[[the-loop]] [by hand](/notes/the-loop#section-one) [all](/notes) [out](https://example.com)',
+      new Map([['the-loop', 'The Loop']]),
+      new Map([['the-loop', 'tooling']]),
+    );
+    const links = html.match(/<a [^>]*>/g) ?? [];
+    expect(links).toHaveLength(4);
+    expect(links.map((link) => link.includes('class="note-link" style="--g: var(--topic-'))).toEqual([
+      true,
+      true,
+      false,
+      false,
+    ]);
+  });
+
+  it('puts a table in a named box that can scroll and take focus', async () => {
+    const html = (await renderMarkdown('| A | B |\n|---|--:|\n| 1 | 2 |')).trim();
+    expect(html).toMatch(
+      /^<div class="table-scroll" tabindex="0" role="group" aria-label="Table"><table>[\s\S]*<\/table><\/div>$/,
+    );
+  });
+
   describe('heading ids', () => {
     const ids = async (markdown: string, titles?: Map<string, string>) =>
       [...(await renderMarkdown(markdown, titles)).matchAll(/<h[1-6] id="([^"]*)"/g)].map(([, id]) => id);
@@ -140,16 +163,21 @@ describe('renderMarkdown', () => {
   });
 
   describe('code block controls', () => {
-    it('wraps a highlighted fence in a blueprint code-block panel with a language label', async () => {
+    it('wraps a highlighted fence in a code-block panel with a language label', async () => {
       const html = await renderMarkdown('```ts\nconst x = 1;\n```');
 
       expect(html).toContain('class="ga-code-block"');
       expect(html).toContain('class="ga-code-block__header"');
-      expect(html).toContain('<span class="ga-code-block__lang">TS</span>');
+      expect(html).toContain('<span class="ga-code-block__lang">TypeScript</span>');
       expect(html).toContain('class="ga-code-block__body"');
       expect(html).toContain('data-role="copy"');
       expect(html).toContain('data-role="wrap-toggle"');
       expect(html).not.toContain('ga-code-block__filename');
+    });
+
+    it('shows a language it has no name for as written', async () => {
+      const html = await renderMarkdown('```rust\nfn main() {}\n```');
+      expect(html).toContain('<span class="ga-code-block__lang">rust</span>');
     });
 
     it('omits the language label when no language is known', async () => {
@@ -162,7 +190,7 @@ describe('renderMarkdown', () => {
     it('renders a filename label when the fence meta includes filename="..."', async () => {
       const html = await renderMarkdown('```ts filename="app.ts"\nconst x = 1;\n```');
 
-      expect(html).toContain('<span class="ga-code-block__lang">TS</span>');
+      expect(html).toContain('<span class="ga-code-block__lang">TypeScript</span>');
       expect(html).toContain('<span class="ga-code-block__filename">app.ts</span>');
       // The raw code text is unaffected by the metadata — no meta string leaks into it.
       expect(html).toContain('const');
@@ -172,14 +200,14 @@ describe('renderMarkdown', () => {
     it('gives plaintext-fallback and failed-Mermaid-fallback blocks controls too', async () => {
       const plaintext = await renderMarkdown('```text\nplain text block\n```');
       expect(plaintext).toContain('class="ga-code-block"');
-      expect(plaintext).toContain('<span class="ga-code-block__lang">TEXT</span>');
+      expect(plaintext).toContain('<span class="ga-code-block__lang">Text</span>');
       expect(plaintext).toContain('data-role="copy"');
 
       const badMermaid = await renderMarkdown(
         ['```mermaid', 'flowchart TD', '  A[Start --> B[[End', '```'].join('\n'),
       );
       expect(badMermaid).toContain('class="ga-code-block"');
-      expect(badMermaid).toContain('<span class="ga-code-block__lang">MERMAID</span>');
+      expect(badMermaid).toContain('<span class="ga-code-block__lang">Mermaid</span>');
       expect(badMermaid).toContain('data-role="copy"');
     });
 

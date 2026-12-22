@@ -178,6 +178,22 @@ describe('notes DB query helpers', () => {
     expect(dbMock.delete).not.toHaveBeenCalled();
   });
 
+  it('getNoteConnections adds a note being previewed once, as if it were published', async () => {
+    const chain = createSelectLimitChain([]);
+    chain.orderBy.mockResolvedValue([
+      { slug: 'a', title: 'Note A', body: 'See [[draft|the plan]].' },
+      { slug: 'b', title: 'Note B', body: 'See [[a]].' },
+    ]);
+    dbMock.select.mockReturnValue(chain);
+
+    const links = async (body: string, slug = 'draft') =>
+      (await getNoteConnections({ slug, title: 'Draft', body })).map(
+        ({ sourceSlug, targetSlug }) => `${sourceSlug} > ${targetSlug}`,
+      );
+    expect(await links('Uses [[b]].')).toEqual(['draft > b', 'a > draft', 'b > a']);
+    expect(await links('Now links [[b]].', 'a')).toEqual(['a > b', 'b > a']);
+  });
+
   it('searchNotesBySimilarity orders published notes by pgvector cosine distance', async () => {
     const chain = createSelectLimitChain([noteRow]);
     dbMock.select.mockReturnValue(chain);

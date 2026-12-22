@@ -10,6 +10,7 @@ import { remarkWikiLinks, stripWikiLinks } from './wiki-links';
 export type NoteNode = {
   type: string;
   value?: string;
+  depth?: number;
   children?: NoteNode[];
   data?: { noteSlug?: string; hProperties?: Record<string, unknown> };
 };
@@ -28,6 +29,33 @@ export const noteMarkdown = unified()
   .use(remarkWikiLinks)
   .use(remarkInlineMediaEmbeds)
   .freeze();
+
+/** A heading in a note. `/notes/{slug}#{id}` goes to it. */
+export type NoteHeading = { id: string; title: string; depth: number };
+
+/**
+ * Lists a note's headings in order, without empty ones or ones inside quotes and lists.
+ * `hasOpening` says whether anything comes before the first of them.
+ */
+export function readHeadings(
+  markdown: string,
+  noteTitles: ReadonlyMap<string, string>,
+): { headings: NoteHeading[]; hasOpening: boolean } {
+  const tree = noteMarkdown.runSync(noteMarkdown.parse(markdown), {
+    value: markdown,
+    data: { noteTitles },
+  }) as NoteNode;
+  const blocks = tree.children ?? [];
+  const headings = blocks
+    .filter(({ type }) => type === 'heading')
+    .map((node) => ({
+      id: String(node.data?.hProperties?.id),
+      title: readText(node).text,
+      depth: node.depth ?? 1,
+    }))
+    .filter(({ title }) => title);
+  return { headings, hasOpening: blocks.length > 0 && blocks[0].type !== 'heading' };
+}
 
 /** Reads the text a visitor sees in a paragraph, heading or table cell, on one line. */
 export function readText(block: NoteNode): { text: string; spans: TextSpan[] } {

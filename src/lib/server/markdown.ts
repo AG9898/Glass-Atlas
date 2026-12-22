@@ -12,14 +12,18 @@
  * `rehypeRenderMermaidDiagrams`).
  *
  * Every remaining `<pre><code>` block (highlighted, plain-text fallback, or
- * failed-Mermaid fallback) is wrapped in a `.ga-code-block` blueprint panel
- * with a header strip (language label, optional filename label, copy
+ * failed-Mermaid fallback) is wrapped in a `.ga-code-block` panel
+ * with a bar (language label, optional filename label, copy
  * control, wrap-toggle control) by `rehypeWrapCodeBlocks`. Fence info
  * strings may carry `filename="..."` after the language (for example
  * ` ```ts filename="app.ts" `); `rehypeExtractCodeMeta` reads that from the
  * mdast `code` node's `data.meta` (set by `mdast-util-to-hast`'s default
  * code handler) before any other rehype step runs, and stores it as a
  * `data-filename` property so it survives Shiki tokenization.
+ *
+ * Tables get a box they can scroll sideways in (`rehypeWrapTables`), and links
+ * to notes carry their topic's tint (`rehypeTintNoteLinks`). How the page looks
+ * is set in CSS, which also overrides Shiki's inline colours (`src/app.css`).
  *
  * This module is server-only — never import from client components.
  */
@@ -31,6 +35,7 @@ import { createRequire } from 'module';
 import type { Plugin } from 'unified';
 import type { Node } from 'unist';
 import { noteMarkdown } from '$lib/utils/note-markdown';
+import { topicTint } from '$lib/utils/note-panes';
 import { renderMermaidToSvg } from './mermaid-render';
 
 // rehype-shiki@0.0.9 is a legacy CJS package; use createRequire to import it.
@@ -55,6 +60,8 @@ async function buildProcessor() {
     .use(rehypeFixDarkThemeForeground)
     .use(rehypeRemoveUndefinedStyles)
     .use(rehypeWrapCodeBlocks)
+    .use(rehypeWrapTables)
+    .use(rehypeTintNoteLinks)
     .use(rehypeStringify);
 }
 
@@ -72,13 +79,20 @@ async function getProcessor() {
  * `noteTitles` maps each linkable note's slug to its title. Wiki-links to those
  * notes become anchors; links to any other slug render as plain text, so
  * readers never see `[[...]]` syntax or a link to an unpublished note.
+ *
+ * `noteCategories` maps the same slugs to their categories. Links to those
+ * notes get the `note-link` class and the topic's tint as `--g`.
  */
 export async function renderMarkdown(
   markdown: string,
   noteTitles: ReadonlyMap<string, string> = new Map(),
+  noteCategories: ReadonlyMap<string, string | null> = new Map(),
 ): Promise<string> {
   const processor = await getProcessor();
-  const file = await processor.process({ value: markdown, data: { noteTitles } });
+  const file = await processor.process({
+    value: markdown,
+    data: { noteTitles, noteCategories },
+  });
   return String(file);
 }
 
@@ -212,7 +226,7 @@ const rehypeRenderMermaidDiagrams: Plugin<[], Node> = () => {
       // from untrusted markdown — mermaid renders under `securityLevel: 'strict'`,
       // which sanitizes label content internally.
       node.tagName = 'div';
-      node.properties = { className: ['mermaid-diagram'] };
+      node.properties = { className: ['mermaid-diagram'], ...scrollBox('Diagram') };
       node.children = [{ type: 'raw', value: result.svg } as HastNode];
     });
   };
@@ -308,8 +322,8 @@ function visitElements(node: HastNode, visitor: (node: HastNode) => void): void 
 
 /**
  * Wraps every remaining `<pre><code>` block (Shiki-highlighted, plain-text
- * fallback, or failed-Mermaid fallback) in a `.ga-code-block` blueprint
- * panel: a header strip with the language label (when known), an optional
+ * fallback, or failed-Mermaid fallback) in a `.ga-code-block`
+ * panel: a bar with the language label (when known), an optional
  * filename label (from `rehypeExtractCodeMeta`'s `data-filename`), and
  * copy/wrap-toggle controls, plus a `.ga-code-block__body` wrapper around the
  * original `<pre>` (left untouched so Shiki's inline styles/classes keep
@@ -339,6 +353,74 @@ function wrapCodeBlocks(node: HastNode): void {
   });
 }
 
+/** What makes a box that scrolls sideways reachable by keyboard, with a name for screen readers. */
+function scrollBox(label: string): Record<string, unknown> {
+  return { tabIndex: 0, role: 'group', ariaLabel: label };
+}
+
+/** How the bar above a code block names a language. Any other language is shown as written. */
+const CODE_LANGUAGE_NAMES = new Map([
+  ['bash', 'Shell'],
+  ['sh', 'Shell'],
+  ['shell', 'Shell'],
+  ['zsh', 'Shell'],
+  ['css', 'CSS'],
+  ['html', 'HTML'],
+  ['js', 'JavaScript'],
+  ['javascript', 'JavaScript'],
+  ['json', 'JSON'],
+  ['md', 'Markdown'],
+  ['markdown', 'Markdown'],
+  ['mermaid', 'Mermaid'],
+  ['py', 'Python'],
+  ['python', 'Python'],
+  ['sql', 'SQL'],
+  ['svelte', 'Svelte'],
+  ['ts', 'TypeScript'],
+  ['typescript', 'TypeScript'],
+  ['plaintext', 'Text'],
+  ['text', 'Text'],
+  ['txt', 'Text'],
+  ['yaml', 'YAML'],
+  ['yml', 'YAML'],
+]);
+
+/** Puts each table in a box of its own, so a wide one scrolls there and not the page. */
+const rehypeWrapTables: Plugin<[], Node> = () => {
+  const wrap = (node: HastNode): void => {
+    node.children = node.children?.map((child) => {
+      wrap(child);
+      if (child.tagName !== 'table') return child;
+      return {
+        type: 'element',
+        tagName: 'div',
+        properties: { className: ['table-scroll'], ...scrollBox('Table') },
+        children: [child],
+      };
+    });
+  };
+  return (tree) => wrap(tree as HastNode);
+};
+
+/** Marks links to the notes in `file.data.noteCategories` with their topic's tint. */
+const rehypeTintNoteLinks: Plugin<[], Node> = () => {
+  return (tree, file) => {
+    const { noteCategories } = file.data;
+    if (!(noteCategories instanceof Map) || noteCategories.size === 0) return;
+
+    visitElements(tree as HastNode, (node) => {
+      if (node.tagName !== 'a') return;
+      const [, slug] = /^\/notes\/([^/?#]+)/.exec(String(node.properties?.href)) ?? [];
+      if (!slug || !noteCategories.has(slug)) return;
+      node.properties = {
+        ...node.properties,
+        className: ['note-link'],
+        style: `--g: ${topicTint(noteCategories.get(slug))}`,
+      };
+    });
+  };
+};
+
 function buildCodeBlockWrapper(preNode: HastNode): HastNode | null {
   const codeNode = (preNode.children ?? []).find((child) => child.tagName === 'code');
   if (!codeNode) return null;
@@ -349,7 +431,11 @@ function buildCodeBlockWrapper(preNode: HastNode): HastNode | null {
   const metaChildren: HastNode[] = [];
   if (language) {
     metaChildren.push(
-      textElement('span', { className: ['ga-code-block__lang'] }, language.toUpperCase()),
+      textElement(
+        'span',
+        { className: ['ga-code-block__lang'] },
+        CODE_LANGUAGE_NAMES.get(language.toLowerCase()) ?? language,
+      ),
     );
   }
   if (typeof filename === 'string' && filename.length > 0) {
@@ -381,7 +467,7 @@ function buildCodeBlockWrapper(preNode: HastNode): HastNode | null {
               'aria-pressed': 'false',
               'aria-label': 'Toggle line wrap',
             },
-            'WRAP',
+            'Wrap',
           ),
           textElement(
             'button',
@@ -391,7 +477,7 @@ function buildCodeBlockWrapper(preNode: HastNode): HastNode | null {
               'data-role': 'copy',
               'aria-label': 'Copy code',
             },
-            'COPY',
+            'Copy',
           ),
         ],
       },
@@ -401,7 +487,7 @@ function buildCodeBlockWrapper(preNode: HastNode): HastNode | null {
   const body: HastNode = {
     type: 'element',
     tagName: 'div',
-    properties: { className: ['ga-code-block__body'] },
+    properties: { className: ['ga-code-block__body'], ...scrollBox('Code') },
     children: [preNode],
   };
 

@@ -243,9 +243,14 @@ Reasons in a reading path and point names in Compare are the model's words, so t
 
 ### Note page (`/notes/[slug]`)
 
-- The note's own pane: title, takeaway, date and reading time, with linked notes hanging off its lower edge.
-- Contents and a reading-progress strip on the left, body in the middle (640px measure), chat on the right.
-- After the body: linked notes with the sentence that links them, then a short **Similar notes** list. Links the author wrote and similarity found by the site are always labelled separately.
+- The note's own pane: title, takeaway, date, reading time and topic, with up to three linked notes hanging off its lower edge. Each overlap holds the author's link words. On a phone they sit inside the pane and stick out on the right.
+  - A title over 70 characters is set smaller. A note without a date says "No date recorded".
+- Contents and a reading-progress strip in the note's tint on the left, body in the middle (640px measure), chat on the right from 1240px (empty until `PUBLIC-09C`).
+  - The current section is bold in the contents. Below 900px the contents fold into one line above the body. A note with nothing to choose between has none.
+  - A first heading that repeats the title is hidden, and the text before the first section is called "Opening".
+- After the body: **Where this note meets others**, one pair of panes for every linked note, whichever of the two has the link. The linking sentence is in the overlap, under "This note says" or the other note's name.
+- Then a short **Similar notes** list, which says the site found them and the author didn't link them. It leaves out notes already linked.
+- A section with nothing in it is not shown.
 - Cover media is optional: 16:9, below the note's pane, never a placeholder.
 
 ### Ask (`/ask`), How it works, Sign in, Not found
@@ -262,11 +267,11 @@ Layout and behaviour do not change in this redesign. Admin takes the new tokens,
 
 ## 6) Note Body Elements
 
-- **Links to notes:** the linked note's tint behind the words, 600 weight.
+- **Links to notes:** the linked note's tint behind the words, 600 weight. Other links are underlined.
 - **Blockquote:** a pane in the note's own tint, 25px.
 - **Lists:** small tinted rectangles as bullets; sans numerals.
-- **Code:** `--well` background, a bar with the language or filename and Copy and Wrap buttons. No border.
-- **Diagrams:** rendered Mermaid on `--well`, scrollable sideways inside its own box. A diagram that fails shows its source.
+- **Code:** `--well` background, a bar with the language or filename and Copy and Wrap buttons. No border. Code is ink and comments are `--soft`; no other colours.
+- **Diagrams:** rendered Mermaid in greys on `--well`, scrollable sideways inside its own box. Colours the author set stay, with a dark version made from them. A diagram that fails shows its source.
 - **Tables:** 3px rule under the header, 1px between rows, scroll inside their own box.
 - **Media:** JPEG, PNG, SVG, GIF and MP4 only. Images use `<img>`; MP4 uses `<video controls preload="metadata">` with no autoplay. Uploaded media is served from `/api/admin/media/access-url?key=...`.
 

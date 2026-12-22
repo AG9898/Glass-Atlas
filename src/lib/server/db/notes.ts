@@ -14,7 +14,11 @@ import {
 import { db } from './index';
 import { chatRateLimits, citationEvents, noteChunks, noteLinks, notes } from './schema';
 import { parseWikiLinks } from '$lib/utils/wiki-links';
-import { findNoteConnections, type NoteConnection } from '$lib/utils/note-connections';
+import {
+  findNoteConnections,
+  type ConnectableNote,
+  type NoteConnection,
+} from '$lib/utils/note-connections';
 import { buildPublishedNoteGraph } from '$lib/server/note-graph';
 import type { PublishedNoteGraph } from '$lib/utils/note-graph';
 
@@ -271,22 +275,8 @@ export async function deleteNote(slug: string): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
-// Backlinks / outlinks
+// Links between notes
 // ---------------------------------------------------------------------------
-
-/** Returns all notes that contain a wiki-link pointing at the given slug. */
-export async function getBacklinks(slug: string): Promise<Note[]> {
-  const rows = await db
-    .select({ sourceSlug: noteLinks.sourceSlug })
-    .from(noteLinks)
-    .where(eq(noteLinks.targetSlug, slug));
-
-  const sourceSlugs = rows.map((r) => r.sourceSlug);
-  if (sourceSlugs.length === 0) return [];
-
-  const noteRows = await db.select().from(notes).where(inArray(notes.slug, sourceSlugs));
-  return noteRows.map(toNote);
-}
 
 /** Returns all links from the given note, with their resolved Note objects (or null for forward refs). */
 export async function getOutlinks(
@@ -308,15 +298,18 @@ export async function getOutlinks(
  * Returns the links between published notes, newest source note first, with the author's words around
  * each one. Read from the note bodies as they are now, not from `note_links`, which has no sentence and
  * also counts links written in code. Bodies never leave the server.
+ *
+ * `preview` adds one note as if it were published. Only the admin draft preview may pass a draft.
  */
-export async function getNoteConnections(): Promise<NoteConnection[]> {
+export async function getNoteConnections(preview?: ConnectableNote): Promise<NoteConnection[]> {
   const published = await db
     .select({ slug: notes.slug, title: notes.title, body: notes.body })
     .from(notes)
     .where(eq(notes.status, 'published'))
     .orderBy(desc(sql`coalesce(${notes.publishedAt}, ${notes.createdAt})`));
 
-  return findNoteConnections(published);
+  if (!preview) return findNoteConnections(published);
+  return findNoteConnections([preview, ...published.filter(({ slug }) => slug !== preview.slug)]);
 }
 
 /**
@@ -399,9 +392,9 @@ export type RelatedNote = {
 
 /**
  * Returns published notes whose embeddings are closest (cosine distance) to the
- * given note's own embedding, excluding the note itself. Used to power the
- * "semantic related notes" reader path on public note detail pages, distinct
- * from the explicit `getBacklinks`/`getOutlinks` wiki-link graph.
+ * given note's own embedding, excluding the note itself. Used for the "Similar
+ * notes" list on note pages, which is always kept apart from the links the
+ * author wrote (`getNoteConnections`).
  *
  * Returns an empty array when the source note does not exist, has no embedding
  * yet (e.g. semantic index still pending), or `limit` resolves to zero.

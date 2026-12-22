@@ -2807,7 +2807,7 @@
       "id": "PUBLIC-08B",
       "title": "Note page in the new design",
       "description": "Rebuild NoteDetail.svelte as the note page in styleguide sections 5 and 6 and the mock-up's note.html: the note's pane with linked notes hanging from it, contents with reading progress, body styles, linked notes with their linking sentences, and a separate Similar notes list. Remove the mini graph and its expand dialog from this page. Restyle code blocks, tables, diagrams, media and links to notes without changing what the Markdown renderer supports. Leave the right-hand column free for the chat, which PUBLIC-09C adds. Admin draft preview uses the same component and must keep working.",
-      "status": "todo",
+      "status": "done",
       "priority": "high",
       "group_id": "PUBLIC",
       "depends_on": [

@@ -5,10 +5,9 @@
  * by measuring text and shapes through real DOM/SVG APIs (`document`,
  * `SVGElement.getBBox`, etc.) and there is no dependency-injection seam for a
  * custom document. To render a diagram to SVG on the server we run mermaid
- * against a jsdom document and patch the SVG layout methods jsdom does not
- * implement with fixed-size stand-ins good enough for mermaid's D3-based
- * layout to complete without throwing. Diagram layout is therefore
- * approximate, not pixel-perfect — an accepted tradeoff to avoid a headless
+ * against a jsdom document and add the SVG measuring methods jsdom does not
+ * implement (`svg-box.ts`). Text widths are estimates, so the layout is
+ * close, not pixel-perfect — an accepted tradeoff to avoid a headless
  * browser dependency (Playwright/Puppeteer) for occasional note diagrams.
  *
  * `renderMermaidToSvg` never throws. Invalid Mermaid syntax, or any other
@@ -31,6 +30,8 @@
  */
 
 import { JSDOM } from 'jsdom';
+import type { MermaidConfig } from 'mermaid';
+import { svgBox, textWidth, type Box } from './svg-box';
 
 export type MermaidRenderResult = { ok: true; svg: string } | { ok: false; error: string };
 
@@ -79,13 +80,18 @@ function getJsdomWindow(): JSDOM['window'] {
     pretendToBeVisual: true,
   });
   const svgProto = dom.window.SVGElement.prototype as unknown as {
-    getBBox?: () => DOMRect;
-    getComputedTextLength?: () => number;
+    getBBox?: (this: Element) => Box;
+    getBoundingClientRect: (this: Element) => Box;
+    getComputedTextLength?: (this: Element) => number;
     getScreenCTM?: () => unknown;
   };
-  svgProto.getBBox = () =>
-    ({ x: 0, y: 0, width: 100, height: 20, top: 0, left: 0, right: 100, bottom: 20 }) as DOMRect;
-  svgProto.getComputedTextLength = () => 80;
+  svgProto.getBBox = function () {
+    return svgBox(this);
+  };
+  svgProto.getBoundingClientRect = svgProto.getBBox; // Mermaid only reads sizes from it
+  svgProto.getComputedTextLength = function () {
+    return textWidth(this);
+  };
   svgProto.getScreenCTM = () => ({ inverse: () => ({}) });
 
   jsdomWindow = dom.window;
@@ -141,6 +147,46 @@ function getMermaidModule(): Promise<MermaidModule> {
   return mermaidModulePromise;
 }
 
+// Light enough for the labels, which are black, and different enough from each other
+const PIE_GREYS = ['#ffffff', '#cccccc', '#999999', '#e5e5e5', '#b3b3b3'];
+
+const pieColours = Object.fromEntries(
+  Array.from({ length: 12 }, (_, i) => [`pie${i + 1}`, PIE_GREYS[i % PIE_GREYS.length]]),
+);
+
+const MERMAID_CONFIG: MermaidConfig = {
+  startOnLoad: false,
+  securityLevel: 'strict',
+  htmlLabels: false, // HTML labels have no size without a real browser
+  theme: 'neutral', // plain greys, given dark versions by followTheme()
+  themeVariables: { mainBkg: '#ffffff', fontFamily: 'var(--site)', pieOpacity: '1', ...pieColours },
+  gantt: { useWidth: 800 },
+};
+
+const COLOUR = /((?:fill|stroke|(?:background-|stop-|flood-)?color)(?::\s*|="))(#[\da-f]{3,8}\b|(?:rgb|hsl)a?\([^()]*\)|[a-z]+\b(?![(-]))/gi;
+const NOT_COLOURS = new Set(['none', 'transparent', 'inherit', 'initial', 'revert', 'currentcolor']);
+
+/** Gives every colour in the diagram, the author's own included, a dark version: light becomes dark. */
+function followTheme(svg: string): string {
+  const inTags = /<style[^>]*>[^<]*<\/style>|<[^>]+>/g; // never the words in a label
+  return svg.replace(inTags, (tag) =>
+    tag.replace(COLOUR, (written: string, property: string, colour: string) =>
+      NOT_COLOURS.has(colour.toLowerCase())
+        ? written
+        : `${property}light-dark(${colour}, hsl(from ${colour} h s calc(100 - l * 0.93)))`,
+    ),
+  );
+}
+
+const SMALLEST_SCALE = 0.75; // below this, a wide diagram scrolls instead of shrinking further
+
+function keepReadable(svg: string): string {
+  return svg.replace(
+    /max-width: ([\d.]+)px;/,
+    (written, width) => `${written} min-width: ${Math.round(Number(width) * SMALLEST_SCALE)}px;`,
+  );
+}
+
 // Serializes renders so only one render has jsdom globals installed at a time.
 let mutex: Promise<void> = Promise.resolve();
 let renderCounter = 0;
@@ -150,10 +196,10 @@ async function renderOnce(source: string): Promise<string> {
   const previous = installGlobals(window);
   try {
     const mermaid = await getMermaidModule();
-    mermaid.initialize({ startOnLoad: false, securityLevel: 'strict' });
+    mermaid.initialize(MERMAID_CONFIG);
     renderCounter += 1;
     const { svg } = await mermaid.render(`mermaid-diagram-${renderCounter}`, source);
-    return svg;
+    return keepReadable(followTheme(svg));
   } finally {
     restoreGlobals(previous);
   }

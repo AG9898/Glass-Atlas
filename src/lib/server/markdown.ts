@@ -33,6 +33,7 @@ import { createRequire } from 'module';
 import type { Plugin } from 'unified';
 import type { Node } from 'unist';
 import { remarkInlineMediaEmbeds } from '$lib/utils/inline-media';
+import { remarkWikiLinks } from '$lib/utils/wiki-links';
 import { renderMermaidToSvg } from './mermaid-render';
 
 // rehype-shiki@0.0.9 is a legacy CJS package; use createRequire to import it.
@@ -50,6 +51,7 @@ async function buildProcessor() {
   return unified()
     .use(remarkParse)
     .use(remarkGfm)
+    .use(remarkWikiLinks)
     .use(remarkInlineMediaEmbeds)
     .use(remarkRehype, { allowDangerousHtml: false })
     .use(rehypeExtractCodeMeta)
@@ -73,10 +75,17 @@ async function getProcessor() {
 /**
  * Renders a Markdown string to an HTML string.
  * Code blocks are syntax-highlighted via Shiki (dark_plus theme).
+ *
+ * `noteTitles` maps each linkable note's slug to its title. Wiki-links to those
+ * notes become anchors; links to any other slug render as plain text, so
+ * readers never see `[[...]]` syntax or a link to an unpublished note.
  */
-export async function renderMarkdown(markdown: string): Promise<string> {
+export async function renderMarkdown(
+  markdown: string,
+  noteTitles: ReadonlyMap<string, string> = new Map(),
+): Promise<string> {
   const processor = await getProcessor();
-  const file = await processor.process(markdown);
+  const file = await processor.process({ value: markdown, data: { noteTitles } });
   return String(file);
 }
 

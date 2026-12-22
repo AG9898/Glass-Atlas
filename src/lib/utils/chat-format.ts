@@ -1,3 +1,5 @@
+import { stripWikiLinks } from './wiki-links';
+
 /**
  * Escapes the five HTML-significant characters in `value`.
  * Exported so other chat-safe formatting helpers (e.g. source snippets) can
@@ -26,7 +28,7 @@ const SOURCE_SNIPPET_MAX_LENGTH = 200;
  * selected for prompt assembly — never from LLM output.
  */
 export function buildSourceSnippet(text: string, maxLength = SOURCE_SNIPPET_MAX_LENGTH): string {
-  const collapsed = text.replace(/\s+/g, ' ').trim();
+  const collapsed = stripWikiLinks(text).replace(/\s+/g, ' ').trim();
   if (collapsed.length === 0) return '';
 
   const truncated =

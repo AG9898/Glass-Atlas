@@ -38,3 +38,62 @@ export function renderWikiLinks(body: string, resolvedSlugs: Set<string>): strin
     return `<span class="wiki-link-missing" title="Note not yet written">${text}</span>`;
   });
 }
+
+/** Replaces each wiki-link with its display text, for plain-text excerpts. */
+export function stripWikiLinks(body: string): string {
+  return parseWikiLinks(body).reduce((result, { raw, text }) => result.replace(raw, () => text), body);
+}
+
+type MdastNode = {
+  type: string;
+  value?: string;
+  url?: string;
+  children?: MdastNode[];
+};
+
+/**
+ * Remark plugin that turns wiki-links into link nodes. Works on text nodes only,
+ * so `[[...]]` inside code spans and fences is left alone.
+ *
+ * Reads the slug -> title map from `file.data.noteTitles`. A link without
+ * display text shows the note's title; a link to an unknown slug becomes
+ * plain text.
+ */
+export function remarkWikiLinks() {
+  return (tree: unknown, file: { data: Record<string, unknown> }): void => {
+    const { noteTitles } = file.data;
+    linkifyChildren(tree as MdastNode, noteTitles instanceof Map ? noteTitles : new Map());
+  };
+}
+
+function linkifyChildren(node: MdastNode, noteTitles: ReadonlyMap<string, string>): void {
+  if (!node.children || node.type === 'link' || node.type === 'linkReference') return;
+
+  node.children = node.children.flatMap((child) => {
+    if (child.type === 'text' && child.value) return linkifyText(child.value, noteTitles) ?? [child];
+    linkifyChildren(child, noteTitles);
+    return [child];
+  });
+}
+
+/** Splits text around its wiki-links, or returns null when it has none. */
+function linkifyText(value: string, noteTitles: ReadonlyMap<string, string>): MdastNode[] | null {
+  const links = parseWikiLinks(value);
+  if (links.length === 0) return null;
+
+  const nodes: MdastNode[] = [];
+  let cursor = 0;
+  for (const { slug, text, raw } of links) {
+    const start = value.indexOf(raw, cursor);
+    if (start > cursor) nodes.push({ type: 'text', value: value.slice(cursor, start) });
+    cursor = start + raw.length;
+
+    const title = noteTitles.get(slug);
+    const label: MdastNode = { type: 'text', value: text === slug ? (title ?? slug) : text };
+    nodes.push(
+      title === undefined ? label : { type: 'link', url: `/notes/${slug}`, children: [label] },
+    );
+  }
+  if (cursor < value.length) nodes.push({ type: 'text', value: value.slice(cursor) });
+  return nodes;
+}

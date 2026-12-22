@@ -63,6 +63,37 @@ describe('renderMarkdown', () => {
     expect(html).toContain('#D4D4D4');
   });
 
+  describe('wiki-links', () => {
+    const titles = new Map([['the-loop', 'The Loop Is the Skill']]);
+
+    it('links to known notes, using the title when no display text is given', async () => {
+      const html = await renderMarkdown('A [[the-loop|Ralph loop]], see [[the-loop]].', titles);
+      expect(html).toBe(
+        '<p>A <a href="/notes/the-loop">Ralph loop</a>, see <a href="/notes/the-loop">The Loop Is the Skill</a>.</p>',
+      );
+    });
+
+    it('renders links to unknown notes as plain text', async () => {
+      const html = await renderMarkdown('See [[a-draft|my draft]] and [[other]].', titles);
+      expect(html).toBe('<p>See my draft and other.</p>');
+    });
+
+    it('links inside emphasis and lists but leaves code untouched', async () => {
+      const html = await renderMarkdown(
+        ['- *see [[the-loop]]*', '- `[[the-loop]]`', '', '```', '[[the-loop]]', '```'].join('\n'),
+        titles,
+      );
+      expect(html.match(/<a /g)).toHaveLength(1);
+      expect(html).toContain('<code>[[the-loop]]</code>');
+      expect(html.match(/\[\[the-loop\]\]/g)).toHaveLength(2);
+    });
+
+    it('does not carry one call\'s titles into the next', async () => {
+      await renderMarkdown('[[the-loop]]', titles);
+      expect(await renderMarkdown('[[the-loop]]')).toBe('<p>the-loop</p>');
+    });
+  });
+
   describe('code block controls', () => {
     it('wraps a highlighted fence in a blueprint code-block panel with a language label', async () => {
       const html = await renderMarkdown('```ts\nconst x = 1;\n```');

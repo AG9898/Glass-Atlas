@@ -19,7 +19,7 @@ export const load: PageServerLoad = async ({ params }) => {
   }
 
   const [bodyHtml, relatedNotes, outlinksRaw, backlinksRaw] = await Promise.all([
-    renderMarkdown(note.body),
+    renderMarkdown(note.body, new Map(allPublished.map(({ slug, title }) => [slug, title]))),
     getRelatedNotes(note.slug, RELATED_NOTES_LIMIT),
     getOutlinks(note.slug),
     getBacklinks(note.slug),

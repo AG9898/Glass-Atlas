@@ -65,7 +65,7 @@ src/
     utils/
       slugify.ts
       note-taxonomy.ts    — canonical category list
-      wiki-links.ts       — parseWikiLinks, renderWikiLinks (client-safe, server-safe)
+      wiki-links.ts       — parseWikiLinks, renderWikiLinks, remarkWikiLinks, stripWikiLinks (client-safe, server-safe)
       markdown-preview.ts — renderPreview / renderPreviewSync (client-safe preview transform)
   routes/
     +page.svelte                      — landing

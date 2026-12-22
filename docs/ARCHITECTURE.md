@@ -261,7 +261,9 @@ Note bodies use Obsidian-style `[[slug]]` or `[[slug|display text]]` syntax to l
 - `target_slug` — the linked note slug (soft reference; target may not exist yet)
 - `link_text` — display text when different from slug (null otherwise)
 
-`getBacklinks(slug)` returns all notes that link to a given note. `getOutlinks(slug)` returns all links from a given note with their resolved `Note` objects (or null for unresolved). `renderWikiLinks(body, resolvedSlugs)` converts wiki-link syntax to markdown links (for resolved targets) or `<span class="wiki-link-missing">` (for forward references).
+`getBacklinks(slug)` returns all notes that link to a given note. `getOutlinks(slug)` returns all links from a given note with their resolved `Note` objects (or null for unresolved). `renderWikiLinks(body, resolvedSlugs)` converts wiki-link syntax to markdown links (for resolved targets) or `<span class="wiki-link-missing">` (for forward references) in the admin live preview.
+
+Public note pages and the admin draft preview page resolve wiki-links inside `renderMarkdown(markdown, noteTitles)` through the `remarkWikiLinks` plugin, which skips code. `noteTitles` holds published notes only: `[[slug]]` shows the target's title, and a link to anything unpublished or missing renders as plain text. Plain-text excerpts (note cards, chat source snippets) use `stripWikiLinks()`.
 
 ### Reader path model
 

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Note } from '$lib/server/db/notes';
+  import { stripWikiLinks } from '$lib/utils/wiki-links';
 
   let { note, index }: { note: Note; index: number } = $props();
 
@@ -16,7 +17,7 @@
   const noteNumber = $derived(String(index + 1).padStart(3, '0'));
 
   const excerpt = $derived(
-    note.body.replace(/^#+\s.*$/gm, '').replace(/[_*`[\]()#>-]/g, '').trim().slice(0, 150) +
+    stripWikiLinks(note.body).replace(/^#+\s.*$/gm, '').replace(/[_*`[\]()#>-]/g, '').trim().slice(0, 150) +
       (note.body.trim().length > 150 ? '…' : ''),
   );
 

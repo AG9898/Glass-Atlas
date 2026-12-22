@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseWikiLinks, renderWikiLinks } from './wiki-links';
+import { parseWikiLinks, renderWikiLinks, stripWikiLinks } from './wiki-links';
 
 describe('parseWikiLinks', () => {
   it('parses a simple wiki link', () => {
@@ -53,5 +53,13 @@ describe('renderWikiLinks', () => {
     const result = renderWikiLinks('[[exists]] and [[missing]].', new Set(['exists']));
     expect(result).toContain('/notes/exists');
     expect(result).toContain('wiki-link-missing');
+  });
+});
+
+describe('stripWikiLinks', () => {
+  it('replaces each link with its display text', () => {
+    expect(stripWikiLinks('A [[loop|Ralph $& loop]], [[loop]], and [[loop]].')).toBe(
+      'A Ralph $& loop, loop, and loop.',
+    );
   });
 });

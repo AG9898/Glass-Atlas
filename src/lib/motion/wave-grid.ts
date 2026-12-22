@@ -34,14 +34,14 @@ export const WAVE_GRID_PALETTE_TOKENS = {
 } as const satisfies Record<WaveGridPaletteKey, string>;
 
 export const WAVE_GRID_PALETTE_FALLBACKS = {
-  bg: '#F5F1EA',
-  surface1: '#F5F1EA',
-  surface2: '#F5F1EA',
-  line1: '#D0CAC0',
-  line2: '#9F988D',
-  line3: '#2A2824',
-  accent: '#93B184',
-  accentSecondary: '#BBA079',
+  bg: '#FFFFFF',
+  surface1: '#F2F2F3',
+  surface2: '#F2F2F3',
+  line1: '#CECECF',
+  line2: '#CECECF',
+  line3: '#1B1C1F',
+  accent: '#1B1C1F',
+  accentSecondary: '#1B1C1F',
 } as const satisfies WaveGridPalette;
 
 export type WaveGridVariant = 'overlay' | 'compact';
@@ -122,10 +122,27 @@ function getDefaultDocument(): WaveGridPaletteDocument | undefined {
   return typeof document === 'undefined' ? undefined : document;
 }
 
+// three.js can't parse light-dark() or color-mix(), which the tokens use, so
+// let the browser work the colour out and read it back as one plain rgb() pixel.
+function readTokenAsRgb(root: Element, token: string): string {
+  const context = document.createElement('canvas').getContext('2d');
+  if (!context) return '';
+
+  const probe = document.createElement('span');
+  probe.style.color = `var(${token})`;
+  root.append(probe);
+  context.fillStyle = getComputedStyle(probe).color;
+  probe.remove();
+
+  context.fillRect(0, 0, 1, 1);
+  const [red, green, blue] = context.getImageData(0, 0, 1, 1).data;
+  return `rgb(${red}, ${green}, ${blue})`;
+}
+
 function getDefaultStyleReader(): WaveGridStyleReader | undefined {
   if (typeof getComputedStyle === 'undefined') return undefined;
 
-  return (element) => getComputedStyle(element as Element);
+  return (element) => ({ getPropertyValue: (token) => readTokenAsRgb(element as Element, token) });
 }
 
 export function resolveWaveGridPalette(

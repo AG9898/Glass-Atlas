@@ -126,7 +126,7 @@
     place-content: center;
     gap: 1rem;
     color: var(--color-text-muted);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.72rem;
     letter-spacing: 0.08em;
     text-align: center;

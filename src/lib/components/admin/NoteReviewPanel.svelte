@@ -111,7 +111,7 @@
   .review-state,
   .review-error {
     border: var(--line-thin) solid var(--color-line-2);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.68rem;
     font-weight: 600;
     letter-spacing: 0.06em;
@@ -133,7 +133,7 @@
     border: var(--line-thin) solid var(--color-line-2);
     background: var(--color-surface-1);
     color: var(--color-text);
-    font-family: 'Literata', Georgia, 'Times New Roman', serif;
+    font-family: var(--site);
     font-size: 0.92rem;
     line-height: 1.55;
     padding: 0.8rem;

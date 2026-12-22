@@ -543,7 +543,7 @@
   .checklist span,
   .section-heading p,
   .related-placeholder {
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     letter-spacing: 0.08em;
     text-transform: uppercase;
   }
@@ -621,7 +621,7 @@
   .editor-meta strong {
     overflow: hidden;
     color: var(--color-text-strong);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: clamp(1rem, 2vw, 1.35rem);
     line-height: 1;
     text-overflow: ellipsis;
@@ -739,7 +739,7 @@
     background: var(--color-surface-1);
     color: var(--color-text-strong);
     cursor: pointer;
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.72rem;
     letter-spacing: 0.08em;
     padding: 0.45rem 0.65rem;
@@ -766,7 +766,7 @@
   .inline-media-tools code {
     display: inline-block;
     margin-top: 0.35rem;
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.64rem;
     letter-spacing: 0;
     text-transform: none;
@@ -812,7 +812,7 @@
 
   .eyebrow {
     color: var(--color-text-muted);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.72rem;
     font-weight: 700;
     letter-spacing: 0.08em;

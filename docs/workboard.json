@@ -2574,7 +2574,7 @@
       "id": "POLISH-08A",
       "title": "New colours, fonts and theme switching",
       "description": "Replace the token block in src/app.css with the graphite system in styleguide section 2: base, topic and status colours, compatibility aliases for the old --color-* names, the three self-hosted fonts and the type rules. Use light-dark() with color-scheme and update src/app.html so .light or .dark is always set before first paint. Copy the woff2 files and licences from the mock-up. Restyle shared primitives in src/lib/components/ui and the ga-select classes to match. Pages keep their current layout in this task; they only take the new tokens.",
-      "status": "todo",
+      "status": "done",
       "priority": "critical",
       "group_id": "POLISH",
       "depends_on": [],

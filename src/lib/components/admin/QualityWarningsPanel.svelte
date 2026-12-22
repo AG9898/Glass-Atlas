@@ -69,7 +69,7 @@
   .quality-warnings .eyebrow {
     margin: 0 0 0.75rem;
     color: var(--color-warning);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.72rem;
     font-weight: 700;
     letter-spacing: 0.08em;
@@ -98,7 +98,7 @@
 
   .warning-label {
     color: var(--color-text-strong);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.7rem;
     font-weight: 700;
     letter-spacing: 0.06em;
@@ -114,7 +114,7 @@
 
   small {
     color: var(--color-text-muted);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.72rem;
   }
 </style>

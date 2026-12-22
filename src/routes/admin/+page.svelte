@@ -110,7 +110,7 @@
   .note-number,
   .status-badge,
   .published-date {
-    font-family: "Space Grotesk", "Inter", "Segoe UI", sans-serif;
+    font-family: var(--site);
     letter-spacing: 0.1em;
     text-transform: uppercase;
   }
@@ -130,7 +130,7 @@
 
   h1 {
     color: var(--color-text-strong);
-    font-family: "Space Grotesk", "Inter", "Segoe UI", sans-serif;
+    font-family: var(--his);
     font-size: clamp(2.5rem, 8vw, 5.5rem);
     letter-spacing: -0.04em;
     line-height: 0.95;
@@ -165,7 +165,7 @@
 
   .empty-state h2 {
     color: var(--color-text-strong);
-    font-family: "Space Grotesk", "Inter", "Segoe UI", sans-serif;
+    font-family: var(--his);
     font-size: clamp(1.75rem, 4vw, 3rem);
     line-height: 1;
   }
@@ -212,14 +212,14 @@
 
   .note-title-block h2 {
     color: var(--color-text-strong);
-    font-family: "Space Grotesk", "Inter", "Segoe UI", sans-serif;
+    font-family: var(--his);
     font-size: clamp(1.35rem, 2vw, 2rem);
     line-height: 1.1;
   }
 
   .note-title-block p {
     color: var(--color-text-muted);
-    font-family: "Space Grotesk", "Inter", "Segoe UI", sans-serif;
+    font-family: var(--site);
     font-size: 0.8rem;
   }
 
@@ -244,7 +244,7 @@
 
   .index-state strong,
   .index-state span {
-    font-family: "Space Grotesk", "Inter", "Segoe UI", sans-serif;
+    font-family: var(--site);
     letter-spacing: 0.08em;
     text-transform: uppercase;
   }

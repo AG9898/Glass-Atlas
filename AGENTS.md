@@ -512,3 +512,6 @@ Free models share one daily request cap across the whole site (50, or 1,000 once
 
 ### 2026-12-22 — The author's `.env.local` points at the production database
 Checked by comparing citation totals with the live site: they match, so there is no separate dev branch in local use. Anything run locally (`npm run dev`, scripts, migrations) reads and writes live data. Never create, edit or delete notes while testing, add only additive migrations, delete any chat messages a test creates, and never print or `source` the file.
+
+### 2026-12-22 — `light-dark()` tokens follow the nearest `color-scheme`, and the build rewrites them
+A custom property holding `light-dark(...)` is resolved on each element that uses it, so any `color-scheme` set below `<html>` (the old `select` rule did this) ignores a saved theme. `getPropertyValue('--ink')` returns the unresolved text, so canvas and WebGL code must read the computed `color` of an element instead. Tailwind's production build keeps `light-dark()` and adds plain fallbacks for `color-mix()`; check `build/client` after changing tokens.

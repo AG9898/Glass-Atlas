@@ -496,7 +496,7 @@
     margin: 0 0 0.5rem;
     padding: 0 1rem;
     color: var(--color-text-muted);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.6rem;
     font-weight: 600;
     letter-spacing: 0.12em;
@@ -537,7 +537,7 @@
 
   .sidebar-left__note-title {
     color: var(--color-text-strong);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--his);
     font-size: 0.72rem;
     font-weight: 600;
     line-height: 1.3;
@@ -554,7 +554,7 @@
 
   .sidebar-left__note-tags {
     color: var(--color-text-muted);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.6rem;
     font-weight: 500;
     letter-spacing: 0.06em;
@@ -593,7 +593,7 @@
   .eyebrow {
     margin: 0;
     color: var(--color-text-muted);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.72rem;
     font-weight: 600;
     letter-spacing: 0.1em;
@@ -603,7 +603,7 @@
   .note-title {
     margin: 0;
     color: var(--color-text-strong);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--his);
     font-size: clamp(2rem, 4vw, 3.25rem);
     font-weight: 700;
     line-height: 1;
@@ -619,7 +619,7 @@
   .note-date,
   .note-series {
     color: var(--color-text-muted);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.72rem;
     font-weight: 600;
     letter-spacing: 0.08em;
@@ -640,7 +640,7 @@
   .tag-badge {
     border: var(--line-thin) solid var(--color-line-2);
     color: var(--color-text-muted);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.65rem;
     font-weight: 600;
     letter-spacing: 0.08em;
@@ -652,7 +652,7 @@
     margin: 0;
     border-left: var(--line-strong) solid var(--color-accent-700);
     color: var(--color-text);
-    font-family: 'Literata', Georgia, serif;
+    font-family: var(--his);
     font-size: 1.15rem;
     font-style: italic;
     line-height: 1.6;
@@ -669,7 +669,7 @@
   .note-body :global(h3),
   .note-body :global(h4) {
     color: var(--color-text-strong);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--his);
     font-weight: 700;
     line-height: 1.15;
     margin: 2.5rem 0 0.75rem;
@@ -682,7 +682,7 @@
 
   .note-body :global(p) {
     color: var(--color-text);
-    font-family: 'Literata', Georgia, serif;
+    font-family: var(--his);
     font-size: 1.125rem;
     line-height: 1.75;
     margin: 0 0 1.25rem;
@@ -702,7 +702,7 @@
     background: var(--color-surface-2);
     border: var(--line-thin) solid var(--color-line-1);
     border-radius: 0;
-    font-family: 'Fira Code', 'Cascadia Code', 'Courier New', monospace;
+    font-family: var(--code);
     font-size: 0.88em;
     padding: 0.1em 0.35em;
   }
@@ -721,7 +721,7 @@
   .note-body :global(blockquote) {
     border-left: var(--line-strong) solid var(--color-accent-700);
     color: var(--color-text-muted);
-    font-family: 'Literata', Georgia, serif;
+    font-family: var(--his);
     font-style: italic;
     margin: 1.5rem 0;
     padding-left: 1.25rem;
@@ -730,7 +730,7 @@
   .note-body :global(ul),
   .note-body :global(ol) {
     color: var(--color-text);
-    font-family: 'Literata', Georgia, serif;
+    font-family: var(--his);
     font-size: 1.125rem;
     line-height: 1.75;
     margin: 0 0 1.25rem;
@@ -758,7 +758,7 @@
   .note-body :global(th) {
     background: var(--color-surface-1);
     color: var(--color-text-strong);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-weight: 600;
   }
 
@@ -794,7 +794,7 @@
   .note-body :global(.inline-media__caption) {
     margin-top: 0.65rem;
     color: var(--color-text-muted);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.7rem;
     font-weight: 600;
     letter-spacing: 0.08em;
@@ -843,7 +843,7 @@
   .sidebar-right__section-label {
     margin: 0 0 0.75rem;
     color: var(--color-text-muted);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.6rem;
     font-weight: 600;
     letter-spacing: 0.12em;
@@ -877,12 +877,12 @@
   }
 
   .sidebar-right__related-link:hover .sidebar-right__related-title {
-    color: var(--color-accent-700);
+    text-decoration: underline;
   }
 
   .sidebar-right__related-title {
     color: var(--color-text-strong);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--his);
     font-size: 0.72rem;
     font-weight: 600;
     line-height: 1.3;
@@ -896,7 +896,7 @@
 
   .sidebar-right__related-date {
     color: var(--color-text-muted);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.6rem;
     font-weight: 500;
     letter-spacing: 0.06em;
@@ -918,7 +918,7 @@
 
   .sidebar-right__cite-key {
     color: var(--color-text-muted);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.58rem;
     font-weight: 600;
     letter-spacing: 0.1em;
@@ -928,7 +928,7 @@
   .sidebar-right__cite-value {
     margin: 0;
     color: var(--color-text);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.68rem;
     font-weight: 500;
     line-height: 1.4;
@@ -936,7 +936,7 @@
   }
 
   .sidebar-right__cite-mono {
-    font-family: 'Fira Code', 'Cascadia Code', 'Courier New', monospace;
+    font-family: var(--code);
     font-size: 0.64rem;
   }
 

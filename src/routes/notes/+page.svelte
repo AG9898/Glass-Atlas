@@ -230,7 +230,7 @@
   .eyebrow {
     margin: 0 0 0.75rem;
     color: var(--color-text-muted);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.72rem;
     font-weight: 600;
     letter-spacing: 0.1em;
@@ -245,7 +245,7 @@
 
   h1 {
     color: var(--color-text-strong);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--his);
     font-size: clamp(2.5rem, 8vw, 5.5rem);
     font-weight: 700;
     letter-spacing: -0.03em;
@@ -267,7 +267,7 @@
 
   .filter-label {
     color: var(--color-text-muted);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.65rem;
     font-weight: 600;
     letter-spacing: 0.1em;
@@ -280,7 +280,7 @@
     border-radius: 0;
     background: transparent;
     color: var(--color-text-strong);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.8rem;
     font-weight: 500;
     padding: 0.35rem 0;
@@ -302,7 +302,7 @@
     border-bottom: var(--line-std) solid var(--color-line-3) !important;
     border-radius: 0 !important;
     background: transparent !important;
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.8rem;
     font-weight: 500;
     padding: 0.35rem 0 !important;
@@ -316,7 +316,7 @@
     background: transparent;
     color: var(--color-text-strong);
     cursor: pointer;
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.72rem;
     font-weight: 600;
     letter-spacing: 0.1em;
@@ -339,7 +339,7 @@
 
   .empty-state h2 {
     color: var(--color-text-strong);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--his);
     font-size: clamp(1.75rem, 4vw, 3rem);
     line-height: 1;
   }

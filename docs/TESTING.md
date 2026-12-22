@@ -93,6 +93,9 @@ Verify, in light and dark, at 360, 390, 768, 1024 and 1440 wide:
 
 - Compare each page with the approved mock-up in `reference/UI/redesign-2026-12/combined/` at the same widths. Its `screenshots/` folder has reference images.
 - Check contrast on tints **and overlaps** in both themes, inside and outside the chat pane: 4.5:1 or better.
+- After a token or theme change, check a saved theme against the opposite system setting (both ways), no saved theme, and scripts turned off. Run it on `npm run build` + `npm run preview` as well, since the build rewrites the CSS. Record the page background from the first frames to prove there is no flash.
+- Check states as well as text: hover, focus, selected and highlighted options, and selected text in the Markdown editor. A state can vanish when two tokens share a colour.
+- Playwright without its browsers works with the installed Chrome: `chromium.launch({ executablePath: '/usr/bin/google-chrome' })`.
 - Check pane layouts with one, two, three and more than seven notes, with no links, and with every note linked, not only with today's notes.
 - Unit-test the pure parts: topic colour, layout matching for all 51 link patterns, note ordering, component parsing and checking (valid, malformed, unknown ids, out of range, marker split across chunks), history trimming, follow-up detection and expiry.
 - `npm run chat:audit` is the fixed question set for answer quality. It uses real model requests against a shared daily cap, so run it once per chat change, never in CI.

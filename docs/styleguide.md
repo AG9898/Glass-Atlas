@@ -90,17 +90,19 @@ Admin pages and older components use the `--color-*` names. They stay as aliases
 | `--color-accent-100`, `-300` and the `accent2` equivalents | `--well` |
 | `--color-accent-500`, `-700`, `-900` and the `accent2` equivalents | `--ink` |
 
-Any rule that puts text on an accent fill must be checked after the change, since accent fills are now ink.
+Accent fills are ink, so text on one is `--page`. `-100` and `-300` are the same colour as the surfaces, so they can't mark a state on a `--well` background: use ink, weight or an underline.
 
 ### 2.5 Theme switching
 
 - `light-dark()` with `color-scheme` picks the value, so each token is written once.
 - `src/app.html` puts `.light` or `.dark` on `<html>` before first paint, from `localStorage('ga-theme')`, then the system setting. With no script, `prefers-color-scheme` decides.
 - `:root.light` and `:root.dark` set `color-scheme`, so a saved choice beats the system setting both ways.
+- Never set `color-scheme` on anything below `<html>`. `light-dark()` follows the nearest one, so the element would ignore a saved theme.
+- Script that needs a real colour (canvas, WebGL) can't read a token with `getPropertyValue`: it returns the `light-dark(...)` text. Put the token on an element's `color` and read that.
 
 ### 2.6 Type
 
-Self-hosted `woff2`, `font-display: swap`. Files and licences are in the mock-up's `fonts/`.
+Self-hosted `woff2`, `font-display: swap`. Files and licences are in `static/fonts/`; the `@font-face` rules are at the top of `src/app.css`. Use the tokens below, never a family name.
 
 | Token | Family | Use |
 |---|---|---|
@@ -153,8 +155,10 @@ A thin rule, then **How it works** and any small links. How it works is not in t
 
 - Filled button: `--ink` background, `--page` text, 600 weight. Hover underlines.
 - Outline button: 1px border. Hover inverts inside the chat and thickens elsewhere.
+- Delete button: outline in `--color-error`. Hover fills it, with `--page` text.
+- Shared classes: `.ga-btn` with `-primary`, `-ghost`, `-accent` (outline on `--well`) and `-danger`; `.ga-input`; `.ga-select-*`; `.ga-dialog-*`, all in `src/app.css`.
 - Focus: 3px solid outline in the current text colour, offset 3px. Never remove it.
-- Search and select on Notes: borderless with a 3px ink underline.
+- Text fields and selects: borderless with a 3px ink underline. In an open select, the highlighted option is ink with `--page` text and the chosen one is bold with a check mark.
 
 ### 3.5 Map
 

@@ -362,7 +362,7 @@
     background: transparent;
     color: var(--color-text-strong);
     padding: 0.35rem 0.55rem;
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.62rem;
     font-weight: 600;
     letter-spacing: 0.09em;
@@ -476,7 +476,7 @@
 
   :global(.full-graph-node-label) {
     fill: var(--color-text-strong);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 12px;
     font-weight: 600;
     pointer-events: none;
@@ -486,7 +486,7 @@
     margin: 0;
     padding: 2rem;
     color: var(--color-text-muted);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.72rem;
     letter-spacing: 0.08em;
     text-transform: uppercase;

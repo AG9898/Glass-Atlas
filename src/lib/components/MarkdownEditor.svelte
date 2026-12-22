@@ -159,7 +159,7 @@
     border-bottom: var(--line-thin) solid var(--color-line-1);
     padding: 0.75rem 1rem;
     color: var(--color-text-muted);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.6875rem;
     font-weight: 600;
     letter-spacing: 0.08em;
@@ -188,7 +188,7 @@
     min-height: 24rem;
     background: transparent;
     color: var(--color-text);
-    font-family: 'Literata', Georgia, 'Times New Roman', serif;
+    font-family: var(--his);
     font-size: 1rem;
     line-height: 1.65;
   }
@@ -199,7 +199,7 @@
   }
 
   .markdown-editor__body :global(.cm-scroller) {
-    font-family: 'Literata', Georgia, 'Times New Roman', serif;
+    font-family: var(--his);
   }
 
   .markdown-editor__body :global(.cm-content) {
@@ -212,11 +212,22 @@
     padding: 0;
   }
 
+  /* CodeMirror draws its own cursor, black in both themes by default. */
+  .markdown-editor__body :global(.cm-editor .cm-cursor) {
+    border-left-color: var(--ink);
+  }
+
+  /* CodeMirror's syntax colours are made for white pages only, so Markdown
+     marks take the text colour; headings, bold and links keep their style. */
+  .markdown-editor__body :global(.cm-line span:not(.cm-placeholder)) {
+    color: inherit;
+  }
+
   .markdown-editor__body :global(.cm-gutters) {
     border-right: var(--line-thin) solid var(--color-line-1);
     background: color-mix(in srgb, var(--color-surface-1) 72%, transparent);
     color: var(--color-text-muted);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.6875rem;
   }
 
@@ -226,25 +237,28 @@
 
   .markdown-editor__body :global(.cm-activeLine),
   .markdown-editor__body :global(.cm-activeLineGutter) {
-    background: color-mix(in srgb, var(--color-accent-100) 58%, transparent);
+    background: color-mix(in srgb, var(--ink) 6%, transparent);
   }
 
+  /* The long selector is needed to beat CodeMirror's own focused selection
+     colour, which is pale in both themes and hides pale text in dark. */
   .markdown-editor__body :global(.cm-selectionBackground),
-  .markdown-editor__body :global(.cm-focused .cm-selectionBackground),
+  .markdown-editor__body
+    :global(.cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground),
   .markdown-editor__body :global(.cm-content ::selection) {
-    background: color-mix(in srgb, var(--color-accent-300) 72%, transparent);
+    background: color-mix(in srgb, var(--ink) 22%, transparent);
   }
 
   .markdown-editor__body :global(.cm-placeholder) {
     color: var(--color-text-muted);
-    font-family: 'Literata', Georgia, 'Times New Roman', serif;
+    font-family: var(--his);
   }
 
   /* ── Preview pane ───────────────────────────────────────────────────────── */
   .markdown-editor__preview {
     overflow-y: auto;
     padding: 1rem 1.25rem;
-    font-family: 'Literata', Georgia, 'Times New Roman', serif;
+    font-family: var(--his);
     font-size: 1rem;
     line-height: 1.65;
     color: var(--color-text);
@@ -258,7 +272,7 @@
   .markdown-editor__preview :global(h4),
   .markdown-editor__preview :global(h5),
   .markdown-editor__preview :global(h6) {
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--his);
     font-weight: 600;
     color: var(--color-text-strong);
     margin: 1.25em 0 0.5em;
@@ -301,7 +315,7 @@
   }
 
   .markdown-editor__preview :global(blockquote) {
-    border-left: var(--line-strong) solid var(--color-accent-300);
+    border-left: var(--line-strong) solid var(--line);
     margin: 0 0 0.875em;
     padding: 0.5em 1em;
     color: var(--color-text-muted);
@@ -312,7 +326,7 @@
     background: color-mix(in srgb, var(--color-surface-1) 80%, transparent);
     border: var(--line-thin) solid var(--color-line-1);
     padding: 0.1em 0.35em;
-    font-family: 'Space Grotesk', monospace;
+    font-family: var(--code);
     font-size: 0.875em;
   }
 
@@ -355,7 +369,7 @@
 
   .markdown-editor__preview :global(th) {
     background: color-mix(in srgb, var(--color-surface-1) 60%, transparent);
-    font-family: 'Space Grotesk', sans-serif;
+    font-family: var(--site);
     font-size: 0.75em;
     font-weight: 600;
     letter-spacing: 0.06em;
@@ -389,7 +403,7 @@
   .markdown-editor__preview :global(.inline-media__caption) {
     margin-top: 0.5rem;
     color: var(--color-text-muted);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.68rem;
     letter-spacing: 0.06em;
     text-transform: uppercase;
@@ -415,7 +429,7 @@
   /* Preview error notice */
   .markdown-editor__preview :global(.preview-error) {
     color: var(--color-error);
-    font-family: 'Space Grotesk', sans-serif;
+    font-family: var(--site);
     font-size: 0.8125rem;
     padding: 0.5em 0;
   }

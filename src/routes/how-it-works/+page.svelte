@@ -154,7 +154,7 @@
   .eyebrow {
     margin: 0 0 0.75rem;
     color: var(--color-text-muted);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.72rem;
     font-weight: 600;
     letter-spacing: 0.1em;
@@ -164,7 +164,7 @@
   h1 {
     margin: 0 0 1.25rem;
     color: var(--color-text-strong);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--his);
     font-size: clamp(2.25rem, 6vw, 3.75rem);
     font-weight: 700;
     letter-spacing: -0.03em;
@@ -175,7 +175,7 @@
     margin: 0;
     max-width: 60ch;
     color: var(--color-text);
-    font-family: 'Literata', Georgia, serif;
+    font-family: var(--his);
     font-size: 1.2rem;
     line-height: 1.65;
   }
@@ -192,7 +192,7 @@
   h2 {
     margin: 0 0 1rem;
     color: var(--color-text-strong);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--his);
     font-size: clamp(1.5rem, 3vw, 2rem);
     font-weight: 600;
     letter-spacing: -0.01em;
@@ -202,7 +202,7 @@
     margin: 0 0 1rem;
     max-width: 68ch;
     color: var(--color-text);
-    font-family: 'Literata', Georgia, serif;
+    font-family: var(--his);
     font-size: 1.05rem;
     line-height: 1.7;
   }
@@ -232,7 +232,7 @@
 
   .blueprint-panel__label {
     color: var(--color-text-muted);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.68rem;
     font-weight: 600;
     letter-spacing: 0.1em;
@@ -264,7 +264,7 @@
 
   .stack-row dt {
     color: var(--color-text-muted);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.7rem;
     font-weight: 600;
     letter-spacing: 0.08em;
@@ -274,7 +274,7 @@
   .stack-row dd {
     margin: 0;
     color: var(--color-text);
-    font-family: 'Literata', Georgia, serif;
+    font-family: var(--his);
     font-size: 0.98rem;
     line-height: 1.55;
   }
@@ -302,7 +302,7 @@
 
   .arch-step-num {
     color: var(--color-text-muted);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.85rem;
     font-weight: 600;
     letter-spacing: 0.05em;
@@ -311,7 +311,7 @@
   .arch-step-title {
     margin: 0 0 0.35rem;
     color: var(--color-text-strong);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.95rem;
     font-weight: 600;
   }
@@ -319,7 +319,7 @@
   .arch-steps p {
     margin: 0;
     color: var(--color-text);
-    font-family: 'Literata', Georgia, serif;
+    font-family: var(--his);
     font-size: 0.98rem;
     line-height: 1.6;
   }
@@ -341,7 +341,7 @@
   .hiw-footer p {
     margin: 0;
     color: var(--color-text-muted);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.85rem;
   }
 

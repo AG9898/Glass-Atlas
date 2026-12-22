@@ -239,7 +239,7 @@
   .hero-eyebrow {
     margin: 0;
     color: var(--color-text-muted);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.72rem;
     font-weight: 600;
     letter-spacing: 0.1em;
@@ -254,7 +254,7 @@
 
   h1 {
     color: var(--color-text-strong);
-    font-family: 'Literata', Georgia, 'Times New Roman', serif;
+    font-family: var(--his);
     font-size: clamp(2.2rem, 5.2vw, 4.6rem);
     font-weight: 500;
     letter-spacing: -0.02em;
@@ -297,7 +297,7 @@
 
   .stat-value {
     color: var(--color-text-strong);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: clamp(1.2rem, 2.4vw, 2rem);
     font-weight: 700;
     line-height: 1;
@@ -306,7 +306,7 @@
 
   .stat-label {
     color: var(--color-text-muted);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.66rem;
     font-weight: 600;
     letter-spacing: 0.09em;
@@ -359,7 +359,7 @@
   .latest-eyebrow {
     margin-bottom: 0.6rem;
     color: var(--color-text-muted);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.72rem;
     font-weight: 600;
     letter-spacing: 0.1em;
@@ -368,7 +368,7 @@
 
   h2 {
     color: var(--color-text-strong);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--his);
     font-size: clamp(2rem, 5.4vw, 4rem);
     font-weight: 700;
     letter-spacing: -0.03em;

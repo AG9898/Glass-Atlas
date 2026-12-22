@@ -635,7 +635,7 @@
   }
 
   .ga-chat--expanded {
-    box-shadow: 0 24px 80px rgb(16 16 14 / 35%);
+    box-shadow: none;
   }
 
   /*
@@ -650,12 +650,12 @@
     position: fixed;
     inset: 0;
     z-index: 50;
-    background: rgb(16 16 14 / 60%);
+    background: color-mix(in srgb, var(--night) 60%, transparent);
   }
 
   .ga-chat__label {
     margin: 0;
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.68rem;
     font-weight: 600;
     letter-spacing: 0.1em;
@@ -702,7 +702,7 @@
     border-radius: 0;
     background: var(--color-surface-2);
     color: var(--color-text);
-    font-family: 'Literata', Georgia, 'Times New Roman', serif;
+    font-family: var(--site);
     font-size: 0.92rem;
     line-height: 1.4;
     text-align: left;
@@ -720,7 +720,7 @@
   }
 
   .ga-chat__suggestion-eyebrow {
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.6rem;
     font-weight: 600;
     letter-spacing: 0.1em;
@@ -746,7 +746,7 @@
 
   .ga-chat__message-label {
     margin: 0;
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.64rem;
     letter-spacing: 0.1em;
     text-transform: uppercase;
@@ -837,7 +837,7 @@
     display: block;
     margin: 0 0 0.35rem;
     color: var(--color-accent-700);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--his);
     font-size: 0.85rem;
     font-weight: 600;
     text-decoration: underline;
@@ -846,6 +846,7 @@
 
   .ga-chat__source-snippet {
     margin: 0;
+    font-family: var(--his);
     color: var(--color-text);
     font-size: 0.88rem;
     line-height: 1.55;
@@ -857,7 +858,7 @@
     border-top: var(--line-thin) solid var(--color-line-2);
     border-bottom: var(--line-thin) solid var(--color-line-2);
     color: var(--color-error);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.72rem;
     font-weight: 600;
     letter-spacing: 0.08em;
@@ -893,7 +894,7 @@
     border-bottom: var(--line-std) solid var(--color-line-3);
     background: transparent;
     color: var(--color-text-strong);
-    font-family: 'Literata', Georgia, 'Times New Roman', serif;
+    font-family: var(--site);
     font-size: 1rem;
     line-height: 1.5;
     padding: 0.4rem 0;
@@ -903,11 +904,6 @@
     color: var(--color-text-muted);
   }
 
-  .ga-chat__input:focus-visible {
-    outline: none;
-    border-bottom-color: var(--color-accent-700);
-  }
-
   .ga-chat__submit {
     min-height: 2.5rem;
     padding: 0.5rem 0.9rem;
@@ -915,7 +911,7 @@
     border-radius: 0;
     background: var(--color-accent-100);
     color: var(--color-text-strong);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.7rem;
     font-weight: 600;
     letter-spacing: 0.09em;

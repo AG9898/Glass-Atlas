@@ -99,7 +99,7 @@
   .note-date,
   .tag-badge,
   .read-link {
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     letter-spacing: 0.08em;
     text-transform: uppercase;
   }
@@ -159,7 +159,7 @@
   .note-title {
     margin: 0;
     color: var(--color-text-strong);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--his);
     font-size: clamp(1.35rem, 2.5vw, 2rem);
     font-weight: 700;
     letter-spacing: -0.02em;
@@ -172,7 +172,7 @@
   }
 
   .note-title a:hover {
-    color: var(--color-accent-700);
+    text-decoration: underline;
   }
 
   .note-title a:focus-visible {
@@ -183,7 +183,7 @@
   .note-excerpt {
     margin: 0;
     color: var(--color-text);
-    font-family: 'Literata', Georgia, serif;
+    font-family: var(--his);
     font-size: 1rem;
     line-height: 1.65;
     overflow-wrap: break-word;

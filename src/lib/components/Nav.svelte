@@ -15,16 +15,8 @@
   let navRoot: HTMLElement | null = $state(null);
 
   onMount(() => {
-    // Read persisted preference or system preference
-    const stored = localStorage.getItem('ga-theme');
-    if (stored === 'dark') {
-      isDark = true;
-    } else if (stored === 'light') {
-      isDark = false;
-    } else {
-      isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    }
-    applyTheme(isDark);
+    // src/app.html has already put .light or .dark on <html>
+    isDark = document.documentElement.classList.contains('dark');
   });
 
   $effect(() => {
@@ -41,20 +33,15 @@
     return () => observer.disconnect();
   });
 
-  function applyTheme(dark: boolean) {
-    if (dark) {
-      document.documentElement.classList.add('dark');
-      document.documentElement.classList.remove('light');
-    } else {
-      document.documentElement.classList.remove('dark');
-      document.documentElement.classList.add('light');
-    }
-  }
-
   function commitThemeChange(next: boolean) {
     isDark = next;
-    localStorage.setItem('ga-theme', next ? 'dark' : 'light');
-    applyTheme(next);
+    document.documentElement.classList.toggle('dark', next);
+    document.documentElement.classList.toggle('light', !next);
+    try {
+      localStorage.setItem('ga-theme', next ? 'dark' : 'light');
+    } catch {
+      // Storage is blocked: the choice still applies until the next full load.
+    }
   }
 
   // Wipes the new theme in left-to-right via the View Transitions API (same clip-path
@@ -186,7 +173,7 @@
     z-index: 40;
     border-bottom: 2px solid var(--color-line-3);
     background: var(--color-bg);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
   }
 
   /* Top utility row */
@@ -268,12 +255,7 @@
     color: var(--color-text-strong);
     text-decoration: none;
     white-space: nowrap;
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
-    transition: color 120ms ease;
-  }
-
-  .ga-nav__logo:hover {
-    color: var(--color-accent-700);
+    font-family: var(--his);
   }
 
   /* Right controls */

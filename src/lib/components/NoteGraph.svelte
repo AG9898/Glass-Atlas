@@ -321,7 +321,7 @@
     margin: 0;
     padding: 0.5rem 1rem;
     color: var(--color-text-muted);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.6rem;
     font-weight: 500;
     letter-spacing: 0.06em;

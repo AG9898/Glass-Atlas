@@ -80,8 +80,8 @@ Bits components must follow [styleguide.md](styleguide.md) without deviation.
 Hard constraints:
 
 - `0px` radius only.
-- Border hierarchy: `1px / 2px / 4px`.
-- Matcha/sage single-accent discipline.
+- Outline controls have a 1px border; fields and selects have a 3px ink underline.
+- No accent colour: filled states are `--ink` with `--page` text. Tints belong to notes only.
 - Row-first feed patterns for note browsing.
 - No shadow-based depth; use line and tonal stacking.
 
@@ -143,7 +143,7 @@ Don’t:
 
 - Introduce a second component primitive library for overlapping components.
 - Re-implement standard primitives (dialog/select/menu) without explicit justification.
-- Break styleguide constraints (radius, borders, accent discipline).
+- Break styleguide constraints (radius, borders, colour use).
 - Add ad-hoc one-off control logic in route files when a reusable wrapper is appropriate.
 
 ---

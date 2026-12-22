@@ -50,7 +50,7 @@
   .node-view-page__eyebrow {
     margin: 0 0 0.45rem;
     color: var(--color-text-muted);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--site);
     font-size: 0.68rem;
     font-weight: 600;
     letter-spacing: 0.12em;
@@ -60,7 +60,7 @@
   h1 {
     margin: 0;
     color: var(--color-text-strong);
-    font-family: 'Space Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    font-family: var(--his);
     font-size: clamp(2.4rem, 5vw, 4.5rem);
     line-height: 0.95;
     letter-spacing: -0.035em;
@@ -71,7 +71,7 @@
     margin: 0;
     max-width: 52rem;
     color: var(--color-text);
-    font-family: 'Literata', Georgia, serif;
+    font-family: var(--his);
     font-size: clamp(1rem, 1.5vw, 1.2rem);
     line-height: 1.65;
   }

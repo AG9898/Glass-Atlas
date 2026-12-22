@@ -58,6 +58,17 @@ export type PublishedNoteCatalogEntry = {
   publishedAt: Date | null;
 };
 
+/** A published note's text and facts, for code that reads notes on the server. */
+export type PublishedNoteText = {
+  slug: string;
+  title: string;
+  body: string;
+  takeaway: string | null;
+  category: string | null;
+  /** Null when no date was recorded. Never the creation date, unlike in the catalog. */
+  publishedAt: Date | null;
+};
+
 export type CreateNoteInput = {
   slug: string;
   title: string;
@@ -322,6 +333,22 @@ export async function getOutlinks(
   return links.map((link) => ({ link, note: noteBySlug.get(link.targetSlug) ?? null }));
 }
 
+/** Every published note with its text, newest first. Bodies must never leave the server. */
+export async function listPublishedNoteTexts(): Promise<PublishedNoteText[]> {
+  return db
+    .select({
+      slug: notes.slug,
+      title: notes.title,
+      body: notes.body,
+      takeaway: notes.takeaway,
+      category: notes.category,
+      publishedAt: notes.publishedAt,
+    })
+    .from(notes)
+    .where(eq(notes.status, 'published'))
+    .orderBy(desc(sql`coalesce(${notes.publishedAt}, ${notes.createdAt})`));
+}
+
 /**
  * Returns the links between published notes, newest source note first, with the author's words around
  * each one. Read from the note bodies as they are now, not from `note_links`, which has no sentence and
@@ -330,12 +357,7 @@ export async function getOutlinks(
  * `preview` adds one note as if it were published. Only the admin draft preview may pass a draft.
  */
 export async function getNoteConnections(preview?: ConnectableNote): Promise<NoteConnection[]> {
-  const published = await db
-    .select({ slug: notes.slug, title: notes.title, body: notes.body })
-    .from(notes)
-    .where(eq(notes.status, 'published'))
-    .orderBy(desc(sql`coalesce(${notes.publishedAt}, ${notes.createdAt})`));
-
+  const published = await listPublishedNoteTexts();
   if (!preview) return findNoteConnections(published);
   return findNoteConnections([preview, ...published.filter(({ slug }) => slug !== preview.slug)]);
 }

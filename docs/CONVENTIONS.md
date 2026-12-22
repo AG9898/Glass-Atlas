@@ -52,6 +52,7 @@ src/
         openrouter.ts  — OpenRouter adapter (OpenAI-compatible interface)
       embeddings.ts    — embed on note create/update
       chat.ts          — embedding search + prompt assembly
+      chat-components.ts — checks the component a model picks and fills it in from the notes
       note-page.ts     — everything the note page shows; the only check on who sees a draft
       personality.ts   — personality block (source of truth)
     components/
@@ -71,6 +72,7 @@ src/
       note-taxonomy.ts    — canonical category list
       wiki-links.ts       — parseWikiLinks, renderWikiLinks, remarkWikiLinks, stripWikiLinks (client-safe, server-safe)
       note-markdown.ts    — shared Markdown steps and section ids (client-safe)
+      chat-components.ts  — types for the components in an answer (client-safe)
       note-connections.ts — findNoteConnections: linking words, sentence and section (client-safe)
       markdown-preview.ts — renderPreview / renderPreviewSync (client-safe preview transform)
   routes/
@@ -181,19 +183,19 @@ For `POST /api/chat`, keep the request flow ordered as:
 
 **Shared conversation state** — home, `/ask` and note pages use one client-side conversation store. It loads from `GET /api/chat` in the browser after the page has rendered, never in a server `load`, so a cold database can't delay a page. Don't keep a second copy of messages in component state or in browser storage.
 
-**Phase 8 contracts** — defined once, in [ARCHITECTURE.md](ARCHITECTURE.md): history limits and follow-ups under "Follow-ups and the open note", what is saved and when it is deleted under "Conversations", and event order and component fields under "Phase 8 Target". Follow them exactly and don't restate the numbers elsewhere. Rules that are easy to break:
+**Phase 8 contracts** — defined once, in [ARCHITECTURE.md](ARCHITECTURE.md): history limits and follow-ups under "Follow-ups and the open note", what is saved and when it is deleted under "Conversations", component fields and limits under "Answer components", and event order under "Phase 8 Target". Follow them exactly and don't restate the numbers elsewhere. Rules that are easy to break:
 
 - Never choose between two searches by comparing their distances if one had note titles added to its query: titles make every question look like a match. Judge by the question alone.
 - Earlier answers are never evidence. Send them as earlier turns, and keep all evidence in the last message.
 - An unknown `noteSlug` and a draft's must look the same in the response, the logs and the saved message. Look the note up with `getOpenNote()` only.
 - Client code never sends history, a conversation ID, quotes or titles to the server.
-- Model output is untrusted input. Only `src/lib/server/chat-components.ts` turns it into something the client renders, and nothing from the model is rendered as HTML.
+- Model output is untrusted input. Only `src/lib/server/chat-components.ts` turns it into something the client renders, and nothing from the model is rendered as HTML. The model picks from ids it was given; anything it could state itself (a title, date, quote or link) must come from the notes. Reasons in its errors are fixed words, never the model's text or a parser's message, which quotes it.
 - Never log message text, at any level. Log the reason and the counts. Error messages can carry it too: use `describeError()` for anything thrown on the chat path, because Drizzle puts query parameters in its errors, and `readProviderError()` for OpenRouter replies, because refusals can quote the visitor.
 - Return every kind of chat answer through the route's `reply()`. It saves the answer once it is finished, and only then.
 - Never add a second model request to a visitor's message.
 - Never run a database query on a fixed timer. Deletion is scheduled only while there is something to delete, and only in `src/lib/server/db/chat-messages.ts`.
 - Topic colour, pane layout and note order come from `src/lib/utils/note-panes.ts`. Don't write a second mapping, place a pane by hand, or edit the generated `map-layouts.ts`. Draw a note's glass with `NotePane.svelte`, and a map of linked notes with `PaneMap.svelte`.
-- The words, sentence and section of a link come from `getNoteConnections()`. Don't find sentences or make section ids anywhere else: `renderMarkdown()` and the connections share `noteMarkdown` in `src/lib/utils/note-markdown.ts`, so a step that changes what a note's text or headings say goes there.
+- The words, sentence and section of a link come from `getNoteConnections()`. Don't write a second way to find sentences (`sentenceStarts()` in `note-connections.ts`) or make section ids anywhere else: `renderMarkdown()` and the connections share `noteMarkdown` in `src/lib/utils/note-markdown.ts`, so a step that changes what a note's text or headings say goes there.
 
 **Auth session** — read from `event.locals.session` (set by `hooks.server.ts`). Never read cookies manually in load functions or endpoints.
 

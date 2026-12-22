@@ -1,5 +1,5 @@
 // Finds the links between notes and the author's words around each one. Client-safe and pure.
-import { noteMarkdown, readText, type NoteNode, type TextSpan } from './note-markdown';
+import { parseNote, readText, type NoteNode, type TextSpan } from './note-markdown';
 
 /** A link from one published note to another. Fits `NoteLink` in note-panes.ts. */
 export type NoteConnection = {
@@ -25,12 +25,8 @@ export function findNoteConnections(notes: readonly ConnectableNote[]): NoteConn
   const noteTitles = new Map(notes.map(({ slug, title }) => [slug, title]));
   return notes.flatMap(({ slug, body }) => {
     if (!body.includes('[[')) return []; // saves parsing the note
-    const tree = noteMarkdown.runSync(noteMarkdown.parse(body), {
-      value: body,
-      data: { noteTitles },
-    });
     const found = new Map<string, NoteConnection>();
-    collect(tree as NoteNode, null, slug, found);
+    collect(parseNote(body, noteTitles), null, slug, found);
     return [...found.values()];
   });
 }
@@ -71,10 +67,16 @@ function collect(
 const sentences = new Intl.Segmenter('en', { granularity: 'sentence' });
 const ABBREVIATION = /(?:^|[\s("'“‘])(?:[Ee]\.g|[Ii]\.e|vs|cf|Mr|Mrs|Ms|Dr)\.\s*$/;
 
+/** Where each sentence begins in text from `readText()`. */
+export function sentenceStarts(text: string, spans: TextSpan[]): number[] {
+  return [...sentences.segment(text)]
+    .map(({ index }) => index)
+    .filter((index) => startsSentence(text, spans, index));
+}
+
 function sentenceAround(text: string, spans: TextSpan[], link: TextSpan): [from: number, to: number] {
   let from = 0;
-  for (const { index } of sentences.segment(text)) {
-    if (!startsSentence(text, spans, index)) continue;
+  for (const index of sentenceStarts(text, spans)) {
     if (index > link.start) return [from, index];
     from = index;
   }

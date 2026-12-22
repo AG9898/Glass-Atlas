@@ -148,7 +148,7 @@ export function buildChatSources(citedNotes: CitedNote[]): ChatSource[] {
 }
 
 /** A note as evidence: its best passages, its takeaway, or both. */
-type NoteEvidence = {
+export type NoteEvidence = {
   slug: string;
   title: string;
   takeaway: string | null;

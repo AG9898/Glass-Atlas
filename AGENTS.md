@@ -549,3 +549,6 @@ Drizzle's `DrizzleQueryError` message lists the query's parameters, and OpenRout
 
 ### 2026-12-22 — Adding note titles to a search query makes every question look covered
 Searching with the previous question and titles added put "best pasta recipe" at 0.41 from the documentation note, well inside high confidence; on its own it is 0.90 from every note. So follow-ups are judged by the question's own distance, never by comparing the two searches. Also, "What is this note about?" matches no useful passage: use the passages closest to the note's own embedding, which needs no OpenRouter call.
+
+### 2026-12-22 — A stored passage can carry the wrong heading
+The code that cuts notes up for search reads `# Something` inside a code block as a heading, so `section_heading` is wrong for the text after it, until the next real heading. Five quotable passages in two published notes have this. For links and anything shown to a visitor, take the section from the note's Markdown, as `chat-components.ts` does. Fixing the cutting itself means reindexing every note.

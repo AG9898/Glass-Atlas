@@ -39,11 +39,12 @@ The server is a persistent Bun process. In-memory state survives between request
 
 - `db/index.ts` — Drizzle ORM client wired to the Neon HTTP driver; all SQL goes through here
 - `db/schema.ts` — Drizzle table definitions: `notes`, `note_chunks`, `note_links`, `citation_events`, `chat_rate_limits`, `chat_messages`, Auth.js tables. `notes` stores semantic index metadata (`semantic_index_status`, `semantic_index_error`, `semantic_indexed_at`, `semantic_index_source_updated_at`) alongside the note-level vector.
-- `db/notes.ts` — note CRUD helpers: `listNotes(filter?)`, `getNoteBySlug`, `createNote`, `updateNote`, `deleteNote`, `getOutlinks`; `getNoteConnections()` (see [Note connections](#note-connections)); RAG helpers: `searchNotesBySimilarity` (published notes ordered by pgvector cosine distance), `replaceNoteChunks`, `searchChunksBySimilarity` (chunk-level cosine similarity over published notes with current semantic indexes only, or over one such note), `getOpenNote(slug)` (the note a chat visitor is reading; a draft gives null, like a slug that doesn't exist), `searchNotesByLexical` (natural-language topic/token matching against title/tags/category, filtered to published notes with current semantic indexes), `recordCitations`, `getTotalCitations`; semantic maintenance helpers: `hasCurrentSemanticIndex()` (central freshness predicate) and `getNoteChunkCount()`; chat quota helper: `consumeChatRateLimit` (atomic window-reset + increment keyed by `chat_rate_limits.session_hash`); similar-notes helper: `getRelatedNotes(slug, limit)` (looks up the source note's own current embedding, then returns published/current notes ordered by pgvector cosine distance to it, excluding the source note — empty when the source has no current semantic index; kept separate from the links the author wrote). Exports plain-object types `Note`, `CreateNoteInput`, `UpdateNoteInput`, `RetrievedLexicalNote`, `RelatedNote`, including note metadata (`image`, `mediaType`, `publishedAt`, `series`) and semantic index state.
+- `db/notes.ts` — note CRUD helpers: `listNotes(filter?)`, `getNoteBySlug`, `createNote`, `updateNote`, `deleteNote`, `getOutlinks`; `listPublishedNoteTexts()` (every published note with its body, and a null date when none was recorded; bodies never leave the server); `getNoteConnections()` (see [Note connections](#note-connections)); RAG helpers: `searchNotesBySimilarity` (published notes ordered by pgvector cosine distance), `replaceNoteChunks`, `searchChunksBySimilarity` (chunk-level cosine similarity over published notes with current semantic indexes only, or over one such note), `getOpenNote(slug)` (the note a chat visitor is reading; a draft gives null, like a slug that doesn't exist), `searchNotesByLexical` (natural-language topic/token matching against title/tags/category, filtered to published notes with current semantic indexes), `recordCitations`, `getTotalCitations`; semantic maintenance helpers: `hasCurrentSemanticIndex()` (central freshness predicate) and `getNoteChunkCount()`; chat quota helper: `consumeChatRateLimit` (atomic window-reset + increment keyed by `chat_rate_limits.session_hash`); similar-notes helper: `getRelatedNotes(slug, limit)` (looks up the source note's own current embedding, then returns published/current notes ordered by pgvector cosine distance to it, excluding the source note — empty when the source has no current semantic index; kept separate from the links the author wrote). Exports plain-object types `Note`, `CreateNoteInput`, `UpdateNoteInput`, `RetrievedLexicalNote`, `RelatedNote`, including note metadata (`image`, `mediaType`, `publishedAt`, `series`) and semantic index state.
 - `db/chat-messages.ts` — a visitor's saved conversation: `listChatMessages()`, `saveChatExchange()`, `deleteChatMessages()`, and `deleteExpiredChatMessages()` with its timer (see [Conversations](#conversations))
 - `db/describe-error.ts` — `describeError()`, an error as text that is safe to log. Drizzle puts a failed query's parameters in its message, which for the chat are the visitor's words
 - `chat-follow-up.ts` — `recentExchanges()` cuts a saved conversation to what the model may see; `readQuestion()` decides in code whether a question points back, has a subject of its own, or is about the open note
 - `chat.ts` — `assembleContext(question, { previous, openNote })` finds the evidence for a question (see [Follow-ups and the open note](#follow-ups-and-the-open-note)). Each search runs semantic and lexical/topic retrieval in parallel, fuses candidates (semantic-first, lexical support/fill, capped at 5 notes), and assembles a compact context block per note; never injects full note bodies. Context labels frame snippets as evidence to paraphrase/synthesize, not prose to copy: assistant answers should paraphrase and connect retrieved chunks conversationally unless the user asks for a quote. Each `citedNotes` entry carries a `snippet` (HTML-escaped, truncated excerpt from the cited chunk/takeaway via `buildSourceSnippet()` in `chat-format.ts`) alongside `slug`/`title`. `buildChatSources()` filters `citedNotes` to safe-slug, non-empty-snippet entries — this is the source-of-truth contract for public chat source transparency: titles, slugs, and brief retrieved snippets can be exposed to the client, but model-invented citations cannot. Low-confidence fallback ignores retrieved nearest-neighbor candidates entirely so irrelevant notes are not presented as sources or related links.
+- `chat-components.ts` — what an answer can show besides text (see [Answer components](#answer-components)): the ids the model may use, keeping its block out of the stream, checking it, and filling it in from the notes. Not connected to the chat route yet
 - `note-page.ts` — `loadNotePage(slug, { drafts })`: everything the note page shows (see [Note page](#note-page))
 - `markdown.ts` — `renderMarkdown(markdown, noteTitles, noteCategories)` for note bodies; `mermaid-render.ts` draws the diagrams, with `svg-box.ts` working out sizes that a real browser would measure
 - `embeddings.ts` — calls the OpenRouter-compatible `/embeddings` endpoint with `OPENROUTER_API_KEY` from `$env/dynamic/private`; provides note-level embeddings plus section-aware chunk generation/payload helpers for `note_chunks` indexing
@@ -227,6 +228,46 @@ The server keeps each visitor's conversation for 24 hours. `POST /api/chat` uses
 - **Starting over:** `DELETE /api/chat` deletes the caller's messages and returns 204. It does not reset the message limit.
 - **Deleting:** every read ignores messages that are 24 hours old. One timer, set for the moment the oldest message expires, deletes them; with nothing stored there is no timer. The same clean-up runs once at server start (`init` in `hooks.server.ts`), without delaying it. After a failure it tries again in a minute, then waits twice as long each time, up to a day. Never poll the database on a fixed interval: that kept the shared Neon compute awake and used up its monthly hours (see AGENTS.md, 2026-07-14).
 
+### Answer components
+
+An answer can come with one of six components. The model only picks: it never writes quotes, titles, dates or links. **Not connected yet:** `CHAT-09E` adds this to `POST /api/chat`, and the components themselves come with later tasks.
+
+After its answer the model may add one block:
+
+```
+<<<atlas
+{"used":["slug-a"],"component":{"use":"compare","notes":["slug-a","slug-b"],"points":[{"about":"What it saves","passages":["P2","P5"]}]}}
+atlas>>>
+```
+
+| `use` | Fields |
+|---|---|
+| `compare` | `notes` (2), `points` (1–3: `about`, `passages` with one from each note) |
+| `path` | `notes` (2–4: `note`, `why`) |
+| `timeline` | `notes` (3–7, at least two of them dated) |
+| `passage` | `passage` |
+| `map` | `notes` (2–5) |
+| `steps` | `list` |
+
+Everything is in `src/lib/server/chat-components.ts`, in three steps. It is pure: the caller loads `listPublishedNoteTexts()` once and passes it in. The types the browser gets are in `src/lib/utils/chat-components.ts`.
+
+**1. Ids: `labelEvidence()`.** Notes go by slug, passages by `P1`, `P2`…, and numbered lists by `L1`, `L2`…. Only what can be shown gets an id:
+
+- A passage is a retrieved chunk that holds a paragraph, in a quote or not. Lists, tables, code, pictures and lines that only lead into something ("They have:") have none, and neither has a chunk that no longer matches the note.
+- A numbered list has 2 to 20 steps and starts at 1. If the author breaks off and carries on the numbers in the same section, that is one list in several parts. Five lists at most per prompt.
+- Notes that aren't published are left out. So is any text that would show the slug of one, from a `[[slug]]` without words of its own.
+
+**2. The stream: `holdBackBlock()`.** Text goes out as it arrives. Nothing from `<<<atlas` onward does, in any letter case and however the bytes are split. Spaces, and anything that could be the start of the marker, wait for the next text. The held block is handed over just before the stream closes. A stream that fails or is stopped never hands one over.
+
+**3. The block: `readBlock()`.** Every id must be one from step 1, counts must be in range, nothing may be repeated, and unknown fields are refused. `about` is at most 40 characters and `why` at most 140, both plain text: no markup, links, line breaks or invisible characters. Anything else drops the component, keeps the text and logs the reason, never the model's words. That includes a block that is unfinished, repeated, over 4,000 characters or followed by more text. `used` is checked on its own, and is null when missing or invalid.
+
+What is shown then comes from the notes:
+
+- **Quotes** are word for word, as the reader sees them, from the start of the passage to the last sentence end within 320 characters. They link to the nearest heading above them in the note. The heading stored with a chunk isn't used, because it can be a `#` line inside a code block.
+- **Dates** are the publication date or null, never the creation date. A timeline puts undated notes last.
+- **Timeline quotes** are the note's first passage in the prompt, or else its takeaway.
+- **Links between notes** come from `findNoteConnections()`.
+
 ### Note save flow (admin)
 
 ```
@@ -393,29 +434,11 @@ What still changes in the [chat flow](#rag-chat-flow-public-approved-target-stat
 
 ### Answer components
 
-The model never writes quotes, titles, dates or links. Evidence in the prompt is labelled with short ids: `P1`, `P2`… for passages, `L1`… for numbered lists found in those notes. After its answer the model may add one block:
+The rules, the held-back block and the data are built and tested; see [Answer components](#answer-components) above. What is left:
 
-```
-<<<atlas
-{"used":["slug-a"],"component":{"use":"compare","notes":["slug-a","slug-b"],"points":[{"about":"What it saves","passages":["P2","P5"]}]}}
-atlas>>>
-```
-
-| `use` | Fields |
-|---|---|
-| `compare` | `notes` (2), `points` (1–3: `about`, `passages` with one from each note) |
-| `path` | `notes` (2–4: `note`, `why`) |
-| `timeline` | `notes` (3–7) |
-| `passage` | `passage` |
-| `map` | `notes` (2–5) |
-| `steps` | `list` |
-
-- The server holds back anything from `<<<atlas` onward, including a marker split across chunks, so it never reaches the visitor.
-- `src/lib/server/chat-components.ts` parses and checks the block. Every id must be one that was in this request's prompt, counts must be in range, `about` is at most 40 characters and `why` at most 140, both plain text. Anything else: drop the component, keep the text, log the reason without message text.
-- The server then fills in titles, dates, categories, quotes, links and list items from the database. Quotes are cut at a sentence end, at 320 characters or fewer.
-- If `used` is missing or invalid, the retrieved sources are shown.
-- The filled-in result is saved with the message, in `extras`, so a later note edit cannot break an open conversation.
-- Types shared with the client live in `src/lib/utils/chat-components.ts`.
+- Label the evidence in the prompt with its ids, and tell the model about the six components.
+- Pass the model's stream through `holdBackBlock()`, and send the result in the final event. If `used` is null, show the retrieved sources.
+- Save the filled-in result with the message, in `extras`, so a later note edit cannot break an open conversation.
 
 ---
 

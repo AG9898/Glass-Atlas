@@ -3054,7 +3054,7 @@
       "id": "CHAT-09D",
       "title": "Answer component rules and data",
       "description": "Add src/lib/utils/chat-components.ts for the shared types and src/lib/server/chat-components.ts to label evidence with ids, find and hold back the final block in the stream, check it, and fill in all displayed content from the database, following Answer components in the Phase 8 target. Pure and fully tested here; CHAT-09E connects it to the live route.",
-      "status": "todo",
+      "status": "done",
       "priority": "high",
       "group_id": "CHAT",
       "depends_on": [

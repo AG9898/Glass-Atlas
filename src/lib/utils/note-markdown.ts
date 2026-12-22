@@ -11,7 +11,11 @@ export type NoteNode = {
   type: string;
   value?: string;
   depth?: number;
+  /** On lists: whether they are numbered, and the first number. */
+  ordered?: boolean | null;
+  start?: number | null;
   children?: NoteNode[];
+  position?: { start: { line: number }; end: { line: number } };
   data?: { noteSlug?: string; hProperties?: Record<string, unknown> };
 };
 
@@ -30,6 +34,14 @@ export const noteMarkdown = unified()
   .use(remarkInlineMediaEmbeds)
   .freeze();
 
+/** Reads a note's Markdown. `noteTitles` holds the published notes, which are the ones links may show. */
+export function parseNote(markdown: string, noteTitles: ReadonlyMap<string, string>): NoteNode {
+  return noteMarkdown.runSync(noteMarkdown.parse(markdown), {
+    value: markdown,
+    data: { noteTitles },
+  }) as NoteNode;
+}
+
 /** A heading in a note. `/notes/{slug}#{id}` goes to it. */
 export type NoteHeading = { id: string; title: string; depth: number };
 
@@ -41,11 +53,7 @@ export function readHeadings(
   markdown: string,
   noteTitles: ReadonlyMap<string, string>,
 ): { headings: NoteHeading[]; hasOpening: boolean } {
-  const tree = noteMarkdown.runSync(noteMarkdown.parse(markdown), {
-    value: markdown,
-    data: { noteTitles },
-  }) as NoteNode;
-  const blocks = tree.children ?? [];
+  const blocks = parseNote(markdown, noteTitles).children ?? [];
   const headings = blocks
     .filter(({ type }) => type === 'heading')
     .map((node) => ({

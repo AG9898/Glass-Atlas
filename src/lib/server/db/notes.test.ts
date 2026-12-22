@@ -21,12 +21,14 @@ import {
   getNoteChunkCount,
   getTotalCitations,
   hasCurrentSemanticIndex,
+  listPublishedNoteTexts,
   recordCitations,
   replaceNoteChunks,
   searchChunksBySimilarity,
   searchNotesByLexical,
   searchNotesBySimilarity,
 } from './notes';
+import { notes } from './schema';
 
 const noteRow = {
   id: 1,
@@ -179,6 +181,19 @@ describe('notes DB query helpers', () => {
     expect(deepContainsValue(condition, 'published')).toBe(true);
     expect(dbMock.insert).not.toHaveBeenCalled();
     expect(dbMock.delete).not.toHaveBeenCalled();
+  });
+
+  it('listPublishedNoteTexts reads published notes only and keeps a missing date missing', async () => {
+    const chain = createSelectLimitChain([]);
+    chain.orderBy.mockResolvedValue([{ slug: 'a', publishedAt: null }]);
+    dbMock.select.mockReturnValue(chain);
+
+    expect(await listPublishedNoteTexts()).toEqual([{ slug: 'a', publishedAt: null }]);
+    const [columns] = dbMock.select.mock.calls[0] ?? [];
+    expect(columns.publishedAt).toBe(notes.publishedAt); // not the catalog's fallback to the creation date
+    const [condition] = chain.where.mock.calls[0] ?? [];
+    expect(deepContainsValue(condition, 'status')).toBe(true);
+    expect(deepContainsValue(condition, 'published')).toBe(true);
   });
 
   it('getNoteConnections adds a note being previewed once, as if it were published', async () => {

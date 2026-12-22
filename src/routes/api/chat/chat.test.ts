@@ -4,6 +4,9 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+const mockEnv = vi.hoisted((): Record<string, string | undefined> => ({}));
+vi.mock('$env/dynamic/private', () => ({ env: mockEnv }));
+
 vi.mock('$lib/server/chat', () => ({
   assembleContext: vi.fn(),
   hasSufficientCoverage: vi.fn(),
@@ -259,37 +262,63 @@ describe('POST /api/chat', () => {
     expect(value).not.toBe('not-a-valid-session-token');
   });
 
-  it('returns 429 on request limit+1 for the same session', async () => {
-    for (let i = 1; i <= 10; i += 1) {
-      mockConsumeChatRateLimit.mockResolvedValueOnce({
-        allowed: true,
-        messageCount: i,
-        remaining: 10 - i,
-        limit: 10,
-        windowStart: new Date('2026-05-01T00:00:00.000Z'),
-        resetAt: new Date('2026-05-01T01:00:00.000Z'),
-      });
-    }
-    mockConsumeChatRateLimit.mockResolvedValueOnce({
-      allowed: false,
-      messageCount: 11,
-      remaining: 0,
-      limit: 10,
-      windowStart: new Date('2026-05-01T00:00:00.000Z'),
-      resetAt: new Date('2026-05-01T01:00:00.000Z'),
+  /** Stands in for the database counter: counts up within one window, using the route's own limits. */
+  function countMessages(windowStart: Date) {
+    let messageCount = 0;
+    mockConsumeChatRateLimit.mockImplementation(async ({ maxMessages, windowMs }) => {
+      messageCount += 1;
+      return {
+        allowed: messageCount <= maxMessages,
+        messageCount,
+        remaining: Math.max(0, maxMessages - messageCount),
+        limit: maxMessages,
+        windowStart,
+        resetAt: new Date(windowStart.getTime() + windowMs),
+      };
     });
+  }
 
-    let lastResponse: Response | null = null;
-    for (let i = 0; i < 11; i += 1) {
-      lastResponse = await callPost(
-        makeEvent({ message: `message-${i}` }, createCookies({ chat_session: 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee' })),
-      );
+  it('answers the 50th message in a day and refuses the 51st when nothing is configured', async () => {
+    countMessages(new Date('2026-05-01T09:30:00.000Z'));
+    const cookies = createCookies({ chat_session: 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee' });
+
+    for (let i = 1; i <= 50; i += 1) {
+      const res = await callPost(makeEvent({ message: `message-${i}` }, cookies));
+      expect(res.status, `message ${i}`).toBe(200);
     }
+    const refused = await callPost(makeEvent({ message: 'message-51' }, cookies));
 
-    expect(lastResponse).not.toBeNull();
-    expect(lastResponse?.status).toBe(429);
-    expect(mockAssembleContext).toHaveBeenCalledTimes(10);
-    expect(mockStreamChatCompletion).toHaveBeenCalledTimes(10);
+    expect(refused.status).toBe(429);
+    expect(await refused.json()).toEqual({
+      error: 'Rate limit exceeded',
+      limit: 50,
+      resetAt: '2026-05-02T09:30:00.000Z',
+    });
+    expect(mockAssembleContext).toHaveBeenCalledTimes(50);
+    expect(mockStreamChatCompletion).toHaveBeenCalledTimes(50);
+  });
+
+  it('uses the two environment variables instead of the defaults when they are set', async () => {
+    countMessages(new Date('2026-05-01T09:30:00.000Z'));
+    mockEnv.CHAT_RATE_LIMIT_MAX = '3';
+    mockEnv.CHAT_RATE_LIMIT_WINDOW_MINUTES = '15';
+    vi.resetModules();
+
+    try {
+      const { POST: configuredPost } = await import('./+server');
+      const cookies = createCookies({ chat_session: 'ffffffffffffffffffffffffffffffff' });
+      const send = () =>
+        configuredPost(makeEvent({ message: 'hello' }, cookies) as unknown as ChatEvent);
+
+      for (let i = 1; i <= 3; i += 1) expect((await send()).status).toBe(200);
+      const refused = await send();
+
+      expect(refused.status).toBe(429);
+      expect(await refused.json()).toMatchObject({ limit: 3, resetAt: '2026-05-01T09:45:00.000Z' });
+    } finally {
+      delete mockEnv.CHAT_RATE_LIMIT_MAX;
+      delete mockEnv.CHAT_RATE_LIMIT_WINDOW_MINUTES;
+    }
   });
 
   it('returns 429 before retrieval/LLM work when over quota', async () => {

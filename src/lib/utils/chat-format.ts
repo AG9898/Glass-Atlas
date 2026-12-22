@@ -86,6 +86,31 @@ export function parseChatSourcesEvent(payload: unknown): ChatSource[] | null {
 }
 
 /**
+ * Words for a 429 from `POST /api/chat`, whose body is `{ error, limit, resetAt }`.
+ * Days and times are in the browser's own time zone. A reset time that is
+ * missing, invalid or already past gets a general message instead.
+ */
+export function formatChatLimitMessage(body: unknown, now = new Date()): string {
+  const { limit, resetAt } = Object(body) as { limit?: unknown; resetAt?: unknown };
+  const used = `You've used today's ${typeof limit === 'number' ? `${limit} ` : ''}messages.`;
+
+  // Rounded up, so the chat is never still closed at the minute shown.
+  const minute = 60_000;
+  const reset = new Date(
+    typeof resetAt === 'string' ? Math.ceil(Date.parse(resetAt) / minute) * minute : NaN,
+  );
+  if (!(reset > now)) return `${used} You can send more within 24 hours.`;
+
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  let day = `on ${reset.toLocaleDateString('en', { month: 'long', day: 'numeric' })}`;
+  if (reset.toDateString() === now.toDateString()) day = 'today';
+  if (reset.toDateString() === tomorrow.toDateString()) day = 'tomorrow';
+
+  const time = reset.toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' });
+  return `${used} You can send more ${day} at ${time}.`;
+}
+
+/**
  * Returns `true` when `value` is a safe URL slug for a note page.
  * Slugs must start with a lowercase alphanumeric character and contain only
  * lowercase letters, digits, and hyphens. This is the canonical slug safety

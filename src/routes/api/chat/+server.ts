@@ -19,8 +19,8 @@ import {
 } from '$lib/server/db/notes';
 import { SUGGESTED_CHAT_PROMPT } from '$lib/utils/chat-format';
 
-const RATE_LIMIT_MAX_DEFAULT = 10;
-const RATE_LIMIT_WINDOW_MINUTES_DEFAULT = 60;
+const RATE_LIMIT_MAX_DEFAULT = 50;
+const RATE_LIMIT_WINDOW_MINUTES_DEFAULT = 1440;
 const CHAT_SESSION_COOKIE_NAME_DEFAULT = 'chat_session';
 const CHAT_SESSION_COOKIE_TTL_SECONDS = 60 * 60 * 24 * 365;
 const LIMITED_COVERAGE_INSTRUCTION =
@@ -296,10 +296,10 @@ export const POST: RequestHandler = async ({ request, cookies, url }) => {
   }
 
   if (!quota.allowed) {
-    return new Response(JSON.stringify({ error: 'Rate limit exceeded' }), {
-      status: 429,
-      headers: { 'Content-Type': 'application/json' },
-    });
+    return new Response(
+      JSON.stringify({ error: 'Rate limit exceeded', limit: quota.limit, resetAt: quota.resetAt }),
+      { status: 429, headers: { 'Content-Type': 'application/json' } },
+    );
   }
 
   // --- 4a. Curated showcase lane (exact suggested-prompt match) ---

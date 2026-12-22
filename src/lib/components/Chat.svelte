@@ -3,6 +3,7 @@
   import { beforeNavigate } from '$app/navigation';
   import {
     renderChatMessageHtml,
+    formatChatLimitMessage,
     parseChatSourcesEvent,
     SUGGESTED_CHAT_PROMPT,
     type ChatSource,
@@ -21,7 +22,6 @@
 
   const PLACEHOLDER = 'Ask anything grounded in these notes…';
   const SEARCHING_MESSAGE = 'Searching notes…';
-  const RATE_LIMIT_MESSAGE = 'Rate limit reached — try again in an hour.';
   const UNAVAILABLE_MESSAGE = 'Chat is unavailable right now. Please try again later.';
 
   let messages = $state<ChatMessage[]>([]);
@@ -336,8 +336,10 @@
       });
 
       if (response.status === 429) {
-        error = RATE_LIMIT_MESSAGE;
-        setLastAssistantMessage(RATE_LIMIT_MESSAGE);
+        const body: unknown = await response.json().catch(() => null);
+        setLastAssistantMessage(formatChatLimitMessage(body));
+        // Back in the box, ready to send again later.
+        input = message;
         return;
       }
 

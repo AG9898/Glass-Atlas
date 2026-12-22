@@ -212,7 +212,7 @@ export const verificationTokens = glassAtlas.table(
 // Chat rate limiting
 // ---------------------------------------------------------------------------
 // Keyed by hashed anonymous chat session token (never raw token persistence).
-// Window resets each hour; 10 messages max (see PRD).
+// The limit and window length are set in /api/chat (50 a day by default, see ENV_VARS.md).
 
 export const chatRateLimits = glassAtlas.table('chat_rate_limits', {
   id: serial('id').primaryKey(),

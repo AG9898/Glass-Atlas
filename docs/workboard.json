@@ -2934,7 +2934,7 @@
       "id": "CHAT-09A",
       "title": "Fifty messages a day",
       "description": "Change the default chat limit to 50 messages in 1,440 minutes and make the limit message say when more are available, using the reset time already returned by consumeChatRateLimit(). Authorised by RESOLVED-32; the author reviews this change before anything is pushed. Change only the defaults, the 429 response body and its message. Do not change how visitors are identified, how counting works, or any key handling. Fix the stale CHAT_RATE_LIMIT line in .env.example.",
-      "status": "todo",
+      "status": "done",
       "priority": "high",
       "group_id": "CHAT",
       "depends_on": [

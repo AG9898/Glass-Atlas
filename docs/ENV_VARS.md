@@ -28,8 +28,8 @@
 | `AUTH_URL` | No | — | — | N/A (read by Auth.js core) | Keep unset on Railway for the installed `@auth/sveltekit@1.0.0` integration. The production GitHub OAuth callback is `https://glassatlas.dev/auth/callback/github`; Auth.js derives its origin from the request host. |
 | `AUTH_BYPASS` | No | Local development only | `FALSE` | `$env/dynamic/private` | Dev-only auth bypass toggle for localhost testing. Set to `TRUE` to force an authenticated local admin session. Ignored outside `NODE_ENV=development` and non-local hosts. |
 | `AUTH_TRUST_HOST` | No | — | — | N/A | Legacy/Vercel-specific workaround — not required on Railway. Do not set. |
-| `CHAT_RATE_LIMIT_MAX` | No | All | `10` (`50` once `CHAT-09A` ships) | `$env/dynamic/private` | Max chat messages allowed per anonymous browser session within one quota window. |
-| `CHAT_RATE_LIMIT_WINDOW_MINUTES` | No | All | `60` (`1440`, one day, once `CHAT-09A` ships) | `$env/dynamic/private` | Length of the anonymous chat quota window in minutes. |
+| `CHAT_RATE_LIMIT_MAX` | No | All | `50` | `$env/dynamic/private` | Max chat messages allowed per anonymous browser session within one quota window. |
+| `CHAT_RATE_LIMIT_WINDOW_MINUTES` | No | All | `1440` (one day) | `$env/dynamic/private` | Length of the anonymous chat quota window in minutes, counted from the visitor's first message in it. |
 | `CHAT_SESSION_COOKIE_NAME` | No | All | `chat_session` | `$env/dynamic/private` | Cookie name used for anonymous visitor chat session identity. |
 | `PUBLIC_SITE_URL` | Yes (production) | All | `http://localhost:5173` | `$env/dynamic/public` | Canonical site URL used for OG tags and sitemap generation. Runtime import allows safe local/build fallback, but set this in production. |
 | `BUCKET` | Yes (if first-party media uploads enabled) | Production (Railway bucket env) | — | `$env/dynamic/private` | Railway bucket name for S3-compatible API calls. Use Railway bucket variable references. Runtime import avoids build-time failure when uploads are not configured. |
@@ -92,8 +92,8 @@ OPENROUTER_FALLBACK_MODEL=openrouter/free
 OPENROUTER_REVIEW_MODEL=openrouter/free
 OPENROUTER_DRAFT_REVIEW_MODEL=openrouter/free
 EMBEDDING_MODEL=text-embedding-3-small
-CHAT_RATE_LIMIT_MAX=10
-CHAT_RATE_LIMIT_WINDOW_MINUTES=60
+CHAT_RATE_LIMIT_MAX=50
+CHAT_RATE_LIMIT_WINDOW_MINUTES=1440
 CHAT_SESSION_COOKIE_NAME=chat_session
 # Local-only toggle for auth bypass (disabled outside localhost development)
 AUTH_BYPASS=TRUE

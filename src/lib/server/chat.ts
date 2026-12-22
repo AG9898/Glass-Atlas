@@ -1,6 +1,7 @@
 import { embedText } from './embeddings';
 import { searchChunksBySimilarity, searchNotesByLexical } from './db/notes';
-import type { OpenNote, RetrievedNoteChunk, RetrievedLexicalNote } from './db/notes';
+import type { OpenNote, PublishedNoteText, RetrievedNoteChunk, RetrievedLexicalNote } from './db/notes';
+import { labelEvidence, type LabelledEvidence, type NumberedList } from './chat-components';
 import { readQuestion, type PreviousQuestion } from './chat-follow-up';
 import { isSafeNoteSlug, buildSourceSnippet } from '$lib/utils/chat-format';
 
@@ -83,6 +84,8 @@ export type AssembledContext = {
   citedSlugs: string[];
   /** Notes (slug + title) whose excerpts were included in the context. */
   citedNotes: CitedNote[];
+  /** The ids in `context` that the model can build a component from. */
+  evidence: LabelledEvidence;
   /** Confidence metadata derived from semantic distance plus lexical support. */
   confidence: RetrievalConfidence;
 };
@@ -95,7 +98,7 @@ export type AssembledContext = {
  * nearest-neighbor chunks can still produce snippets, so semantic distance is
  * the primary gate and lexical matches are supporting evidence only.
  */
-export function hasSufficientCoverage(ctx: AssembledContext): boolean {
+export function hasSufficientCoverage(ctx: Omit<AssembledContext, 'evidence'>): boolean {
   return ctx.context.length > 0 && ctx.citedSlugs.length > 0 && ctx.confidence.tier !== 'low';
 }
 
@@ -142,9 +145,11 @@ type SearchResult = {
  * `openNote` is the note the visitor is reading. "This note" questions are
  * answered from it. Otherwise its two best passages are added to whatever was
  * found, but it isn't cited unless the search found it too.
+ * `published` is listPublishedNoteTexts(), for the ids of passages and lists.
+ * Without it the evidence has none, and the answer gets no component.
  *
- * Full note bodies are never passed to the LLM — only a takeaway and at most
- * two passages per note. Context labels deliberately frame retrieved text as
+ * Full note bodies are never passed to the LLM: only a takeaway, at most two
+ * passages per note, and shortened numbered lists. Context labels deliberately frame retrieved text as
  * evidence to paraphrase rather than prose to copy.
  */
 export async function assembleContext(
@@ -152,22 +157,30 @@ export async function assembleContext(
   {
     previous = null,
     openNote = null,
-  }: { previous?: PreviousQuestion | null; openNote?: OpenNote | null } = {},
+    published = [],
+  }: {
+    previous?: PreviousQuestion | null;
+    openNote?: OpenNote | null;
+    published?: readonly PublishedNoteText[];
+  } = {},
 ): Promise<AssembledContext> {
   const { hasTopic, asksAboutOpenNote } = readQuestion(question, previous !== null);
 
-  if (openNote && asksAboutOpenNote) return assembleOpenNoteContext(question, openNote, hasTopic);
+  if (openNote && asksAboutOpenNote) {
+    return assembleOpenNoteContext(question, openNote, hasTopic, published);
+  }
 
   // With no conversation yet, "does it scale?" on a note page is about that note.
   const context = previous ?? (openNote && { question: '', notes: [openNote] });
   const { notes, confidence, queryEmbedding } = await searchInContext(question, context);
-  if (!openNote || confidence.tier === 'low') return buildContext(notes, confidence);
+  if (!openNote || confidence.tier === 'low') return buildContext(notes, confidence, published);
 
   const reading = await findOpenNoteEvidence(openNote, queryEmbedding);
   const wasFound = notes.some((note) => note.slug === openNote.slug);
   return buildContext(
     wasFound ? notes.map((note) => (note.slug === openNote.slug ? reading : note)) : notes,
     confidence,
+    published,
     { openNote, uncited: wasFound ? [] : [reading] },
   );
 }
@@ -177,6 +190,7 @@ async function assembleOpenNoteContext(
   question: string,
   openNote: OpenNote,
   hasTopic: boolean,
+  published: readonly PublishedNoteText[],
 ): Promise<AssembledContext> {
   if (!hasTopic) {
     // "What is this note about?" matches no passage in particular, so take the
@@ -187,7 +201,7 @@ async function assembleOpenNoteContext(
       bestSemanticDistance: reading.chunks[0]?.distance ?? null,
       lexicalMatchCount: 0,
     };
-    return buildContext([reading], confidence, { openNote });
+    return buildContext([reading], confidence, published, { openNote });
   }
 
   const found = await search(question);
@@ -198,6 +212,7 @@ async function assembleOpenNoteContext(
   return buildContext(
     other && other.slug !== openNote.slug ? [reading, other] : [reading],
     { ...own, tier: own.tier === 'high' ? 'high' : 'borderline' },
+    published,
     { openNote },
   );
 }
@@ -330,11 +345,15 @@ async function search(query: string, chunkCandidates = CHUNK_CANDIDATES): Promis
 function buildContext(
   notes: NoteEvidence[],
   confidence: RetrievalConfidence,
+  published: readonly PublishedNoteText[],
   { openNote, uncited = [] }: { openNote?: OpenNote; uncited?: NoteEvidence[] } = {},
 ): AssembledContext {
-  if (notes.length === 0) return { context: '', citedSlugs: [], citedNotes: [], confidence };
+  const evidence = labelEvidence([...notes, ...uncited], published);
+  if (notes.length === 0) {
+    return { context: '', citedSlugs: [], citedNotes: [], evidence, confidence };
+  }
 
-  const evidence = [...notes, ...uncited].map(formatEvidence).join('\n\n---\n\n');
+  const entries = [...notes, ...uncited].map((note) => formatEvidence(note, evidence));
   const opening = openNote
     ? `Open note: "${openNote.title}" (slug: ${openNote.slug}). The visitor is reading it now.\n\n`
     : '';
@@ -345,9 +364,10 @@ function buildContext(
   }));
 
   return {
-    context: `${opening}Retrieved notes:\n\n${evidence}`,
+    context: `${opening}Retrieved notes:\n\n${entries.join('\n\n---\n\n')}`,
     citedSlugs: citedNotes.map((note) => note.slug),
     citedNotes,
+    evidence,
     confidence,
   };
 }
@@ -395,24 +415,56 @@ function classifyRetrievalConfidence(
   return { tier: 'low', bestSemanticDistance, lexicalMatchCount };
 }
 
+/** A passage's quote is written out as well when it leaves out more of the passage than its Markdown. */
+const SHORTENED_BY = 40;
+
 /**
- * Formats one note as a compact block: slug, title, takeaway if there is one,
- * and passages with their section headings. Never sends the full body.
+ * Formats one note as a compact block: slug, title, date, takeaway if there is one, and passages with
+ * their section headings, then the ids the model can pick: of passages, with the quote each would
+ * show, and of numbered lists. Never sends the full body.
  */
-function formatEvidence({ slug, title, takeaway, chunks }: NoteEvidence): string {
+function formatEvidence(
+  { slug, title, takeaway, chunks }: NoteEvidence,
+  { notes, passages, passageIds, lists }: LabelledEvidence,
+): string {
   const lines: string[] = [`Slug: ${slug}`, `Title: ${title}`];
+  const note = notes.get(slug);
+  if (note) lines.push(`Published: ${note.publishedAt?.slice(0, 10) ?? 'no date recorded'}`);
   if (takeaway) {
-    lines.push(`Takeaway to synthesize: ${takeaway}`);
+    lines.push(`Takeaway to synthesize (rewrite in your own words, do not copy wording): ${takeaway}`);
   }
 
   for (const chunk of chunks) {
+    const id = passageIds.get(chunk.id);
+    if (id) lines.push(`Passage ${id}`);
     if (chunk.sectionHeading) {
       lines.push(`Section: ${chunk.sectionHeading}`);
     }
     lines.push(`Evidence to paraphrase (rewrite in your own words, do not copy wording): ${chunk.chunkText.trim()}`);
+    const quote = id && passages.get(id)?.quote.text;
+    if (quote && chunk.chunkText.trim().length > quote.length + SHORTENED_BY) {
+      lines.push(`Quote shown for ${id}: "${quote}"`);
+    }
   }
 
+  for (const [id, list] of lists) if (list.note === note) lines.push(formatList(id, list));
   return lines.join('\n');
+}
+
+const MAX_STEP_LENGTH = 80;
+
+/** Enough of a numbered list to tell what it is about. */
+function formatList(id: string, { section, parts }: NumberedList): string {
+  let number = 0;
+  const steps = parts.flatMap(({ intro, steps }) => [
+    ...(intro ? [intro] : []),
+    ...steps.map((step) => {
+      number += 1;
+      const text = step.length > MAX_STEP_LENGTH ? `${step.slice(0, MAX_STEP_LENGTH).trimEnd()}…` : step;
+      return `${number}. ${text}`;
+    }),
+  ]);
+  return `List ${id}${section ? ` (section: ${section.title})` : ''}: ${steps.join(' ')}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -513,6 +565,8 @@ export type CatalogContext = {
   instruction: string;
   /** Notes named in the block, for the source-popup contract. */
   citedNotes: CitedNote[];
+  /** Every note in the block. A component can use them, but there are no passages to quote. */
+  evidence: LabelledEvidence;
   /** Total published notes, which may exceed the enumerated slice. */
   totalPublished: number;
 };
@@ -543,7 +597,7 @@ function formatCatalogEntry(note: CatalogSourceNote, position: number): string {
   ];
   if (note.category) lines.push(`   Category: ${note.category}`);
   if (note.takeaway) {
-    lines.push(`   Takeaway to synthesize (rewrite in your own words): ${note.takeaway}`);
+    lines.push(`   Takeaway to synthesize (rewrite in your own words, do not copy wording): ${note.takeaway}`);
   }
   return lines.join('\n');
 }
@@ -573,10 +627,14 @@ export type CatalogSourceNote = {
  *
  * Returns `null` when nothing is published, so the caller can fall through to
  * the normal fallback rather than emit an empty catalog.
+ *
+ * `texts` is listPublishedNoteTexts(). It never reaches the block; it is what
+ * a component is filled in from.
  */
 export function buildCatalogContext(
   intent: CatalogIntent,
   publishedNotes: readonly CatalogSourceNote[],
+  texts: readonly PublishedNoteText[] = [],
 ): CatalogContext | null {
   if (publishedNotes.length === 0) return null;
 
@@ -599,6 +657,10 @@ export function buildCatalogContext(
       title: note.title,
       snippet: buildSourceSnippet(note.takeaway ?? note.title),
     })),
+    evidence: labelEvidence(
+      enumerated.map(({ slug }) => ({ slug, chunks: [] })),
+      texts,
+    ),
     totalPublished: publishedNotes.length,
   };
 }

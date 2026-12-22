@@ -11,6 +11,7 @@ import {
   unique,
 } from 'drizzle-orm/pg-core';
 import type { AdapterAccountType } from '@auth/core/adapters';
+import type { AnswerExtras } from '../../utils/chat-components';
 import type { ChatSource } from '../../utils/chat-format';
 
 // All Glass Atlas tables live in the glass_atlas Postgres schema (not public).
@@ -229,8 +230,8 @@ export const chatRateLimits = glassAtlas.table('chat_rate_limits', {
 // A visitor's conversation, kept for 24 hours. Read and written only through
 // chat-messages.ts, which also deletes expired rows.
 
-/** What an answer showed besides its text. */
-export type ChatMessageExtras = { sources: ChatSource[] };
+/** What an answer showed besides its text, filled in, so a later edit to a note can't break it. */
+export type ChatMessageExtras = { sources: ChatSource[] } & AnswerExtras;
 
 export const chatMessages = glassAtlas.table(
   'chat_messages',

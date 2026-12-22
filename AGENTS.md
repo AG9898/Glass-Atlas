@@ -555,3 +555,6 @@ The code that cuts notes up for search reads `# Something` inside a code block a
 
 ### 2026-12-22 — A question no note covers now reaches the model, but with nothing to answer from
 This replaces the 2026-05-01 rule that the confidence gate must skip the model. The model gets the published notes' metadata and may only point to notes, so never add a body, a retrieved passage or an earlier answer to that prompt. The adapter counts white space as an answer that has started, so any path with a fixed reply has to wait for the first word before sending anything.
+
+### 2026-12-22 — The free model allowance is 50 requests a day, shared by the live site and every audit
+OpenRouter answers `429 free-models-per-day` once the account's 50 free requests are used, and the fallback model shares the same allowance, so the live chat stops answering too. A full `npm run chat:audit` takes at least 28 of them. Run it late in the allowance's day, and use `--only` and `--max-model-requests` for repeats.

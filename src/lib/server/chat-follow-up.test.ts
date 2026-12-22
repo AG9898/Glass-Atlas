@@ -1,11 +1,20 @@
 import { describe, expect, it } from 'vitest';
+import type { AnswerNote } from '$lib/utils/chat-components';
 import type { SavedChatMessage } from './db/chat-messages';
 import { readQuestion, recentExchanges, toEarlierTurns } from './chat-follow-up';
 
 const SOURCES = [{ slug: 'note-a', title: 'Note A', snippet: 'An excerpt.' }];
 
-function message(role: 'user' | 'assistant', content: string, sources = SOURCES): SavedChatMessage {
-  const extras = role === 'assistant' && sources.length > 0 ? { sources } : null;
+function message(
+  role: 'user' | 'assistant',
+  content: string,
+  sources = SOURCES,
+  used: AnswerNote[] = [],
+): SavedChatMessage {
+  const extras =
+    role === 'assistant' && sources.length > 0
+      ? { sources, used, component: null, suggestions: [] }
+      : null;
   return { role, content, extras, noteSlug: null, createdAt: new Date() };
 }
 
@@ -75,6 +84,16 @@ describe('recentExchanges', () => {
     ]);
 
     expect(exchanges).toEqual([{ question: 'Hello', answer: 'Hey.', notes: [] }]);
+  });
+
+  it('gives the notes an answer used, or the ones found for it when that is not known', () => {
+    const used = [{ slug: 'note-b', title: 'Note B', category: null, publishedAt: null, minutes: 1 }];
+    const exchanges = recentExchanges([
+      message('user', 'One?'), message('assistant', 'One.', SOURCES, used),
+      message('user', 'Two?'), message('assistant', 'Two.', SOURCES),
+    ]);
+
+    expect(exchanges.map(({ notes }) => notes)).toEqual([used, SOURCES]);
   });
 });
 

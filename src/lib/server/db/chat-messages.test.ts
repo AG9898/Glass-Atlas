@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { drizzle } from 'drizzle-orm/pg-proxy';
+import type { ChatMessageExtras } from './schema';
 
 /**
  * A stand-in for the table. The helpers build real SQL, which is matched word
@@ -70,7 +71,19 @@ vi.mock('./index', () => ({
 
 const HOUR = 60 * 60 * 1000;
 const START = new Date('2026-12-22T10:00:00.000Z');
-const SOURCES = [{ slug: 'note-a', title: 'Note A', snippet: 'An excerpt.' }];
+const NOTE = { slug: 'note-a', title: 'Note A', category: null, publishedAt: null, minutes: 1 };
+const EXTRAS: ChatMessageExtras = {
+  sources: [{ slug: 'note-a', title: 'Note A', snippet: 'An excerpt.' }],
+  used: [NOTE],
+  component: {
+    use: 'passage',
+    note: NOTE,
+    quote: { text: 'An excerpt.', section: null },
+    before: [],
+    after: [],
+  },
+  suggestions: ['What next?'],
+};
 
 /** A fresh module each time, because the timer lives in it. */
 let chat: typeof import('./chat-messages');
@@ -79,14 +92,14 @@ let errors: ReturnType<typeof vi.spyOn>;
 function save(
   sessionHash: string,
   question = 'A question',
-  sources = SOURCES,
+  extras: ChatMessageExtras | null = EXTRAS,
   noteSlug: string | null = null,
 ) {
   return chat.saveChatExchange({
     sessionHash,
     question,
     answer: `Answer to: ${question}`,
-    sources,
+    extras,
     noteSlug,
     askedAt: new Date(),
   });
@@ -118,21 +131,21 @@ describe('reading and deleting a conversation', () => {
         role: 'assistant',
         content: 'Answer to: A question',
         noteSlug: null,
-        extras: { sources: SOURCES },
+        extras: EXTRAS,
         createdAt: START,
       },
     ]);
   });
 
-  it('stores no extras for an answer without sources', async () => {
-    await save('visitor-1', 'Hello', []);
+  it('stores no extras for an answer that had none', async () => {
+    await save('visitor-1', 'Hello', null);
 
     expect((await chat.listChatMessages('visitor-1'))[1].extras).toBeNull();
   });
 
   it('stores the note that was open with both the question and the answer', async () => {
-    await save('visitor-1', 'What is this note about?', SOURCES, 'note-a');
-    await save('visitor-1', 'Hello', []);
+    await save('visitor-1', 'What is this note about?', EXTRAS, 'note-a');
+    await save('visitor-1', 'Hello', null);
 
     expect((await chat.listChatMessages('visitor-1')).map((m) => m.noteSlug)).toEqual([
       'note-a',

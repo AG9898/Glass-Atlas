@@ -53,8 +53,8 @@ export type ChatSource = {
 };
 
 /**
- * Parses the trailing chat SSE source-metadata event (`{ sources: [...] }`)
- * appended by `POST /api/chat` after the citable LLM path completes.
+ * Parses the chat SSE source-metadata event (`{ sources: [...] }`) that
+ * `POST /api/chat` sends before the text of an answer based on notes.
  *
  * Returns `null` when `payload` is not a sources event at all (e.g. a normal
  * token chunk), so callers can fall back to ordinary token extraction.

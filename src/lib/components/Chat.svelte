@@ -204,8 +204,7 @@
 
   /**
    * Attaches source-popup metadata to the last assistant message. Called when
-   * the trailing `{ sources }` SSE event arrives, after the answer text has
-   * already streamed in. A no-op when there is no in-flight assistant message
+   * the `{ sources }` SSE event arrives, before the answer's first text. A no-op when there is no in-flight assistant message
    * (mirrors the guard in `setLastAssistantMessage`).
    */
   function setLastAssistantSources(sources: ChatSource[]): void {
@@ -269,9 +268,9 @@
 
   /**
    * Handles one parsed SSE `data:` line for the in-flight assistant response.
-   * Each line is either the `[DONE]` sentinel (ignored), the trailing
-   * `{ sources }` source-popup event, or an OpenAI-shaped token chunk —
-   * shared by both the live-read loop and the final buffered-tail pass so the
+   * Each line is either the `[DONE]` sentinel (ignored), the `{ sources }`
+   * source-popup event, an OpenAI-shaped token chunk, or the last event with the
+   * used notes and component, which reads as an empty token until CHAT-10A — shared by both the live-read loop and the final buffered-tail pass so the
    * two never drift out of sync.
    */
   function handleSseDataLine(dataLine: string, state: StreamState): void {
@@ -384,6 +383,7 @@
       console.error('[chat]', err);
       error = UNAVAILABLE_MESSAGE;
       setLastAssistantMessage('Unable to load a response right now.');
+      setLastAssistantSources([]);
     } finally {
       loading = false;
     }

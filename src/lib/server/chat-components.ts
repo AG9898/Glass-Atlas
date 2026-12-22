@@ -5,12 +5,14 @@
 //   atlas>>>
 //
 // In the order a request needs them: labelEvidence() decides which ids exist, holdBackBlock() keeps
-// the block away from the visitor, and readBlock() checks it and builds what is shown.
+// the block away from the visitor, readBlock() checks it and builds what is shown, and buildExtras()
+// puts that together with the used notes and what to ask next.
 //
 // Everything the model writes is hostile until checked here. It chooses from the ids it was given.
 // Titles, dates, quotes, links and lists always come from the published notes.
 import type {
   AnswerComponent,
+  AnswerExtras,
   AnswerNote,
   AnswerSection,
   Quote,
@@ -35,13 +37,14 @@ const MAX_ABOUT_LENGTH = 40;
 const MAX_WHY_LENGTH = 140;
 const MAX_STEPS = 20;
 const MAX_LISTS = 5;
+const MAX_SUGGESTIONS = 2;
 
 // ---------------------------------------------------------------------------
 // What the model may choose from
 // ---------------------------------------------------------------------------
 
 type Passage = { note: AnswerNote; quote: Quote; before: string[]; after: string[] };
-type NumberedList = Pick<Extract<AnswerComponent, { use: 'steps' }>, 'note' | 'section' | 'parts'>;
+export type NumberedList = Pick<Extract<AnswerComponent, { use: 'steps' }>, 'note' | 'section' | 'parts'>;
 
 /** The ids that exist in one request's prompt, and what each stands for. */
 export type LabelledEvidence = {
@@ -481,6 +484,63 @@ function connectionsAmong(
     const source = published.find(({ slug }) => slug === sourceSlug);
     return !!source && !draftCheck(source.body, titles)(sentence);
   });
+}
+
+// ---------------------------------------------------------------------------
+// What is shown after an answer
+// ---------------------------------------------------------------------------
+
+/**
+ * `block` is null when the model wrote none. `found` is the slugs of the notes that were found for the
+ * question: they count as used when the model doesn't say which it used. `asked` is what the visitor
+ * has asked so far.
+ */
+export function buildExtras(
+  block: string | null,
+  evidence: LabelledEvidence,
+  found: readonly string[],
+  asked: readonly string[],
+): AnswerExtras {
+  const read = block === null ? null : readBlock(block, evidence);
+  const slugs = read?.used ?? found;
+  const component = read?.component ?? null;
+  // In the order of the prompt, which is best match first.
+  const used = [...evidence.notes.values()].filter(({ slug }) => slugs.includes(slug));
+  return {
+    used,
+    component,
+    suggestions: suggestQuestions(used, asked, evidence.published, slugsShownTogether(component)),
+  };
+}
+
+/** A comparison or a map already shows how its notes connect. */
+function slugsShownTogether(component: AnswerComponent | null): string[] {
+  return component?.use === 'compare' || component?.use === 'map'
+    ? component.notes.map(({ slug }) => slug)
+    : [];
+}
+
+/** Questions about how two of the used notes link, except for pairs that were asked about or shown. */
+function suggestQuestions(
+  used: readonly AnswerNote[],
+  asked: readonly string[],
+  published: readonly PublishedNoteText[],
+  shown: readonly string[],
+): string[] {
+  const titles = titlesOf(published);
+  const isAsked = (pair: string[]) =>
+    asked.some((question) => pair.every((title) => question.toLowerCase().includes(title.toLowerCase())));
+
+  const pairs = new Map<string, string[]>();
+  for (const { sourceSlug, targetSlug } of connectionsAmong(used.map(({ slug }) => slug), published)) {
+    if (shown.includes(sourceSlug) && shown.includes(targetSlug)) continue;
+    const pair = [sourceSlug, targetSlug].map((slug) => titles.get(slug) ?? slug);
+    const key = [sourceSlug, targetSlug].sort().join(' ');
+    if (!pairs.has(key) && !isAsked(pair)) pairs.set(key, pair);
+  }
+  return [...pairs.values()]
+    .slice(0, MAX_SUGGESTIONS)
+    .map(([source, target]) => `How does "${source}" connect to "${target}"?`);
 }
 
 // ---------------------------------------------------------------------------

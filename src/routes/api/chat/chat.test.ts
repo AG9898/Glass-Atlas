@@ -22,6 +22,8 @@ vi.mock('$lib/server/ai/openrouter', () => ({
 
 vi.mock('$lib/server/personality', () => ({
   SYSTEM_PROMPT: 'Test system prompt.',
+  COMPONENT_PROMPT: 'Test block rules.',
+  COMPONENT_REMINDER: 'Test reminder.',
 }));
 
 vi.mock('$lib/server/db', () => ({ db: {} }));
@@ -31,12 +33,16 @@ vi.mock('$lib/server/db/notes', async (importOriginal) => ({
   consumeChatRateLimit: vi.fn(),
   getOpenNote: vi.fn(),
   listPublishedNoteCatalog: vi.fn(),
+  listPublishedNoteTexts: vi.fn(),
   recordCitations: vi.fn(),
   searchChunksBySimilarity: vi.fn(),
   searchNotesByLexical: vi.fn(),
 }));
 
-vi.mock('$lib/server/embeddings', () => ({ embedText: vi.fn() }));
+vi.mock('$lib/server/embeddings', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('$lib/server/embeddings')>()),
+  embedText: vi.fn(),
+}));
 
 vi.mock('$lib/server/db/chat-messages', () => ({
   deleteChatMessages: vi.fn(),
@@ -54,12 +60,14 @@ import {
   buildCatalogContext,
   buildCatalogFallbackResponse,
 } from '$lib/server/chat';
+import { labelEvidence } from '$lib/server/chat-components';
 import { streamChatCompletion } from '$lib/server/ai/openrouter';
-import { embedText } from '$lib/server/embeddings';
+import { chunkBodyBySectionAndParagraph, embedText } from '$lib/server/embeddings';
 import {
   consumeChatRateLimit,
   getOpenNote,
   listPublishedNoteCatalog,
+  listPublishedNoteTexts,
   recordCitations,
   searchChunksBySimilarity,
   searchNotesByLexical,
@@ -82,22 +90,26 @@ const mockDetectCatalogIntent = vi.mocked(detectCatalogIntent);
 const mockBuildCatalogContext = vi.mocked(buildCatalogContext);
 const mockBuildCatalogFallbackResponse = vi.mocked(buildCatalogFallbackResponse);
 const mockListPublishedNoteCatalog = vi.mocked(listPublishedNoteCatalog);
+const mockListPublishedNoteTexts = vi.mocked(listPublishedNoteTexts);
 const mockSaveChatExchange = vi.mocked(saveChatExchange);
 const mockListChatMessages = vi.mocked(listChatMessages);
 const mockDeleteChatMessages = vi.mocked(deleteChatMessages);
+
+/** Nothing a component could be built from. */
+const NO_EVIDENCE = labelEvidence([], []);
 
 const CATALOG_CONTEXT = {
   intent: 'recent' as const,
   context: 'Note index ...',
   instruction: 'Catalog question: ...',
   citedNotes: [{ slug: 'note-a', title: 'Note A', snippet: 'A takeaway.' }],
+  evidence: NO_EVIDENCE,
   totalPublished: 6,
 };
 
 /**
- * Builds a small real (non-empty) upstream SSE ReadableStream so tests can
- * exercise `appendChatSourcesToStream`'s pull-through behavior without the
- * unresolved hang of a bare `new ReadableStream()`.
+ * A small real stream from the model. The route waits for the first text, so a
+ * bare `new ReadableStream()` would hang the request.
  */
 function makeUpstreamStream(text: string): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();
@@ -191,13 +203,12 @@ beforeEach(() => {
     citedSlugs: ['note-a'],
     citedNotes: [{ slug: 'note-a', title: 'Note A', snippet: 'An excerpt about note A.' }],
     confidence: { tier: 'high', bestSemanticDistance: 0.1, lexicalMatchCount: 0 },
+    evidence: NO_EVIDENCE,
   });
   // Default: sufficient coverage — normal LLM path
   mockHasSufficientCoverage.mockReturnValue(true);
-  // Default: no source metadata attached, so most tests don't need to drain
-  // the wrapped stream's upstream reader.
   mockBuildChatSources.mockReturnValue([]);
-  mockStreamChatCompletion.mockImplementation(async () => new ReadableStream());
+  mockStreamChatCompletion.mockImplementation(async () => makeUpstreamStream('An answer.'));
   mockConsumeChatRateLimit.mockResolvedValue({
     allowed: true,
     messageCount: 1,
@@ -213,6 +224,7 @@ beforeEach(() => {
   mockBuildCatalogContext.mockReturnValue(CATALOG_CONTEXT);
   mockBuildCatalogFallbackResponse.mockReturnValue('My most recent note is "Note A".');
   mockListPublishedNoteCatalog.mockResolvedValue([]);
+  mockListPublishedNoteTexts.mockResolvedValue([]);
   mockSaveChatExchange.mockResolvedValue(undefined);
   mockListChatMessages.mockResolvedValue([]);
   mockDeleteChatMessages.mockResolvedValue(undefined);
@@ -390,6 +402,7 @@ describe('POST /api/chat', () => {
     expect(mockAssembleContext).toHaveBeenCalledWith('What is RAG?', {
       previous: null,
       openNote: null,
+      published: [],
     });
   });
 
@@ -407,6 +420,7 @@ describe('POST /api/chat', () => {
       citedSlugs: [],
       citedNotes: [],
       confidence: { tier: 'low', bestSemanticDistance: null, lexicalMatchCount: 0 },
+      evidence: NO_EVIDENCE,
     });
 
     await callPost(makeEvent({ message: 'unknown topic' }));
@@ -548,6 +562,7 @@ describe('POST /api/chat', () => {
       citedSlugs: ['adjacent-note'],
       citedNotes: [{ slug: 'adjacent-note', title: 'Adjacent Note', snippet: 'An excerpt.' }],
       confidence: { tier: 'borderline' as const, bestSemanticDistance: 0.38, lexicalMatchCount: 1 },
+      evidence: NO_EVIDENCE,
     };
     mockAssembleContext.mockResolvedValueOnce(borderlineContext);
     mockHasSufficientCoverage.mockReturnValueOnce(true);
@@ -564,6 +579,7 @@ describe('POST /api/chat', () => {
       citedSlugs: ['adjacent-note'],
       citedNotes: [{ slug: 'adjacent-note', title: 'Adjacent Note', snippet: 'An excerpt.' }],
       confidence: { tier: 'borderline', bestSemanticDistance: 0.38, lexicalMatchCount: 1 },
+      evidence: NO_EVIDENCE,
     });
     mockHasSufficientCoverage.mockReturnValueOnce(true);
 
@@ -583,6 +599,7 @@ describe('POST /api/chat', () => {
       citedSlugs: ['rag-basics'],
       citedNotes: [{ slug: 'rag-basics', title: 'RAG Basics', snippet: 'An excerpt.' }],
       confidence: { tier: 'high', bestSemanticDistance: 0.12, lexicalMatchCount: 0 },
+      evidence: NO_EVIDENCE,
     });
     mockHasSufficientCoverage.mockReturnValueOnce(true);
 
@@ -606,6 +623,7 @@ describe('POST /api/chat', () => {
       citedSlugs: ['rag-basics'],
       citedNotes,
       confidence: { tier: 'high', bestSemanticDistance: 0.12, lexicalMatchCount: 0 },
+      evidence: NO_EVIDENCE,
     });
     mockStreamChatCompletion.mockResolvedValueOnce(makeUpstreamStream('answer'));
 
@@ -614,7 +632,7 @@ describe('POST /api/chat', () => {
     expect(mockBuildChatSources).toHaveBeenCalledWith(citedNotes);
   });
 
-  it('appends a trailing SSE event with source metadata when sources exist', async () => {
+  it('sends an SSE event with source metadata when sources exist', async () => {
     const sources = [
       { slug: 'rag-basics', title: 'RAG Basics', snippet: 'An excerpt about RAG.' },
     ];
@@ -676,7 +694,7 @@ describe('POST /api/chat catalog lane', () => {
     await callPost(makeEvent({ message: 'What is your latest post?' }));
 
     const messages = mockStreamChatCompletion.mock.calls[0][0];
-    expect(messages[0]).toEqual({ role: 'system', content: 'Test system prompt.' });
+    expect(messages[0].content).toBe('Test system prompt.\n\nTest block rules.');
     expect(messages[1].content).toContain('Catalog question: ...');
     expect(messages[1].content).toContain('Note index ...');
     expect(messages[1].content).toContain('User question: What is your latest post?');
@@ -800,6 +818,7 @@ describe('POST /api/chat when no note covers the question', () => {
       citedSlugs: ['distant'],
       citedNotes: [{ slug: 'distant', title: 'Distant', snippet: 'A passage that is nowhere near.' }],
       confidence: { tier: 'low', bestSemanticDistance: 0.9, lexicalMatchCount: 1 },
+      evidence: NO_EVIDENCE,
     });
     mockHasSufficientCoverage.mockReturnValue(false);
   });
@@ -873,13 +892,13 @@ describe('POST /api/chat when no note covers the question', () => {
       sse(text(' \n'), text('No note on that. '), text('Try [[hom'), text('ing|Homing]]'), text(' or [[draft|A Draft]].'), '[DONE]'),
     );
 
-    expect(await ask()).toEqual(['No note on that. ', 'Try ', '[[homing|Homing]]', ' or A Draft.']);
+    expect(await ask()).toEqual(['No note on that.', ' Try ', '[[homing|Homing]]', ' or A Draft.']);
     expect(mockRecordCitations).not.toHaveBeenCalled();
     expect(mockBuildChatSources).not.toHaveBeenCalled();
     expect(mockSaveChatExchange.mock.calls[0][0]).toMatchObject({
       question: QUESTION,
       answer: 'No note on that. Try [[homing|Homing]] or A Draft.',
-      sources: [],
+      extras: null,
     });
   });
 
@@ -906,6 +925,7 @@ describe('POST /api/chat when no note covers the question', () => {
     ['the stream holds only an error', sse(FAILURE, '[DONE]')],
     ['the reply is empty', sse('[DONE]')],
     ['the reply is only white space', sse(text(' '), text('\n\n'), '[DONE]')],
+    ['the reply is only a block', sse(text('<<<atlas\n{"used":["homing"]}\natlas>>>'), '[DONE]')],
     ['an error arrives before the first word', sse(text('\n'), FAILURE, '[DONE]')],
     ['the connection closes before the first word', sse(text('\n'))],
     ['only half a link arrives', sse(text('[[hom'), FAILURE)],
@@ -963,25 +983,26 @@ describe('POST /api/chat when no note covers the question', () => {
     expect(mockSaveChatExchange).not.toHaveBeenCalled();
   });
 
-  it.each(['high', 'borderline'] as const)('leaves a %s confidence prompt as it was', async (tier) => {
+  it.each(['high', 'borderline'] as const)('leaves the index out of a %s confidence prompt', async (tier) => {
     mockHasSufficientCoverage.mockReturnValue(true);
     mockAssembleContext.mockResolvedValue({
       context: 'Retrieved notes:\n\nSlug: homing',
       citedSlugs: ['homing'],
       citedNotes: [],
       confidence: { tier, bestSemanticDistance: 0.4, lexicalMatchCount: 0 },
+      evidence: NO_EVIDENCE,
     });
-    mockStreamChatCompletion.mockResolvedValue(makeUpstreamStream('See [[draft|A Draft]].'));
+    mockStreamChatCompletion.mockResolvedValue(makeUpstreamStream('See this.'));
 
-    expect(await ask()).toEqual(['See [[draft|A Draft]].']);
+    await callPost(makeEvent({ message: QUESTION }));
     expect(mockListPublishedNoteCatalog).not.toHaveBeenCalled();
     const limited =
       'Limited coverage: the retrieved notes are adjacent or partial evidence, not a direct hit. Say that plainly, answer only what the notes support, avoid filling gaps, paraphrase instead of copying retrieved wording, and steer toward the closest documented angle.\n\n';
     expect(mockStreamChatCompletion.mock.calls[0][0]).toEqual([
-      { role: 'system', content: 'Test system prompt.' },
+      { role: 'system', content: 'Test system prompt.\n\nTest block rules.' },
       {
         role: 'user',
-        content: `${tier === 'borderline' ? limited : ''}Retrieved notes:\n\nSlug: homing\n\nUser question: ${QUESTION}`,
+        content: `${tier === 'borderline' ? limited : ''}Retrieved notes:\n\nSlug: homing\n\nTest reminder.\n\nUser question: ${QUESTION}`,
       },
     ]);
   });
@@ -1020,7 +1041,7 @@ describe('POST /api/chat saving', () => {
       sessionHash: mockConsumeChatRateLimit.mock.calls[0][0].sessionHash,
       question: QUESTION,
       answer: 'They come home. "Ünïcode"\n\nTwo.',
-      sources,
+      extras: { sources, used: [], component: null, suggestions: [] },
       noteSlug: null,
       askedAt: expect.any(Date),
     });
@@ -1029,9 +1050,9 @@ describe('POST /api/chat saving', () => {
   });
 
   it.each([
-    ['curated', 'How does this site work?', () => {}],
-    ['social', 'hello', () => {}],
-    ['not covered', 'What about pigeons?', () => mockHasSufficientCoverage.mockReturnValue(false)],
+    ['curated', 'How does this site work?', () => {}, null],
+    ['social', 'hello', () => {}, null],
+    ['not covered', 'What about pigeons?', () => mockHasSufficientCoverage.mockReturnValue(false), null],
     [
       'catalog',
       'What is your latest note?',
@@ -1039,13 +1060,14 @@ describe('POST /api/chat saving', () => {
         mockDetectCatalogIntent.mockReturnValue('recent');
         mockStreamChatCompletion.mockRejectedValue(new Error('both models failed'));
       },
+      { sources: [], used: [], component: null, suggestions: [] },
     ],
-  ])('saves a %s answer too', async (_name, message, arrange) => {
+  ])('saves a %s answer too', async (_name, message, arrange, extras) => {
     arrange();
     await ask(message);
 
     expect(mockSaveChatExchange).toHaveBeenCalledTimes(1);
-    expect(mockSaveChatExchange.mock.calls[0][0]).toMatchObject({ question: message, sources: [] });
+    expect(mockSaveChatExchange.mock.calls[0][0]).toMatchObject({ question: message, extras });
     expect(mockSaveChatExchange.mock.calls[0][0].answer).not.toBe('');
   });
 
@@ -1086,22 +1108,27 @@ describe('POST /api/chat saving', () => {
   });
 
   it('saves nothing when the stream breaks', async () => {
-    mockStreamChatCompletion.mockResolvedValue(
+    const chunks = [`data: ${text('They come')}\n\n`];
+    const breakAfter = (sent: string[]) =>
       new ReadableStream({
         pull(controller) {
-          controller.error(new Error('connection reset'));
+          const chunk = sent.shift();
+          if (chunk) controller.enqueue(new TextEncoder().encode(chunk));
+          else controller.error(new Error('connection reset'));
         },
-      }),
-    );
-
+      });
+    mockStreamChatCompletion.mockResolvedValueOnce(breakAfter(chunks));
     await expect(ask()).rejects.toThrow('connection reset');
+
+    mockStreamChatCompletion.mockResolvedValueOnce(breakAfter([]));
+    expect((await callPost(makeEvent({ message: QUESTION }))).status).toBe(503);
     expect(mockSaveChatExchange).not.toHaveBeenCalled();
   });
 
-  it('saves nothing when the text is only white space', async () => {
+  it('answers 503 and saves nothing when the text is only white space', async () => {
     mockStreamChatCompletion.mockResolvedValue(makeUpstreamStream(' \n'));
-    await ask();
 
+    expect((await callPost(makeEvent({ message: QUESTION }))).status).toBe(503);
     expect(mockSaveChatExchange).not.toHaveBeenCalled();
   });
 
@@ -1146,7 +1173,7 @@ describe('POST /api/chat saving', () => {
     socket.remoteAddress = undefined;
     while (!(await reader.read()).done);
 
-    expect(upstreamCancel).toHaveBeenCalled();
+    await vi.waitFor(() => expect(upstreamCancel).toHaveBeenCalled());
     expect(mockSaveChatExchange).not.toHaveBeenCalled();
   });
 
@@ -1226,7 +1253,7 @@ describe('POST /api/chat in a conversation', () => {
     const base = { noteSlug: null, createdAt: new Date() };
     return [
       { role: 'user', content: question, extras: null, ...base },
-      { role: 'assistant', content: answer, extras: sources.length > 0 ? { sources } : null, ...base },
+      { role: 'assistant', content: answer, extras: sources.length > 0 ? { sources, used: [], component: null, suggestions: [] } : null, ...base },
     ];
   }
 
@@ -1280,7 +1307,7 @@ describe('POST /api/chat in a conversation', () => {
     expect(await readStreamBody(res)).toContain('"sources":[{"slug":"pigeons"');
     const messages = sentMessages();
     expect(messages.slice(0, -1)).toEqual([
-      { role: 'system', content: 'Test system prompt.' },
+      { role: 'system', content: 'Test system prompt.\n\nTest block rules.' },
       { role: 'user', content: 'Hello' },
       { role: 'assistant', content: 'Hey.' },
       { role: 'user', content: 'What do you know about homing pigeons?' },
@@ -1292,7 +1319,7 @@ describe('POST /api/chat in a conversation', () => {
       content:
         'Retrieved notes:\n\nSlug: pigeons\nTitle: Homing Pigeons\n' +
         'Evidence to paraphrase (rewrite in your own words, do not copy wording): Pigeons find their way home.' +
-        '\n\nUser question: How do they do that?',
+        '\n\nTest reminder.\n\nUser question: How do they do that?',
     });
   });
 
@@ -1386,7 +1413,11 @@ describe('POST /api/chat in a conversation', () => {
     const res = await ask('What about pigeons?', 'pigeons');
 
     expect(await readStreamBody(res)).toContain('An answer.');
-    expect(mockAssembleContext).toHaveBeenCalledWith('What about pigeons?', { previous: null, openNote: null });
+    expect(mockAssembleContext).toHaveBeenCalledWith('What about pigeons?', {
+      previous: null,
+      openNote: null,
+      published: [],
+    });
     expect(errors.mock.calls.map(([, reason]) => reason)).toEqual(Array(2).fill('Database query failed: fetch failed'));
   });
 
@@ -1430,6 +1461,285 @@ describe('POST /api/chat in a conversation', () => {
     const failure = () => new Response('', { status: 429 });
     expect(await requests('What is the best pasta recipe?', failure, answer)).toBe(2);
     expect(await requests('What is the best pasta recipe?', failure, failure)).toBe(2);
+  });
+});
+
+describe('POST /api/chat with an answer component', () => {
+  const texts = [
+    {
+      slug: 'homing',
+      title: 'Homing',
+      body: 'They come home, and see [[nests|where they sleep]].',
+      takeaway: 'They always come home.',
+      category: 'process',
+      publishedAt: new Date('2026-09-18T00:00:00.000Z'),
+    },
+    {
+      slug: 'nests',
+      title: 'Nests',
+      body: 'A nest is a home.\n\n1. Find twigs\n2. Weave',
+      takeaway: 'Homes are built.',
+      category: null,
+      publishedAt: null,
+    },
+  ];
+  const homing = {
+    slug: 'homing',
+    title: 'Homing',
+    category: 'process',
+    publishedAt: '2026-09-18T00:00:00.000Z',
+    minutes: 1,
+  };
+  const nests = { slug: 'nests', title: 'Nests', category: null, publishedAt: null, minutes: 1 };
+  const steps = { use: 'steps', note: nests, section: null, parts: [{ intro: null, steps: ['Find twigs', 'Weave'] }] };
+  const suggestions = ['How does "Homing" connect to "Nests"?'];
+  const QUESTION = 'How do pigeons live?';
+  const block = (value: unknown) => `<<<atlas\n${JSON.stringify(value)}\natlas>>>`;
+  const STEPS = block({ used: ['nests', 'homing'], component: { use: 'steps', list: 'L1' } });
+
+  let logs: ReturnType<typeof vi.spyOn>[];
+  beforeEach(async () => {
+    logs = [
+      vi.spyOn(console, 'error').mockImplementation(() => {}),
+      vi.spyOn(console, 'warn').mockImplementation(() => {}),
+    ];
+    const real = await vi.importActual<typeof import('$lib/server/chat')>('$lib/server/chat');
+    mockAssembleContext.mockImplementation(real.assembleContext);
+    mockHasSufficientCoverage.mockImplementation(real.hasSufficientCoverage);
+    mockBuildChatSources.mockImplementation(real.buildChatSources);
+    mockBuildCatalogContext.mockImplementation(real.buildCatalogContext);
+    mockListPublishedNoteTexts.mockResolvedValue(texts);
+    mockListPublishedNoteCatalog.mockResolvedValue(PUBLISHED);
+    vi.mocked(embedText).mockResolvedValue([1]);
+    vi.mocked(searchNotesByLexical).mockResolvedValue([]);
+    findAt(0.3);
+  });
+  afterEach(() => {
+    // Neither the visitor's words nor the model's.
+    expect(JSON.stringify(logs.map((log) => log.mock.calls))).not.toMatch(/pigeon|homing|nests|secret/i);
+    for (const log of logs) log.mockRestore();
+    vi.unstubAllGlobals();
+    delete mockEnv.OPENROUTER_API_KEY;
+  });
+
+  /** The search finds the start of both notes, this far away. */
+  function findAt(distance: number) {
+    vi.mocked(searchChunksBySimilarity).mockResolvedValue(
+      texts.map(({ slug, title, body }, id) => ({
+        ...chunkBodyBySectionAndParagraph(body)[0],
+        id,
+        noteSlug: slug,
+        noteTitle: title,
+        distance,
+      })),
+    );
+  }
+
+  /** Every event the visitor gets, with text events as plain strings. */
+  async function ask(message = QUESTION): Promise<unknown[]> {
+    const res = await callPost(makeEvent({ message }, createCookies({ chat_session: TOKEN_A })));
+    expect(res.status).toBe(200);
+    return (await readStreamBody(res))
+      .split('\n\n')
+      .filter(Boolean)
+      .map((event) => event.slice('data: '.length))
+      .map((data) => (data === '[DONE]' ? data : JSON.parse(data)))
+      .map((event) => event.choices?.[0].delta.content ?? event);
+  }
+
+  it('sends sources, the text as it is written, what goes with it, and nothing of the block', async () => {
+    await answerWith(
+      sse(text('They fly'), text(' home.\n'), text(`\n${STEPS.slice(0, 5)}`), text(STEPS.slice(5)), '[DONE]'),
+    );
+
+    const events = await ask();
+
+    const sources = [
+      { slug: 'homing', title: 'Homing', snippet: 'They come home, and see where they sleep.' },
+      { slug: 'nests', title: 'Nests', snippet: 'A nest is a home.' },
+    ];
+    const extras = { used: [homing, nests], component: steps, suggestions };
+    expect(events).toEqual([{ sources }, 'They fly', ' home.', extras, '[DONE]']);
+    // Saved as it was shown, so a later edit to a note can't change it.
+    expect(mockSaveChatExchange.mock.calls[0][0]).toMatchObject({
+      answer: 'They fly home.',
+      extras: { sources, ...extras },
+    });
+  });
+
+  it('sends the first text while the model is still writing', async () => {
+    let finish = () => {};
+    mockStreamChatCompletion.mockResolvedValue(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode(`data: ${text('They fly')}\n\n`));
+          finish = () => controller.close();
+        },
+      }),
+    );
+    const reader = (await callPost(makeEvent({ message: QUESTION }))).body!.getReader();
+    const next = async () => new TextDecoder().decode((await reader.read()).value);
+
+    expect(await next()).toContain('"sources"');
+    expect(await next()).toContain('They fly');
+    finish();
+    while (!(await reader.read()).done);
+  });
+
+  it('gives the model the ids, dates and rules, and never a whole note', async () => {
+    await ask();
+
+    const [system, user] = mockStreamChatCompletion.mock.calls[0][0];
+    expect(system.content).toBe('Test system prompt.\n\nTest block rules.');
+    expect(user.content).toBe(
+      'Retrieved notes:\n\nSlug: homing\nTitle: Homing\nPublished: 2026-09-18\nPassage P1\n' +
+        'Evidence to paraphrase (rewrite in your own words, do not copy wording): ' +
+        'They come home, and see [[nests|where they sleep]].\n\n---\n\n' +
+        'Slug: nests\nTitle: Nests\nPublished: no date recorded\nPassage P2\n' +
+        'Evidence to paraphrase (rewrite in your own words, do not copy wording): A nest is a home.\n' +
+        'List L1: 1. Find twigs 2. Weave\n\nTest reminder.\n\n' +
+        `User question: ${QUESTION}`,
+    );
+  });
+
+  it.each([
+    ['writes no block', '', [homing, nests], suggestions],
+    ['names one used note', block({ used: ['nests'], component: null }), [nests], []],
+    ['invents a used note', block({ used: ['secret'], component: null }), [homing, nests], suggestions],
+    [
+      'picks a list that does not exist',
+      block({ used: ['homing'], component: { use: 'steps', list: 'L9' } }),
+      [homing],
+      [],
+    ],
+    ['writes text after the block', `${STEPS} secret`, [homing, nests], suggestions],
+    ['leaves the block unfinished', STEPS.slice(0, 40), [homing, nests], suggestions],
+  ])('keeps the text and shows no component when the model %s', async (_name, written, used, next) => {
+    mockStreamChatCompletion.mockResolvedValue(makeUpstreamStream(`They fly.${written}`));
+
+    const events = await ask();
+
+    expect(events.slice(1)).toEqual([
+      'They fly.',
+      { used, component: null, suggestions: next },
+      '[DONE]',
+    ]);
+  });
+
+  it('does not suggest a question about two notes the visitor already asked about', async () => {
+    await ask('Is homing the same as nests?');
+    expect(await ask('And how do they connect?')).toContainEqual(expect.objectContaining({ suggestions }));
+
+    const saved = { noteSlug: null, extras: null, createdAt: new Date() };
+    mockListChatMessages.mockResolvedValue([
+      { role: 'user', content: suggestions[0], ...saved },
+      { role: 'assistant', content: 'They do.', ...saved },
+    ]);
+    for (const question of ['Is homing the same as nests?', 'And how do they connect?']) {
+      expect(await ask(question)).toContainEqual(expect.objectContaining({ suggestions: [] }));
+    }
+  });
+
+  it.each([
+    ['block', STEPS],
+    ['block, then text', `${STEPS}\nThey fly.`],
+    ['white space', ' \n\n '],
+  ])('answers 503 when the model writes only a %s', async (_name, written) => {
+    mockStreamChatCompletion.mockResolvedValue(makeUpstreamStream(written));
+
+    const res = await callPost(makeEvent({ message: QUESTION }));
+
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: 'LLM request failed' });
+    expect(mockSaveChatExchange).not.toHaveBeenCalled();
+  });
+
+  it('keeps the text of an answer that breaks off inside its block, but does not save it', async () => {
+    await answerWith(sse(text('They fly.'), text(STEPS.slice(0, 30)), JSON.stringify({ error: { message: 'overloaded' } })));
+
+    expect((await ask()).slice(1)).toEqual([
+      'They fly.',
+      { used: [homing, nests], component: null, suggestions },
+      '[DONE]',
+    ]);
+    expect(mockSaveChatExchange).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['high', () => findAt(0.3)],
+    ['borderline', () => findAt(0.6)],
+    ['catalog', () => mockDetectCatalogIntent.mockReturnValue('list')],
+  ])('takes the link off an invented note in a %s answer', async (_name, arrange) => {
+    arrange();
+    mockStreamChatCompletion.mockResolvedValue(
+      makeUpstreamStream('See [[nests|Nests]], [[draft|A Draft]] and [this](/notes/nowhere).'),
+    );
+
+    expect((await ask())[1]).toBe('See [[nests|Nests]], A Draft and this.');
+  });
+
+  it('answers without a component or links when the notes cannot be loaded', async () => {
+    mockListPublishedNoteTexts.mockRejectedValue(
+      new DrizzleQueryError('select', ['homing'], new Error('fetch failed')),
+    );
+    mockStreamChatCompletion.mockResolvedValue(makeUpstreamStream(`See [[nests|Nests]]. ${STEPS}`));
+
+    expect((await ask()).slice(1)).toEqual([
+      'See Nests.',
+      { used: [], component: null, suggestions: [] },
+      '[DONE]',
+    ]);
+  });
+
+  it('lets a catalog answer use every listed note, dates included', async () => {
+    mockDetectCatalogIntent.mockReturnValue('recent');
+    const why = 'It comes first';
+    mockStreamChatCompletion.mockResolvedValue(
+      makeUpstreamStream(
+        `Two notes. ${block({ used: ['homing'], component: { use: 'path', notes: [{ note: 'nests', why }, { note: 'homing', why }] } })}`,
+      ),
+    );
+
+    expect((await ask())[2]).toEqual({
+      used: [homing],
+      component: {
+        use: 'path',
+        stops: [
+          { note: nests, why, linkWords: null },
+          { note: homing, why, linkWords: 'where they sleep' },
+        ],
+      },
+      suggestions: [],
+    });
+    expect(mockStreamChatCompletion.mock.calls[0][0][1].content).toContain('Test reminder.');
+  });
+
+  it.each([
+    ['fails', () => mockStreamChatCompletion.mockRejectedValue(new Error('both models failed'))],
+    ['writes only white space', () => mockStreamChatCompletion.mockResolvedValue(makeUpstreamStream(' \n'))],
+    ['writes only a block', () => mockStreamChatCompletion.mockResolvedValue(makeUpstreamStream(STEPS))],
+  ])('gives the fixed catalog reply when the model %s, and saves it', async (_name, arrange) => {
+    mockDetectCatalogIntent.mockReturnValue('recent');
+    arrange();
+
+    expect((await ask()).slice(1)).toEqual([
+      'My most recent note is "Note A".',
+      { used: [homing, nests], component: null, suggestions },
+      '[DONE]',
+    ]);
+    expect(mockSaveChatExchange.mock.calls[0][0].answer).toBe('My most recent note is "Note A".');
+  });
+
+  it('hides the block, and shows nothing in its place, when no note covers the question', async () => {
+    findAt(0.9);
+    mockStreamChatCompletion.mockResolvedValue(makeUpstreamStream(`No note on that. ${STEPS}`));
+
+    expect(await ask()).toEqual(['No note on that.', '[DONE]']);
+    expect(mockSaveChatExchange.mock.calls[0][0].extras).toBeNull();
+    const [system, user] = mockStreamChatCompletion.mock.calls[0][0];
+    expect(system.content).toContain('Write no <<<atlas block.');
+    expect(system.content).not.toContain('Test block rules.');
+    expect(user.content).not.toContain('Test reminder.');
   });
 });
 

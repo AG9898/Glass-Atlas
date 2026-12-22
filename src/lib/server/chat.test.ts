@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Mock embeddings module
-vi.mock('./embeddings', () => ({
+// Only the embedding request is mocked; cutting a body into chunks is real.
+vi.mock('./embeddings', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./embeddings')>()),
   embedText: vi.fn(),
 }));
 
@@ -11,7 +12,7 @@ vi.mock('./db/notes', () => ({
   searchNotesByLexical: vi.fn(),
 }));
 
-import { embedText } from './embeddings';
+import { chunkBodyBySectionAndParagraph, embedText } from './embeddings';
 import { searchChunksBySimilarity, searchNotesByLexical } from './db/notes';
 import {
   assembleContext,
@@ -275,7 +276,7 @@ describe('assembleContext', () => {
     expect(result.context).toContain('Slug: llm-basics');
     expect(result.context).toContain('Title: LLM Basics');
     expect(result.context).toContain(
-      'Takeaway to synthesize: Language models predict the next token.',
+      'Takeaway to synthesize (rewrite in your own words, do not copy wording): Language models predict the next token.',
     );
   });
 
@@ -286,7 +287,7 @@ describe('assembleContext', () => {
 
     const result = await assembleContext('language models');
 
-    expect(result.context).not.toContain('Takeaway to synthesize:');
+    expect(result.context).not.toContain('Takeaway to synthesize');
     expect(result.context).toContain('Slug: llm-basics');
   });
 
@@ -561,7 +562,7 @@ describe('assembleContext in a conversation', () => {
       expect(result.context).toBe(
         'Open note: "Documentation Is Agent Infrastructure" (slug: docs). The visitor is reading it now.\n\n' +
           'Retrieved notes:\n\nSlug: docs\nTitle: Documentation Is Agent Infrastructure\n' +
-          'Takeaway to synthesize: Repo docs are for agents too.\nSection: Overview\n' +
+          'Takeaway to synthesize (rewrite in your own words, do not copy wording): Repo docs are for agents too.\nSection: Overview\n' +
           'Evidence to paraphrase (rewrite in your own words, do not copy wording): Passage from docs.',
       );
     }
@@ -709,7 +710,77 @@ describe('assembleContext — synthesis prompt wording', () => {
 
     const result = await assembleContext('language models');
 
-    expect(result.context).toContain('Takeaway to synthesize:');
+    expect(result.context).toContain('Takeaway to synthesize (rewrite in your own words, do not copy wording):');
+  });
+});
+
+describe('assembleContext: what a component can be built from', () => {
+  const long = `${'Agents need a place to read. '.repeat(8).trim()} [Docs](https://x.dev) are that place. ${'More follows here. '.repeat(10).trim()}`;
+  const body = `${long}\n\n## Steps\n\nThe loop:\n\n1. Plan\n2. ${'Write it down and '.repeat(6)}stop\n\nThen:\n\n3. Rest`;
+  const text = (slug: string, body: string, publishedAt: Date | null) => ({
+    slug, title: `Title of ${slug}`, body, takeaway: 'T.', category: null, publishedAt,
+  });
+  const published = [text('docs', body, new Date('2026-06-08T09:00:00.000Z')), text('other', 'Short.', null)];
+  const chunk = (slug: string, body: string, index = 0) => ({
+    ...chunkBodyBySectionAndParagraph(body)[index],
+    id: slug.length * 10 + index, noteSlug: slug, noteTitle: `Title of ${slug}`, distance: 0.2,
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockEmbedText.mockResolvedValue([1]);
+    mockSearchLexical.mockResolvedValue([]);
+  });
+
+  it('writes the ids next to what they stand for, with dates and a shortened quote', async () => {
+    mockSearchChunks.mockResolvedValue([chunk('docs', body), chunk('other', 'Short.')]);
+
+    const { context, evidence } = await assembleContext('q', { published });
+
+    const quote = evidence.passages.get('P1')!.quote.text;
+    expect(quote.length).toBeLessThan(long.length);
+    expect(context).toBe(
+      'Retrieved notes:\n\nSlug: docs\nTitle: Title of docs\nPublished: 2026-06-08\nPassage P1\n' +
+        `Evidence to paraphrase (rewrite in your own words, do not copy wording): ${long}\n` +
+        `Quote shown for P1: "${quote}"\n` +
+        'List L1 (section: Steps): The loop: 1. Plan ' +
+        '2. Write it down and Write it down and Write it down and Write it down and Write it… Then: 3. Rest' +
+        '\n\n---\n\nSlug: other\nTitle: Title of other\nPublished: no date recorded\nPassage P2\n' +
+        'Evidence to paraphrase (rewrite in your own words, do not copy wording): Short.',
+    );
+  });
+
+  it('gives no id to a passage that cannot be shown, and still uses it as evidence', async () => {
+    mockSearchChunks.mockResolvedValue([{ ...chunk('other', 'Short.'), chunkText: 'Changed since.' }]);
+
+    const { context, evidence } = await assembleContext('q', { published });
+
+    expect(context).toContain('Changed since.');
+    expect(context).not.toContain('Passage');
+    expect(evidence.notes.size).toBe(1);
+  });
+
+  it('covers the open note, cited or not', async () => {
+    const openNote = { slug: 'other', title: 'Title of other', takeaway: 'T.', embedding: [2] };
+    mockSearchChunks.mockImplementation(async (_embedding, _limit, slug) =>
+      slug ? [chunk('other', 'Short.')] : [chunk('docs', body)],
+    );
+
+    const added = await assembleContext('What do agents need?', { openNote, published });
+    expect(added.citedSlugs).toEqual(['docs']);
+    expect([...added.evidence.notes.keys()]).toEqual(['docs', 'other']);
+    const about = await assembleContext('What is this note about?', { openNote, published });
+    expect([...about.evidence.passages.values()].map(({ quote }) => quote.text)).toEqual(['Short.']);
+  });
+
+  it('covers every note in the catalog block, not only the cited ones', () => {
+    const notes = Array.from({ length: 5 }, (_, i) => text(`note-${i}`, 'Body text.', null));
+    const catalog = buildCatalogContext('recent', notes, notes)!;
+
+    expect(catalog.citedNotes).toHaveLength(3);
+    expect(catalog.evidence.notes.size).toBe(5);
+    expect(catalog.evidence.passages.size).toBe(0);
+    expect(catalog.context).not.toContain('Body text.');
   });
 });
 

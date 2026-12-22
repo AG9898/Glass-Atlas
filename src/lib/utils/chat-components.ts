@@ -1,4 +1,4 @@
-// The six components an answer can show, as the browser gets them. Client-safe, types only.
+// What an answer can show besides its text, as the browser gets it. Client-safe, types only.
 //
 // The model picks a component and which notes, passages or list go in it. Everything here except
 // `about` and `why` was then filled in from the published notes by src/lib/server/chat-components.ts.
@@ -21,6 +21,19 @@ export type AnswerSection = { id: string; title: string } | null;
 /** The author's own words. */
 export type Quote = { text: string; section: AnswerSection };
 
+/**
+ * What comes after an answer's text: the last event of its stream, also saved with it. Answers that
+ * aren't based on notes have none.
+ */
+export type AnswerExtras = {
+  /** The notes the answer used. When the model didn't say, the ones that were found for it. */
+  used: AnswerNote[];
+  component: AnswerComponent | null;
+  /** Up to two questions to ask next, as the visitor would send them. */
+  suggestions: string[];
+};
+
+/** At most one per answer. */
 export type AnswerComponent =
   | {
       use: 'compare';

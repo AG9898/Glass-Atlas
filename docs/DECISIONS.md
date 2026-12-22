@@ -80,7 +80,7 @@ Tracks open questions and resolved design decisions for Glass Atlas.
 **Implemented (2026-12-22, `CHAT-09F`):** Until then the site still sent the fixed string. Settled while building it:
 - **Conversation:** the model gets the visitor's earlier questions but not earlier answers, which hold evidence-like text. The open note isn't named either.
 - **Failures:** the fixed reply replaces anything that ends before its first word. After that a reply can't be replaced, so one that breaks off is shown as it is and not saved.
-- **Links:** checked on the server while streaming, on this path only. The other paths still link any well-formed slug the model writes.
+- **Links:** checked on the server while streaming. Since `CHAT-09E` this covers every answer the model writes.
 - **Fixed reply:** picks notes by whole tags, not by titles or takeaways, whose everyday words matched the wrong notes.
 - **Index size:** seven notes are about 730 tokens.
 - **Small talk:** matched as whole phrases, because parts of longer questions got a canned reply. "What is this site about?" now reaches the catalog lane, as RESOLVED-27 intended.

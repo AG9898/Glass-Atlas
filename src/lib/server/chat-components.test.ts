@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { layoutFor } from '$lib/utils/note-panes';
-import { holdBackBlock, labelEvidence, readBlock } from './chat-components';
+import { buildExtras, holdBackBlock, labelEvidence, readBlock } from './chat-components';
 import type { PublishedNoteText } from './db/notes';
 import { chunkBodyBySectionAndParagraph } from './embeddings';
 import { renderMarkdown } from './markdown';
@@ -723,5 +723,53 @@ describe('holdBackBlock', () => {
     const { sent, text } = await run(odd.map((event) => encoder.encode(event)));
     expect(text).toBe('Answer.');
     expect(sent).not.toMatch(/SECRET|atlas/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+
+describe('buildExtras', () => {
+  const start = note('start', 'Alone.', { title: 'The Start' });
+  const docs = note('docs', 'See [[start|the start]] and [[loop]].', { title: 'Docs?' });
+  const loop = note('loop', 'See [[docs]] and [[start]]. Not [[a-draft]].', { title: 'The Loop' });
+  const evidence = label([start, docs, loop]);
+  const slugsOf = (used: { slug: string }[]) => used.map(({ slug }) => slug);
+  const block = (used: string[]) => `<<<atlas\n${JSON.stringify({ used, component: null })}\natlas>>>`;
+
+  it('gives the used notes in the order of the prompt, and the found ones when none are named', () => {
+    expect(slugsOf(buildExtras(block(['loop', 'start']), evidence, ['docs'], []).used)).toEqual(['start', 'loop']);
+    expect(slugsOf(buildExtras(null, evidence, ['docs'], []).used)).toEqual(['docs']);
+    expect(slugsOf(buildExtras(block(['a-draft']), evidence, ['loop', 'docs'], []).used)).toEqual(['docs', 'loop']);
+  });
+
+  it('fills in the component that was picked', () => {
+    const picked = '<<<atlas {"used":["start"],"component":{"use":"passage","passage":"P1"}} atlas>>>';
+    expect(buildExtras(picked, evidence, [], []).component).toMatchObject({ use: 'passage', quote: { text: 'Alone.' } });
+  });
+
+  it('suggests at most two questions, one for each pair of used notes that link', () => {
+    const suggest = (used: string[], ...asked: string[]) =>
+      buildExtras(block(used), evidence, [], asked).suggestions;
+    const docsStart = 'How does "Docs?" connect to "The Start"?';
+    const docsLoop = 'How does "Docs?" connect to "The Loop"?';
+    const loopStart = 'How does "The Loop" connect to "The Start"?';
+
+    expect(suggest(['start', 'docs', 'loop'])).toEqual([docsStart, docsLoop]);
+    expect(suggest(['loop', 'docs'])).toEqual([docsLoop]); // they link both ways
+    expect(suggest(['start'])).toEqual([]);
+    expect(suggest(['start', 'docs', 'loop'], 'Hello', docsLoop)).toEqual([docsStart, loopStart]);
+    expect(suggest(['start', 'docs'], 'is the start better than docs?')).toEqual([]);
+  });
+
+  it('suggests nothing about notes that a comparison or a map already shows together', () => {
+    const suggestions = (component: string) =>
+      buildExtras(`<<<atlas {"used":["start","docs","loop"],"component":${component}} atlas>>>`, evidence, [], [])
+        .suggestions;
+
+    expect(suggestions('{"use":"map","notes":["start","docs","loop"]}')).toEqual([]);
+    expect(
+      suggestions('{"use":"compare","notes":["start","docs"],"points":[{"about":"A","passages":["P1","P2"]}]}'),
+    ).toEqual(['How does "Docs?" connect to "The Loop"?', 'How does "The Loop" connect to "The Start"?']);
+    expect(suggestions('{"use":"path","notes":[{"note":"docs","why":"A"},{"note":"loop","why":"B"}]}')).toHaveLength(2);
   });
 });

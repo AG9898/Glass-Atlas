@@ -1,8 +1,7 @@
 import { and, asc, eq, gt, lte, min } from 'drizzle-orm';
-import type { ChatSource } from '../../utils/chat-format';
 import { describeError } from './describe-error';
 import { db } from './index';
-import { chatMessages, type ChatMessageRow } from './schema';
+import { chatMessages, type ChatMessageExtras, type ChatMessageRow } from './schema';
 
 const LIFETIME_MS = 24 * 60 * 60 * 1000;
 
@@ -38,21 +37,14 @@ export async function saveChatExchange(exchange: {
   sessionHash: string;
   question: string;
   answer: string;
-  sources: ChatSource[];
+  extras: ChatMessageExtras | null;
   noteSlug: string | null;
   askedAt: Date;
 }): Promise<void> {
-  const { sessionHash, question, answer, sources, noteSlug, askedAt } = exchange;
+  const { sessionHash, question, answer, extras, noteSlug, askedAt } = exchange;
   await db.insert(chatMessages).values([
     { sessionHash, role: 'user', content: question, noteSlug, createdAt: askedAt },
-    {
-      sessionHash,
-      role: 'assistant',
-      content: answer,
-      noteSlug,
-      extras: sources.length > 0 ? { sources } : null,
-      createdAt: askedAt,
-    },
+    { sessionHash, role: 'assistant', content: answer, noteSlug, extras, createdAt: askedAt },
   ]);
   saves += 1;
   setTimer(askedAt.getTime() + LIFETIME_MS);

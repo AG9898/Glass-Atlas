@@ -2729,7 +2729,7 @@
       "id": "POLISH-08C",
       "title": "Header, footer and the /home redirect",
       "description": "Rebuild Nav.svelte as the header in styleguide 3.2 and add the footer in 3.3. The header holds Home, Notes and the theme switch, plus Admin and Sign out when signed in; How it works moves to the footer. Leave a clear place for Ask, which PUBLIC-09B adds with its page. Keep Node view linked from the footer until PUBLIC-08C replaces it. Add a skip link and a permanent redirect from /home to /. Do not touch auth logic or hooks.server.ts.",
-      "status": "todo",
+      "status": "done",
       "priority": "high",
       "group_id": "POLISH",
       "depends_on": [

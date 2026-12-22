@@ -130,7 +130,7 @@
   />
 </svelte:head>
 
-<main class="notes-shell" aria-labelledby="notes-title" bind:this={notesShell}>
+<main id="main" tabindex="-1" class="notes-shell" aria-labelledby="notes-title" bind:this={notesShell}>
   <header class="notes-header">
     <div class="header-text">
       <p class="eyebrow">Archive</p>

@@ -279,7 +279,7 @@
   <meta name="robots" content="noindex" />
 </svelte:head>
 
-<main class="editor-shell" aria-labelledby="page-title">
+<main id="main" tabindex="-1" class="editor-shell" aria-labelledby="page-title">
   <form method="POST" class="editor-form">
     <input type="hidden" name="body" value={body} />
     <input type="hidden" name="tags" value={tagsValue} />

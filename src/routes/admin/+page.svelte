@@ -20,7 +20,7 @@
   <meta name="robots" content="noindex" />
 </svelte:head>
 
-<main class="admin-shell" aria-labelledby="admin-title">
+<main id="main" tabindex="-1" class="admin-shell" aria-labelledby="admin-title">
   <section class="admin-header">
     <div>
       <p class="eyebrow">Control Room</p>

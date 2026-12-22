@@ -9,7 +9,7 @@
   />
 </svelte:head>
 
-<main class="hiw-shell" aria-labelledby="hiw-title">
+<main id="main" tabindex="-1" class="hiw-shell" aria-labelledby="hiw-title">
   <header class="hiw-header">
     <p class="eyebrow">Colophon</p>
     <h1 id="hiw-title">How this site works.</h1>

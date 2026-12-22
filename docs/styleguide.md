@@ -128,7 +128,7 @@ Sentence case everywhere. No uppercase labels, no letter-spaced labels.
 
 ### 2.7 Space and breakpoints
 
-- Side gutter `--gut`: 40px, 16px below 900px. Content width: 1520px at most.
+- Side gutter `--gut` (in `src/app.css`): 40px, 16px below 900px. Content width: 1520px at most.
 - Breakpoints: 900px (phone layouts end), 1000px (used notes sit beside the answer), 1240px (home side columns, chat beside a note).
 - Answer components respond to their **container**, not the window, because the same component appears in panes of different widths.
 - Touch targets are 44px at least; buttons inside a run of suggestions may be 36px on desktop.
@@ -144,12 +144,14 @@ Sentence case everywhere. No uppercase labels, no letter-spaced labels.
 ### 3.2 Header
 
 - Brand mark (two overlapping panes, amber and blue) and name, then **Home, Ask, Notes**, then the theme switch at the far end.
-- The current page is underlined with a 3px line and has `aria-current="page"`.
-- When the author is signed in, Admin and Sign out appear beside the theme switch and must not cause sideways scrolling at 360px.
+- The current page is underlined with a 3px line and has `aria-current="page"`. On a page inside a section, such as a note under Notes, the section link is underlined with `aria-current="true"`.
+- The theme switch names the theme it switches to: Dark on the light page, Light on the dark page.
+- When the author is signed in, Admin and Sign out appear beside the theme switch and must not cause sideways scrolling at 360px. Where the row is too narrow, they move to a second row together with the theme switch.
+- Skip to content is the first thing the Tab key reaches, shown only while focused. It goes to the page's `<main id="main" tabindex="-1">`.
 
 ### 3.3 Footer
 
-A thin rule, then **How it works** and any small links. How it works is not in the header.
+A thin rule, then **How it works** and any small links, underlined and 44px tall. How it works is not in the header. Sign in is here too when signed out. On every page except admin.
 
 ### 3.4 Buttons and fields
 

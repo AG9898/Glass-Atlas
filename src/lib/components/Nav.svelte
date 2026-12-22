@@ -1,22 +1,19 @@
 <script lang="ts">
   import { page } from '$app/stores';
-  import { onMount } from 'svelte';
   import { canUseSpatialMotion } from '$lib/motion';
 
   // Auth session passed from layout data
   let { session = null }: { session?: { user?: { name?: string | null; email?: string | null; image?: string | null } | null } | null } = $props();
 
-  // Dark mode state
-  let isDark = $state(false);
+  // PUBLIC-09B adds Ask between these two, with its page.
+  const LINKS = [
+    { href: '/', label: 'Home' },
+    { href: '/notes', label: 'Notes' },
+  ];
 
   // Root element ref: measured into --ga-nav-height, which /node-view uses to size its
   // graph. Remove both with that page (PUBLIC-08C).
   let navRoot: HTMLElement | null = $state(null);
-
-  onMount(() => {
-    // src/app.html has already put .light or .dark on <html>
-    isDark = document.documentElement.classList.contains('dark');
-  });
 
   $effect(() => {
     if (!navRoot) return;
@@ -32,12 +29,15 @@
     return () => observer.disconnect();
   });
 
-  function commitThemeChange(next: boolean) {
-    isDark = next;
-    document.documentElement.classList.toggle('dark', next);
-    document.documentElement.classList.toggle('light', !next);
+  // src/app.html has put .light or .dark on <html> before first paint. That class is
+  // the only record of the theme, here and in the switch's label.
+  function switchTheme() {
+    const root = document.documentElement;
+    const next = root.classList.contains('dark') ? 'light' : 'dark';
+    root.classList.remove('light', 'dark');
+    root.classList.add(next);
     try {
-      localStorage.setItem('ga-theme', next ? 'dark' : 'light');
+      localStorage.setItem('ga-theme', next);
     } catch {
       // Storage is blocked: the choice still applies until the next full load.
     }
@@ -48,324 +48,213 @@
   // instead of an instant color swap. Falls back to an instant swap when the API is
   // unsupported or reduced motion is preferred; app.css also force-disables the
   // animation under prefers-reduced-motion as a defense-in-depth backstop.
-  function toggleDark() {
-    const next = !isDark;
-
+  function toggleTheme() {
     if (typeof document.startViewTransition === 'function' && canUseSpatialMotion(window)) {
-      document.startViewTransition(() => commitThemeChange(next));
+      // A second press skips the running wipe, which rejects `ready`. The theme still switches.
+      document.startViewTransition(switchTheme).ready.catch(() => {});
     } else {
-      commitThemeChange(next);
+      switchTheme();
     }
   }
 
-  // Derive current path for active link detection
   let pathname: string = $derived($page.url.pathname);
+
+  // "page" on the page itself, "true" on pages inside it, such as a note under Notes.
+  function current(href: string): 'page' | 'true' | undefined {
+    if (pathname === href) return 'page';
+    return href !== '/' && pathname.startsWith(`${href}/`) ? 'true' : undefined;
+  }
 </script>
 
+<a class="ga-skip" href="#main">Skip to content</a>
+
 <header class="ga-nav" bind:this={navRoot}>
-  <!-- Top utility row -->
-  <div class="ga-nav__utility">
-    <span class="ga-nav__utility-text">GLASS ATLAS</span>
-    <span class="ga-nav__utility-text">SINGLE AUTHOR · NOTES PUBLISHED</span>
-    <div class="ga-nav__utility-controls">
-      <button
-        class="ga-nav__theme-toggle"
-        onclick={toggleDark}
-        aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-        title={isDark ? 'Light mode' : 'Dark mode'}
-      >
-        <span class="ga-nav__theme-icon">{isDark ? '◑' : '○'}</span>
-        <span class="ga-nav__theme-label">{isDark ? 'DARK' : 'LIGHT'}</span>
-      </button>
-    </div>
-  </div>
+  <a href="/" class="ga-nav__brand"><i aria-hidden="true"></i>Glass Atlas</a>
 
-  <!-- Brand + nav row -->
-  <div class="ga-nav__brand-row">
-    <!-- Left nav links -->
-    <nav class="ga-nav__links-left" aria-label="Primary navigation">
-      <a
-        href="/"
-        class="ga-nav__link {pathname === '/' ? 'ga-nav__link--active' : ''}"
-      >
-        HOME
-      </a>
-      <a
-        href="/notes"
-        class="ga-nav__link {pathname === '/notes' || pathname.startsWith('/notes/') ? 'ga-nav__link--active' : ''}"
-      >
-        NOTES
-      </a>
-      <a
-        href="/node-view"
-        class="ga-nav__link {pathname === '/node-view' ? 'ga-nav__link--active' : ''}"
-      >
-        NODE VIEW
-      </a>
-      <a
-        href="/how-it-works"
-        class="ga-nav__link {pathname === '/how-it-works' ? 'ga-nav__link--active' : ''}"
-      >
-        HOW IT WORKS
-      </a>
-    </nav>
+  <nav class="ga-nav__links" aria-label="Main">
+    {#each LINKS as { href, label } (href)}
+      <a {href} class="ga-nav__item" aria-current={current(href)}>{label}</a>
+    {/each}
+  </nav>
 
-    <!-- Logo (centered) -->
-    <a href="/" class="ga-nav__logo" aria-label="Glass Atlas home">
-      Glass&nbsp;Atlas
-    </a>
+  <div class="ga-nav__tools">
+    {#if session?.user}
+      <a href="/admin" class="ga-nav__item" aria-current={current('/admin')}>Admin</a>
+      <form method="POST" action="/auth/signout" class="ga-nav__auth-form">
+        <button type="submit" class="ga-nav__item">Sign out</button>
+      </form>
+    {/if}
 
-    <!-- Right controls -->
-    <div class="ga-nav__controls-right">
-      <!-- Search icon -->
-      <a
-        href="/notes?focus=search"
-        class="ga-nav__icon-btn"
-        aria-label="Search notes"
-        title="Search notes"
-      >
-        <svg
-          width="18"
-          height="18"
-          viewBox="0 0 18 18"
-          fill="none"
-          aria-hidden="true"
-          stroke="currentColor"
-          stroke-width="1.5"
-          stroke-linecap="square"
-        >
-          <circle cx="7.5" cy="7.5" r="5" />
-          <line x1="11.5" y1="11.5" x2="16" y2="16" />
-        </svg>
-      </a>
-
-      <!-- Login / Logout -->
-      {#if session?.user}
-        <a href="/admin" class="ga-nav__link">ADMIN</a>
-        <form method="POST" action="/auth/signout" class="ga-nav__auth-form">
-          <button type="submit" class="ga-nav__link">
-            SIGN OUT
-          </button>
-        </form>
-      {:else}
-        <a href="/signin" class="ga-nav__link ga-nav__link--auth">
-          LOGIN
-        </a>
-      {/if}
-
-      <!-- Dark mode toggle (visible on right side as well) -->
-      <button
-        class="ga-nav__theme-toggle ga-nav__theme-toggle--right"
-        onclick={toggleDark}
-        aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-        title={isDark ? 'Light mode' : 'Dark mode'}
-      >
-        {isDark ? '◑' : '○'}
-      </button>
-    </div>
+    <!-- Both names are rendered and the theme class shows one, so it is right before
+         any script has loaded. -->
+    <button type="button" class="ga-nav__item" onclick={toggleTheme}>
+      <span class="to-dark"><span aria-hidden="true">Dark</span><span class="sr">Switch to dark mode</span></span>
+      <span class="to-light"><span aria-hidden="true">Light</span><span class="sr">Switch to light mode</span></span>
+    </button>
   </div>
 </header>
 
 <style>
+  .ga-skip {
+    position: absolute;
+    left: -999px;
+    z-index: 20;
+    padding: 12px 18px;
+    background: var(--ink);
+    color: var(--page);
+  }
+
+  .ga-skip:focus {
+    left: 12px;
+    top: 12px;
+  }
+
+  /* When the row is too narrow, as on a phone when signed in, the tools move to a
+     second row. */
   .ga-nav {
-    border-bottom: 2px solid var(--color-line-3);
-    background: var(--color-bg);
-    font-family: var(--site);
-  }
-
-  /* Top utility row */
-  .ga-nav__utility {
     display: flex;
-    justify-content: space-between;
+    flex-wrap: wrap;
     align-items: center;
-    padding: 10px 48px;
-    border-bottom: 1px solid var(--color-line-1);
+    column-gap: 34px;
+    max-width: 1520px;
+    min-height: 76px;
+    margin: 0 auto;
+    padding: 0 var(--gut);
   }
 
-  .ga-nav__utility-text {
-    font-size: 0.68rem;
-    font-weight: 500;
-    letter-spacing: 0.1em;
-    color: var(--color-text-muted);
-    text-transform: uppercase;
-  }
-
-  .ga-nav__utility-controls {
+  .ga-nav__brand {
     display: flex;
     align-items: center;
-    gap: 16px;
-  }
-
-  /* Brand row */
-  .ga-nav__brand-row {
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
-    align-items: center;
-    padding: 24px 48px;
-    gap: 24px;
-  }
-
-  /* Left nav links */
-  .ga-nav__links-left {
-    display: flex;
-    gap: 28px;
-    align-items: center;
-  }
-
-  .ga-nav__link {
-    font-size: 0.72rem;
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--color-text-muted);
-    text-decoration: none;
-    padding-bottom: 3px;
-    border-bottom: 2px solid transparent;
-    transition: color 120ms ease, border-color 120ms ease;
-    background: none;
-    cursor: pointer;
-    font-family: inherit;
-  }
-
-  .ga-nav__link:hover {
-    color: var(--color-text-strong);
-    border-bottom-color: var(--color-line-2);
-  }
-
-  .ga-nav__link--active {
-    color: var(--color-text-strong);
-    border-bottom-color: var(--color-line-3);
-  }
-
-  .ga-nav__link--auth {
-    border: none;
-    padding: 0;
-  }
-
-  /* Logo */
-  .ga-nav__logo {
-    text-align: center;
-    font-size: 2.4rem;
-    font-weight: 700;
-    letter-spacing: -0.035em;
-    line-height: 1;
-    color: var(--color-text-strong);
+    gap: 12px;
+    min-height: 44px;
+    color: inherit;
+    font: 700 23px/1 var(--his);
+    letter-spacing: -0.01em;
     text-decoration: none;
     white-space: nowrap;
-    font-family: var(--his);
   }
 
-  /* Right controls */
-  .ga-nav__controls-right {
+  /* The mark: two panes that overlap */
+  .ga-nav__brand i {
+    position: relative;
+    width: 38px;
+    height: 28px;
+  }
+
+  .ga-nav__brand i::before,
+  .ga-nav__brand i::after {
+    content: '';
+    position: absolute;
+    width: 24px;
+    height: 20px;
+  }
+
+  .ga-nav__brand i::before {
+    left: 0;
+    top: 0;
+    background: var(--topic-amber);
+  }
+
+  .ga-nav__brand i::after {
+    right: 0;
+    bottom: 0;
+    background: var(--topic-blue);
+  }
+
+  .ga-nav__links,
+  .ga-nav__tools {
     display: flex;
-    justify-content: flex-end;
-    align-items: center;
-    gap: 20px;
+    gap: 26px;
   }
 
-  /* Auth form (inline form for signout POST) */
+  .ga-nav__tools {
+    margin-left: auto;
+  }
+
   .ga-nav__auth-form {
     display: contents;
   }
 
-  /* Search icon button */
-  .ga-nav__icon-btn {
-    display: flex;
+  .ga-nav__item {
+    display: inline-flex;
     align-items: center;
-    justify-content: center;
-    color: var(--color-text-muted);
-    text-decoration: none;
-    transition: color 120ms ease;
-    cursor: pointer;
-    background: none;
-    border: none;
-    padding: 2px;
-  }
-
-  .ga-nav__icon-btn:hover {
-    color: var(--color-text-strong);
-  }
-
-  /* Theme toggle */
-  .ga-nav__theme-toggle {
-    background: none;
-    border: none;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    color: var(--color-text-muted);
-    font-family: inherit;
-    font-size: 0.68rem;
-    font-weight: 500;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
+    min-height: 44px;
     padding: 0;
-    transition: color 120ms ease;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 500;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
   }
 
-  .ga-nav__theme-toggle:hover {
-    color: var(--color-text-strong);
+  .ga-nav__item:hover {
+    text-decoration: underline;
   }
 
-  .ga-nav__theme-icon {
-    font-size: 0.85rem;
+  .ga-nav__item[aria-current] {
+    text-decoration: underline;
+    text-decoration-thickness: 3px;
+    text-underline-offset: 0.4em;
   }
 
-  /* Right-side theme toggle (icon only, no label) */
-  .ga-nav__theme-toggle--right {
-    font-size: 1rem;
-    letter-spacing: 0;
-    gap: 0;
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
-  /* Responsive: collapse utility row on mobile */
-  @media (max-width: 768px) {
-    .ga-nav__utility {
-      padding: 8px 20px;
+  .to-light,
+  :global(:root.dark) .to-dark {
+    display: none;
+  }
+
+  :global(:root.dark) .to-light {
+    display: inline;
+  }
+
+  @media (max-width: 899px) {
+    .ga-nav {
+      column-gap: 22px;
+      min-height: 64px;
     }
 
-    .ga-nav__utility-text:nth-child(2) {
-      display: none;
+    .ga-nav__brand {
+      font-size: 21px;
     }
 
-    .ga-nav__brand-row {
-      padding: 16px 20px;
-      gap: 12px;
+    .ga-nav__brand i {
+      width: 32px;
     }
 
-    .ga-nav__logo {
-      font-size: 1.6rem;
-    }
-
-    .ga-nav__links-left {
-      gap: 16px;
-    }
-
-    .ga-nav__controls-right {
-      gap: 12px;
+    .ga-nav__links,
+    .ga-nav__tools {
+      gap: 20px;
     }
   }
 
-  @media (max-width: 480px) {
-    .ga-nav__brand-row {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 12px;
+  @media (max-width: 420px) {
+    .ga-nav {
+      column-gap: 16px;
     }
 
-    .ga-nav__logo {
-      font-size: 1.3rem;
-      order: -1;
+    .ga-nav__links,
+    .ga-nav__tools {
+      gap: 15px;
     }
 
-    .ga-nav__links-left,
-    .ga-nav__controls-right {
-      width: 100%;
-      justify-content: center;
-      flex-wrap: wrap;
-      row-gap: 8px;
+    .ga-nav__item {
+      font-size: 16px;
+    }
+
+    .ga-nav__brand {
+      gap: 8px;
+      font-size: 19px;
     }
   }
 </style>

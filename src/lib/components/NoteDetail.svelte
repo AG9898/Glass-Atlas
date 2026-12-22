@@ -263,7 +263,7 @@
     {/if}
   </aside>
 
-  <main class="note-main" aria-labelledby="note-title">
+  <main id="main" tabindex="-1" class="note-main" aria-labelledby="note-title">
     {#if note.image}
       <div class="cover-media" data-note-detail-motion="cover">
         {#if isVideo}

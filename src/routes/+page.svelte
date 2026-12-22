@@ -90,7 +90,7 @@
   />
 </svelte:head>
 
-<main class="landing-shell" aria-labelledby="landing-title" bind:this={landingShell}>
+<main id="main" tabindex="-1" class="landing-shell" aria-labelledby="landing-title" bind:this={landingShell}>
   <section class="hero" aria-label="Landing hero" data-motion-section="hero">
     <span class="motion-rule motion-rule--top" data-motion="hero-rule" aria-hidden="true"></span>
     <span class="motion-rule motion-rule--bottom" data-motion="hero-rule" aria-hidden="true"></span>

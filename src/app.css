@@ -84,6 +84,9 @@
   --site: "Radio Canada Big", system-ui, sans-serif;
   --code: "Commit Mono", ui-monospace, monospace;
 
+  /* Space at either side of the page */
+  --gut: 40px;
+
   /* Compatibility names for admin and older components. New public
      components use the names above. Accent fills are ink, so text on one
      must be --page. */
@@ -117,6 +120,12 @@
 
 :root.dark {
   color-scheme: dark;
+}
+
+@media (max-width: 899px) {
+  :root {
+    --gut: 16px;
+  }
 }
 
 @layer base {
@@ -168,6 +177,11 @@
   :focus-visible {
     outline: 3px solid currentColor;
     outline-offset: 3px;
+  }
+
+  /* Focused only by the skip link: no ring around the whole page */
+  main:focus {
+    outline: none;
   }
 }
 

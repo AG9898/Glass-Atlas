@@ -311,6 +311,10 @@ function wikiLinkCompletions(notes: { slug: string; title: string }[]): Completi
 - Set fonts with `var(--his)`, `var(--site)` or `var(--code)`, never a family name. Fonts are served from `static/fonts/`; never load one from another site.
 - `src/app.html` sets `.light` or `.dark` on `<html>` before first paint. Components read that class; only the theme switch in `Nav.svelte` writes it and `localStorage('ga-theme')`.
 
+**Page frame**
+
+- `+layout.svelte` renders the skip link, header and footer. Every page, including an error page, renders one `<main id="main" tabindex="-1">` itself: the skip link goes there and does nothing without it.
+
 ---
 
 ## Database (Drizzle ORM / Neon)

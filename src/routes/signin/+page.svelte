@@ -22,7 +22,7 @@
   <meta name="robots" content="noindex" />
 </svelte:head>
 
-<main class="signin-shell">
+<main id="main" tabindex="-1" class="signin-shell">
   <section class="signin-card">
     <p class="eyebrow">Admin Access</p>
     <h1>Sign In</h1>

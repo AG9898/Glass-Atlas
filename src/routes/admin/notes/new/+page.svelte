@@ -378,7 +378,7 @@
   <meta name="robots" content="noindex" />
 </svelte:head>
 
-<main class="editor-shell" aria-labelledby="page-title">
+<main id="main" tabindex="-1" class="editor-shell" aria-labelledby="page-title">
   <header class="editor-header">
     <div>
       <p class="eyebrow">Admin / Notes / New</p>

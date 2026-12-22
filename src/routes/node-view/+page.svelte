@@ -13,7 +13,7 @@
   />
 </svelte:head>
 
-<main class="node-view-page">
+<main id="main" tabindex="-1" class="node-view-page">
   <header class="node-view-page__header">
     <div>
       <p class="node-view-page__eyebrow">Knowledge map</p>

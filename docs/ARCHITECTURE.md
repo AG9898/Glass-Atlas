@@ -29,6 +29,7 @@ The server is a persistent Bun process. In-memory state survives between request
 - Serve static protocol files: `GET /robots.txt` (allows public routes, disallows `/admin` and `/api/`, links to sitemap), `GET /sitemap.xml` (published notes index).
 - Render public pages: landing (`/`), notes list (`/notes`), note detail (`/notes/[slug]`), global node view (`/node-view`), and how-it-works (`/how-it-works`). There is no standalone chat route — chat lives in the landing hero; the former `/chat` redirect stub was removed. `/home` (`src/routes/home/+server.ts`) permanently redirects (308) to `/` and keeps the query string. The landing `+page.server.ts` loads live homepage metrics (published note count, distinct topic count, average words per published note, total citations served) and up to 7 most recent published notes via `db/notes.ts` helpers; it remains chat-first and uses automatic note-derived content.
 - `/how-it-works` (`src/routes/how-it-works/+page.svelte`, shipped `POLISH-05`) is a static informational page — no `+page.server.ts`, no DB or LLM calls. It explains, in order: what a note is, how the chat's grounded retrieval works (framed narratively — no privacy/rate-limit/quota specifics), the stack (SvelteKit/Svelte 5, Tailwind + Bits UI, Neon + pgvector via Drizzle, OpenRouter, GitHub OAuth admin, Railway hosting) in a blueprint-recipe technical panel, and a 3-step "how the pieces fit" architecture summary in a second blueprint panel. It is linked from the footer, not the header.
+- `/notes` is the notes list. `+page.server.ts` runs three reads at once: `listNotes()` with the filters, `listPublishedNoteCatalog()` for the topic counts and the linked notes that the filters leave out, and `getNoteConnections()` for the links. It sends only what a row shows; bodies and embeddings stay on the server. The filters are in the URL: `?topic=` (a category), `?q=` (part of a title or tag) and `?sort=oldest`. They are a plain GET form and links, so they work without scripts; with scripts the page changes in place. `?focus=search` puts the cursor in the search field. Which notes link is shown by a row picture, `NotePicture.svelte`.
 - `/node-view` loads a compact, published-only global graph. Every published note is a node, including notes with no edges. Authored edges resolve `note_links` only when both endpoints are published; semantic edges are calculated server-side from current note-level embeddings, deduplicated, thresholded, and capped per note. Raw embedding vectors and semantic-index errors never cross the server boundary. The full graph distinguishes and independently toggles authored versus semantic edges, supports drag/pan/zoom, and opens notes on activation.
 - Render admin pages: dashboard (`/admin`), new note form, edit/delete note forms, and authenticated draft preview. The `/admin` dashboard loads all notes with `listNotes()` and deletes rows through a named SvelteKit form action that calls `deleteNote(slug)`. The new note form posts to a named `create` action, generates the slug from the title with `slugify.ts`, calls `createNote()`, attempts to generate/store an embedding, and redirects to `/admin/notes/[slug]/edit`. The edit form loads the existing note with `getNoteBySlug(slug)`, saves field patches through `updateNote(slug, data)`, regenerates the embedding after Save Draft/Publish, preserves status on Save Draft, and sets `status: 'published'` only through the Publish action. `/admin/notes/[slug]/preview` renders the same `NoteDetail` component as the public note page but does not require `status: 'published'`; it remains protected by the `/admin` route guard and marks itself `noindex`.
 - Own the request/response boundary; delegate all business logic to server-side lib modules
@@ -92,12 +93,13 @@ Admin note create, update, and delete are handled by **SvelteKit form actions** 
 - `FullNoteGraph.svelte` — reusable global D3 graph used by `/node-view` and the note-detail expansion dialog. It receives compact nodes and typed `wiki`/`semantic` edges, exposes independent relationship toggles, and supports node drag, viewport pan/zoom, focus highlighting, click/keyboard navigation, deterministic reduced-motion layout, and full teardown of simulation/zoom listeners.
 - `MarkdownEditor.svelte` — CodeMirror 6 split-pane editor for admin note forms (`/admin/notes/new` and `/admin/notes/[slug]/edit`); left pane is the CodeMirror instance (initialized via `onMount`, torn down in cleanup), right pane is a live preview that updates while typing (`body` state -> wiki-link transform -> inline-media transform -> markdown-to-HTML render). No network calls are made on keystrokes. Note slug list for `[[` autocomplete/preview resolution is injected from `+page.server.ts` data loaded once per page request
 - Admin note editors expose a manual `Review` action that streams optional critique and never blocks save/publish actions. They also expose warning-only quality checks for stale semantic indexes, missing takeaways, no internal links, and weak titles; these warnings never block save or publish.
-- `NotePane.svelte` — a note's glass surface: tint from its category plus the thin inner edge, nothing else. Size, padding and position come from the caller through `class` and `style`, and `tag` picks the element. Not used on a page yet; the Phase 8 pages build on it.
+- `NotePane.svelte` — a note's glass surface: tint from its category plus the thin inner edge, nothing else. Size, padding and position come from the caller through `class` and `style`, and `tag` picks the element.
+- `NotePicture.svelte` — the small picture in a notes list row: the note's pane, taller for a longer note, with up to four linked panes over its edges. Linked panes overlap the note's own pane and never each other. It takes categories, not notes, and scales with `--u`. The linked panes drift into place once, as the picture comes into view (see [GSAP.md](GSAP.md)).
 - No direct access to DB, LLM, or secrets
 
 ### Note panes and map layouts (`src/lib/utils/`)
 
-Client-safe, pure, and the only place that decides a note's colour, its place on a map, or the order of a column. Nothing uses them on a page yet; the Phase 8 pages do.
+Client-safe, pure, and the only place that decides a note's colour, its place on a map, or the order of a column. The notes list uses the colours; the maps and columns come with later Phase 8 pages.
 
 - `note-panes.ts` works on slugs plus links (`{ sourceSlug, targetSlug }`; direction, repeats and links to other notes don't matter):
   - `topicColour(category)` and `topicTint(category)` — one of four colours, or its CSS value for `--g`. Blue when the category is missing or unknown. A new category in `note-taxonomy.ts` fails the type check until it has a colour.
@@ -281,7 +283,7 @@ Public note pages and the admin draft preview page resolve wiki-links inside `re
 
 ### Note connections
 
-`getNoteConnections()` in `db/notes.ts` returns every link between two published notes, with the author's words around it. Drafts and missing notes never appear. No page uses it yet; the Phase 8 pages and chat answers will.
+`getNoteConnections()` in `db/notes.ts` returns every link between two published notes, with the author's words around it. Drafts and missing notes never appear. The notes list uses it for its row pictures; later Phase 8 pages and chat answers will use the words and sentences.
 
 | Field | Meaning |
 |---|---|
@@ -317,7 +319,7 @@ These paths are derived from published notes only on public pages. They should b
 |---|---|
 | `/` | Home with the chat embedded and the latest seven notes around it. Keep streaming the note data so a cold database never delays the page shell |
 | `/ask` | New. Full-page chat, same conversation. In the sitemap |
-| `/notes` | List / Map switch. `#map` opens the map |
+| `/notes` | Add the map and the List / Map switch. `#map` opens the map |
 | `/node-view` | Permanent redirect to `/notes#map`. Removed from the sitemap |
 | `/notes/[slug]` | Note pane, contents, body, chat beside it. Drafts and admin preview have no chat |
 

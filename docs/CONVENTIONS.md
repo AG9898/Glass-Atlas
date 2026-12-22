@@ -61,6 +61,8 @@ src/
         Select.svelte
         index.ts
       NoteCard.svelte
+      NotePane.svelte
+      NotePicture.svelte
       Chat.svelte
     utils/
       slugify.ts
@@ -301,9 +303,9 @@ function wikiLinkCompletions(notes: { slug: string; title: string }[]): Completi
 - The shared `ga-select-*` CSS class system lives in `src/app.css` under `@layer components`. Never duplicate these classes in route-local `<style>` blocks.
 - `Select.svelte` (`src/lib/components/ui/Select.svelte`) wraps Bits `Select` and applies `ga-select-trigger`, `ga-select-content`, and `ga-select-item` classes. Use this wrapper for all interactive selects in the codebase.
 - `Select.svelte` props: `items` (required), `value` (bindable string, default `''`), `name` (form field name), `placeholder`, `disabled`, `onValueChange` (optional `(value: string) => void` callback for imperative reactions such as client-side navigation), `class`, `triggerClass`, `contentClass`.
-- For context-specific trigger geometry (for example the notes filter bar's underline style), pass a modifier class name via `triggerClass` and define the override using `:global()` in the route's `<style>` block. Do not add route-specific trigger overrides to `app.css`.
+- For context-specific trigger geometry, pass a modifier class name via `triggerClass` and define the override using `:global()` in the route's `<style>` block. Do not add route-specific trigger overrides to `app.css`.
 - State styling uses Bits-emitted data attributes: `[data-state="open"]` on trigger, `[data-highlighted]` on items (keyboard/hover focus), `[data-selected]` on items (currently chosen), and `[data-disabled]` on items and trigger.
-- Bare native `<select>` elements (e.g., progressive-enhancement filter bars) get their colours from `app.css` and inherit `color-scheme` from `<html>`, so the browser popup follows a saved theme. Never set `color-scheme` on a `<select>` or any other element: it would make every token on it follow the system setting instead.
+- Use a native `<select>` where a public form has to work before scripts load, such as the order on `/notes`. Native selects get their colours from `app.css` and inherit `color-scheme` from `<html>`, so the browser popup follows a saved theme. Never set `color-scheme` on a `<select>` or any other element: it would make every token on it follow the system setting instead.
 
 **Colour, font and theme tokens**
 

@@ -2767,7 +2767,7 @@
       "id": "PUBLIC-08A",
       "title": "Notes list in the new design",
       "description": "Rebuild /notes as the list in styleguide section 5 and the mock-up's notes.html: filters on the left, rows on the right, each with a picture of the note's pane and the panes it links to. Keep the existing URL filters, search behaviour and server load. Build row pictures from getNoteConnections() and note-panes.ts. Leave room for the List / Map switch, which PUBLIC-08C adds. Remove the page's GSAP choreography.",
-      "status": "todo",
+      "status": "done",
       "priority": "high",
       "group_id": "PUBLIC",
       "depends_on": [

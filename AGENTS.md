@@ -69,9 +69,11 @@ src/
       NoteCard.svelte
       Chat.svelte
       NotePane.svelte    — a note's tinted glass surface
+      NotePicture.svelte — a note's pane with the panes it links to, for list rows
     utils/
       slugify.ts
       note-taxonomy.ts   — canonical category list
+      note-text.ts       — word counts, reading time, number words and search matches
       note-panes.ts      — topic colour, map layout and note order
       note-markdown.ts   — Markdown steps and section ids shared by the renderer and connections
       note-connections.ts — the words, sentence and section of each link between notes
@@ -524,3 +526,6 @@ A custom property holding `light-dark(...)` is resolved on each element that use
 
 ### 2026-12-22 — ScrollTrigger broke Back, and scroll-started fades hid text from find-in-page
 `ScrollTrigger.refresh()` writes the scroll position from its own cache, so after an in-app Back it overwrote the place SvelteKit had just restored. It is removed with the splash, page wipe, smooth scroll and wave grid (`POLISH-08B`); don't add it back. Page reveals now only move things: fading in server-rendered text makes it vanish and return on a hard load, and text hidden until scrolled can't be found with find-in-page. Streamed content also needs its height reserved (`.latest--loading` on home), or Back and anchors land short.
+
+### 2026-12-22 — Hidden text inside a sideways-scrolling row can widen the whole page
+Absolutely positioned text (the usual visually hidden pattern) ignores a parent's `overflow` unless something inside that parent is positioned. In the topic row on `/notes` it made a 390px page 641px wide, so give the item `position: relative`. In browser scripts, wait for the content after Back, not the address: SvelteKit changes the URL before the page's data has arrived.

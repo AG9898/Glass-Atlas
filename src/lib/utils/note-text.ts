@@ -1,0 +1,31 @@
+// Small facts about a note's text. Client-safe and pure.
+
+const WORDS_PER_MINUTE = 230;
+
+export function countWords(text: string): number {
+  return text.split(/\s+/).filter(Boolean).length;
+}
+
+/** Whole minutes, never less than one. */
+export function readingMinutes(words: number): number {
+  return Math.max(1, Math.round(words / WORDS_PER_MINUTE));
+}
+
+const NUMBER_WORDS =
+  'no one two three four five six seven eight nine ten eleven twelve'.split(' ');
+
+/** Counts in sentences: words up to twelve, then figures. Zero is "no". */
+export function numberWord(count: number): string {
+  return NUMBER_WORDS[count] ?? String(count);
+}
+
+/** Splits text so that every place `term` appears, in any letter case, can be marked. */
+export function splitMatches(text: string, term: string): { text: string; hit: boolean }[] {
+  if (!term) return [{ text, hit: false }];
+  const pattern = new RegExp(`(${term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'iu');
+  // split() with one group puts the matches at the odd positions
+  return text
+    .split(pattern)
+    .map((part, i) => ({ text: part, hit: i % 2 === 1 }))
+    .filter((part) => part.text);
+}

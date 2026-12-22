@@ -234,7 +234,11 @@ Reasons in a reading path and point names in Compare are the model's words, so t
 ### Notes (`/notes`)
 
 - **List / Map switch.** The list is the default; the map is `/notes#map`.
-- **List:** filters on the left (search, topic, sort), rows on the right. Each row has a small picture of the note's pane with the panes it links to, the title, takeaway and facts. Search and filters stay in the URL.
+- **List:** filters on the left (search, topic, sort), rows on the right. Each row has a small picture, the title, takeaway and facts. Search and filters stay in the URL.
+  - Picture: the note's pane, taller for a longer note, with up to four of the notes it links with over its edges. A note with no links is one pane. The facts say the same in words: "Meets two others" or "Stands alone".
+  - Search looks in titles and tags. The match is marked in the title; when only a tag matched, that tag is added to the facts.
+  - Topics are links with a count, and only topics that have notes are listed. The chosen one is ink with `--page` text. On a phone they are one row that scrolls sideways.
+  - With no results, say what was looked for and offer all notes.
 - **Map:** one note and up to four it links with, its title, takeaway and a Read button. Choosing another note moves the map to it. A note with no links is shown alone and says so. On a phone, the chosen note and map come first and the list of notes comes after.
 
 ### Note page (`/notes/[slug]`)

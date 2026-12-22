@@ -27,7 +27,6 @@
 <article
   class="note-row"
   aria-label={note.title}
-  data-note-motion="row"
 >
   <div class="row-meta">
     <span class="note-number">{noteNumber}</span>

@@ -13,6 +13,7 @@ vi.mock('./index', () => ({
 import {
   buildLexicalSearchTerms,
   consumeChatRateLimit,
+  getNoteConnections,
   getRelatedNotes,
   getNoteChunkCount,
   getTotalCitations,
@@ -157,6 +158,24 @@ describe('notes DB query helpers', () => {
         semanticIndexSourceUpdatedAt: new Date('2026-04-01T23:59:59Z'),
       }),
     ).toBe(false);
+  });
+
+  it('getNoteConnections reads published notes only and drops links to anything else', async () => {
+    const chain = createSelectLimitChain([]);
+    chain.orderBy.mockResolvedValue([
+      { slug: 'a', title: 'Note A', body: 'See [[b]], [[a-draft|my draft]] and [[missing]].' },
+      { slug: 'b', title: 'Note B', body: 'No links.' },
+    ]);
+    dbMock.select.mockReturnValue(chain);
+
+    expect(await getNoteConnections()).toEqual([
+      expect.objectContaining({ sourceSlug: 'a', targetSlug: 'b', words: 'Note B' }),
+    ]);
+    const [condition] = chain.where.mock.calls[0] ?? [];
+    expect(deepContainsValue(condition, 'status')).toBe(true);
+    expect(deepContainsValue(condition, 'published')).toBe(true);
+    expect(dbMock.insert).not.toHaveBeenCalled();
+    expect(dbMock.delete).not.toHaveBeenCalled();
   });
 
   it('searchNotesBySimilarity orders published notes by pgvector cosine distance', async () => {

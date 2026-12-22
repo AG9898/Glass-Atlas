@@ -1,8 +1,9 @@
 /**
  * Server-side Markdown renderer.
  *
- * Uses unified → remark-parse → remark-gfm → remark-rehype → rehype-shiki
- * → rehype-stringify to produce HTML with syntax-highlighted code blocks.
+ * Uses the shared `noteMarkdown` steps (parsing, GFM, heading ids, wiki-links,
+ * inline media) → remark-rehype → rehype-shiki → rehype-stringify to produce
+ * HTML with syntax-highlighted code blocks.
  * Plain-text fences are rendered as unhighlighted code blocks because the
  * current legacy Shiki stack cannot tokenize that language. Mermaid fences
  * are rendered server-side to inline SVG via `renderMermaidToSvg`; a Mermaid
@@ -23,17 +24,13 @@
  * This module is server-only — never import from client components.
  */
 
-import { unified } from 'unified';
-import remarkParse from 'remark-parse';
-import remarkGfm from 'remark-gfm';
 import remarkRehype from 'remark-rehype';
 import rehypeRaw from 'rehype-raw';
 import rehypeStringify from 'rehype-stringify';
 import { createRequire } from 'module';
 import type { Plugin } from 'unified';
 import type { Node } from 'unist';
-import { remarkInlineMediaEmbeds } from '$lib/utils/inline-media';
-import { remarkWikiLinks } from '$lib/utils/wiki-links';
+import { noteMarkdown } from '$lib/utils/note-markdown';
 import { renderMermaidToSvg } from './mermaid-render';
 
 // rehype-shiki@0.0.9 is a legacy CJS package; use createRequire to import it.
@@ -48,11 +45,7 @@ const rehypeShiki = _require('rehype-shiki') as Plugin<[RehypeShikiOptions?]>;
 let _processor: Awaited<ReturnType<typeof buildProcessor>> | null = null;
 
 async function buildProcessor() {
-  return unified()
-    .use(remarkParse)
-    .use(remarkGfm)
-    .use(remarkWikiLinks)
-    .use(remarkInlineMediaEmbeds)
+  return noteMarkdown()
     .use(remarkRehype, { allowDangerousHtml: false })
     .use(rehypeExtractCodeMeta)
     .use(rehypeRenderMermaidDiagrams)

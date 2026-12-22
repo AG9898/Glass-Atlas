@@ -14,6 +14,7 @@ import {
 import { db } from './index';
 import { chatRateLimits, citationEvents, noteChunks, noteLinks, notes } from './schema';
 import { parseWikiLinks } from '$lib/utils/wiki-links';
+import { findNoteConnections, type NoteConnection } from '$lib/utils/note-connections';
 import { buildPublishedNoteGraph } from '$lib/server/note-graph';
 import type { PublishedNoteGraph } from '$lib/utils/note-graph';
 
@@ -301,6 +302,21 @@ export async function getOutlinks(
 
   const noteBySlug = new Map(targetNotes.map((n) => [n.slug, toNote(n)]));
   return links.map((link) => ({ link, note: noteBySlug.get(link.targetSlug) ?? null }));
+}
+
+/**
+ * Returns the links between published notes, newest source note first, with the author's words around
+ * each one. Read from the note bodies as they are now, not from `note_links`, which has no sentence and
+ * also counts links written in code. Bodies never leave the server.
+ */
+export async function getNoteConnections(): Promise<NoteConnection[]> {
+  const published = await db
+    .select({ slug: notes.slug, title: notes.title, body: notes.body })
+    .from(notes)
+    .where(eq(notes.status, 'published'))
+    .orderBy(desc(sql`coalesce(${notes.publishedAt}, ${notes.createdAt})`));
+
+  return findNoteConnections(published);
 }
 
 /**

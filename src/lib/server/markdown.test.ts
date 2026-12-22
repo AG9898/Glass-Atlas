@@ -78,6 +78,12 @@ describe('renderMarkdown', () => {
       expect(html).toBe('<p>See my draft and other.</p>');
     });
 
+    it('uses the title when the display text is empty', async () => {
+      expect(await renderMarkdown('[[the-loop|]]', titles)).toBe(
+        '<p><a href="/notes/the-loop">The Loop Is the Skill</a></p>',
+      );
+    });
+
     it('links inside emphasis and lists but leaves code untouched', async () => {
       const html = await renderMarkdown(
         ['- *see [[the-loop]]*', '- `[[the-loop]]`', '', '```', '[[the-loop]]', '```'].join('\n'),
@@ -91,6 +97,45 @@ describe('renderMarkdown', () => {
     it('does not carry one call\'s titles into the next', async () => {
       await renderMarkdown('[[the-loop]]', titles);
       expect(await renderMarkdown('[[the-loop]]')).toBe('<p>the-loop</p>');
+    });
+  });
+
+  describe('heading ids', () => {
+    const ids = async (markdown: string, titles?: Map<string, string>) =>
+      [...(await renderMarkdown(markdown, titles)).matchAll(/<h[1-6] id="([^"]*)"/g)].map(([, id]) => id);
+
+    it('makes each id from the heading words', async () => {
+      expect(await ids("# One\n\nTwo\n---\n\n### Isn't it `npm run` *fun*, C++? ##")).toEqual([
+        'section-one',
+        'section-two',
+        'section-isnt-it-npm-run-fun-c',
+      ]);
+    });
+
+    it('keeps repeated headings apart, even when a number is already taken', async () => {
+      expect(await ids('## Setup\n\n## Setup 2\n\n## Setup\n\n## setup!')).toEqual([
+        'section-setup',
+        'section-setup-2',
+        'section-setup-3',
+        'section-setup-4',
+      ]);
+    });
+
+    it('still gives an id to a heading with no usable letters', async () => {
+      expect(await ids('## ???\n\n## 上下文\n\n##')).toEqual(['section', 'section-2', 'section-3']);
+    });
+
+    it('does not change when a linked note is published or renamed', async () => {
+      const heading = '## After [[the-loop]] and [[the-loop|that loop]]';
+      const expected = ['section-after-the-loop-and-that-loop'];
+      expect(await ids(heading)).toEqual(expected);
+      expect(await ids(heading, new Map([['the-loop', 'The Loop Is the Skill']]))).toEqual(expected);
+    });
+
+    it('ignores heading-like lines in code', async () => {
+      expect(await ids('```bash\n# install\n## Setup\n```\n\n    # indented\n\n## Setup')).toEqual([
+        'section-setup',
+      ]);
     });
   });
 

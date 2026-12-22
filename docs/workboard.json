@@ -2693,7 +2693,7 @@
       "id": "PUBLIC-07B",
       "title": "Note connections with the linking sentence",
       "description": "Add getNoteConnections() to db/notes.ts as described under Note connections in the Phase 8 target: published-only connections with the linking words, the sentence around them and the section they are in, read from the source note's body on the server. Share section ids with the public Markdown renderer so links land on the right heading, adding stable heading ids to the renderer if it has none. Read-only: no schema change and no change to saved notes.",
-      "status": "todo",
+      "status": "done",
       "priority": "high",
       "group_id": "PUBLIC",
       "depends_on": [

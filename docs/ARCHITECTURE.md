@@ -39,7 +39,7 @@ The server is a persistent Bun process. In-memory state survives between request
 
 - `db/index.ts` — Drizzle ORM client wired to the Neon HTTP driver; all SQL goes through here
 - `db/schema.ts` — Drizzle table definitions: `notes`, `note_chunks`, `note_links`, `citation_events`, Auth.js tables. `notes` stores semantic index metadata (`semantic_index_status`, `semantic_index_error`, `semantic_indexed_at`, `semantic_index_source_updated_at`) alongside the note-level vector.
-- `db/notes.ts` — note CRUD helpers: `listNotes(filter?)`, `getNoteBySlug`, `createNote`, `updateNote`, `deleteNote`, `getBacklinks`, `getOutlinks`; graph helper: `getPublishedNoteGraph()` (returns compact published-note nodes plus separately typed authored and semantic edges, never bodies or vectors); RAG helpers: `searchNotesBySimilarity` (published notes ordered by pgvector cosine distance), `replaceNoteChunks`, `searchChunksBySimilarity` (chunk-level cosine similarity over published notes with current semantic indexes only), `searchNotesByLexical` (natural-language topic/token matching against title/tags/category, filtered to published notes with current semantic indexes), `recordCitations`, `getTotalCitations`; semantic maintenance helpers: `hasCurrentSemanticIndex()` (central freshness predicate) and `getNoteChunkCount()`; chat quota helper: `consumeChatRateLimit` (atomic window-reset + increment keyed by `chat_rate_limits.session_hash`); reader-path helper: `getRelatedNotes(slug, limit)` (looks up the source note's own current embedding, then returns published/current notes ordered by pgvector cosine distance to it, excluding the source note — empty when the source has no current semantic index; kept separate from `getBacklinks`/`getOutlinks`). Exports plain-object types `Note`, `CreateNoteInput`, `UpdateNoteInput`, `RetrievedLexicalNote`, `RelatedNote`, including note metadata (`image`, `mediaType`, `publishedAt`, `series`) and semantic index state.
+- `db/notes.ts` — note CRUD helpers: `listNotes(filter?)`, `getNoteBySlug`, `createNote`, `updateNote`, `deleteNote`, `getBacklinks`, `getOutlinks`; `getNoteConnections()` (see [Note connections](#note-connections)); graph helper: `getPublishedNoteGraph()` (returns compact published-note nodes plus separately typed authored and semantic edges, never bodies or vectors); RAG helpers: `searchNotesBySimilarity` (published notes ordered by pgvector cosine distance), `replaceNoteChunks`, `searchChunksBySimilarity` (chunk-level cosine similarity over published notes with current semantic indexes only), `searchNotesByLexical` (natural-language topic/token matching against title/tags/category, filtered to published notes with current semantic indexes), `recordCitations`, `getTotalCitations`; semantic maintenance helpers: `hasCurrentSemanticIndex()` (central freshness predicate) and `getNoteChunkCount()`; chat quota helper: `consumeChatRateLimit` (atomic window-reset + increment keyed by `chat_rate_limits.session_hash`); reader-path helper: `getRelatedNotes(slug, limit)` (looks up the source note's own current embedding, then returns published/current notes ordered by pgvector cosine distance to it, excluding the source note — empty when the source has no current semantic index; kept separate from `getBacklinks`/`getOutlinks`). Exports plain-object types `Note`, `CreateNoteInput`, `UpdateNoteInput`, `RetrievedLexicalNote`, `RelatedNote`, including note metadata (`image`, `mediaType`, `publishedAt`, `series`) and semantic index state.
 - `chat.ts` — `assembleContext()` runs semantic and lexical/topic retrieval in parallel, fuses candidates (semantic-first, lexical support/fill, capped at 5 notes), and assembles a compact context block per note; never injects full note bodies. Context labels frame snippets as evidence to paraphrase/synthesize, not prose to copy: assistant answers should paraphrase and connect retrieved chunks conversationally unless the user asks for a quote. Each `citedNotes` entry carries a `snippet` (HTML-escaped, truncated excerpt from the cited chunk/takeaway via `buildSourceSnippet()` in `chat-format.ts`) alongside `slug`/`title`. `buildChatSources()` filters `citedNotes` to safe-slug, non-empty-snippet entries — this is the source-of-truth contract for public chat source transparency: titles, slugs, and brief retrieved snippets can be exposed to the client, but model-invented citations cannot. Low-confidence fallback ignores retrieved nearest-neighbor candidates entirely so irrelevant notes are not presented as sources or related links.
 - `embeddings.ts` — calls the OpenRouter-compatible `/embeddings` endpoint with `OPENROUTER_API_KEY` from `$env/dynamic/private`; provides note-level embeddings plus section-aware chunk generation/payload helpers for `note_chunks` indexing
 - `personality.ts` — exports the system prompt personality block as a string constant; never inlined elsewhere. The prompt keeps strict grounding while allowing fuller, more conversational answers when the retrieved notes support them.
@@ -278,6 +278,23 @@ Note bodies use Obsidian-style `[[slug]]` or `[[slug|display text]]` syntax to l
 
 Public note pages and the admin draft preview page resolve wiki-links inside `renderMarkdown(markdown, noteTitles)` through the `remarkWikiLinks` plugin, which skips code. `noteTitles` holds published notes only: `[[slug]]` shows the target's title, and a link to anything unpublished or missing renders as plain text. Plain-text excerpts (note cards, chat source snippets) use `stripWikiLinks()`.
 
+### Note connections
+
+`getNoteConnections()` in `db/notes.ts` returns every link between two published notes, with the author's words around it. Drafts and missing notes never appear. No page uses it yet; the Phase 8 pages and chat answers will.
+
+| Field | Meaning |
+|---|---|
+| `sourceSlug`, `targetSlug` | The note with the link, and the note it goes to. The list can be passed straight to `note-panes.ts` |
+| `words` | The author's link text, or the target's title when none was written |
+| `sentence`, `wordsStart` | The sentence as plain text, and where `words` begins in it |
+| `section` | `{ id, title }` of the nearest heading above the link, or `null` before the first heading. `/notes/{sourceSlug}#{id}` goes to that heading |
+
+- **Read from the note bodies**, not from `note_links`, so the words are always the author's current text. Links written in code don't count, just as they aren't links on the page.
+- **One connection per direction**, taken from the first link in the source note. Two notes that link both ways give two connections, so both sentences are available; `note-panes.ts` treats them as one pair.
+- **Finding the sentence** happens in `src/lib/utils/note-connections.ts`, within one paragraph, list item, table cell or heading. Full stops inside links, code and common abbreviations don't end a sentence.
+- **Section ids** are made in `src/lib/utils/note-markdown.ts`, the Markdown steps that `renderMarkdown()` also uses, so the two always agree. An id is `section-` plus the heading's words, with `-2`, `-3` for repeats. Rewording a heading changes its id. The admin live preview has no ids.
+- Each call reads and parses every published note that contains a link: about 30 ms for the current seven notes. Call it once per page load.
+
 ### Reader path model
 
 Note detail pages combine two kinds of reader paths:
@@ -305,10 +322,6 @@ These paths are derived from published notes only on public pages. They should b
 | `/notes/[slug]` | Note pane, contents, body, chat beside it. Drafts and admin preview have no chat |
 
 `GET /api/note-graph` and the D3 graph components are removed with Node view.
-
-### Note connections
-
-`getNoteConnections()` in `db/notes.ts` returns published-only connections: both slugs (as `sourceSlug` and `targetSlug`, so they can be passed straight to `note-panes.ts`), the linking words, the sentence around them, and the section it sits in. Words and sentence are read from the source note's body on the server, so they are always the author's current text. Only connections between two published notes are returned. If two notes link both ways, the pair is one connection for layout and both sentences stay available.
 
 ### Conversations
 

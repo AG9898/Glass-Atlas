@@ -66,6 +66,8 @@ src/
       slugify.ts
       note-taxonomy.ts    — canonical category list
       wiki-links.ts       — parseWikiLinks, renderWikiLinks, remarkWikiLinks, stripWikiLinks (client-safe, server-safe)
+      note-markdown.ts    — shared Markdown steps and section ids (client-safe)
+      note-connections.ts — findNoteConnections: linking words, sentence and section (client-safe)
       markdown-preview.ts — renderPreview / renderPreviewSync (client-safe preview transform)
   routes/
     +page.svelte                      — landing
@@ -183,6 +185,7 @@ For `POST /api/chat`, keep the request flow ordered as:
 - Never add a second model request to a visitor's message.
 - Never run a database query on a fixed timer. Deletion is scheduled only while there is something to delete.
 - Topic colour, pane layout and note order come from `src/lib/utils/note-panes.ts`. Don't write a second mapping, place a pane by hand, or edit the generated `map-layouts.ts`. Draw a note's glass with `NotePane.svelte`.
+- The words, sentence and section of a link come from `getNoteConnections()`. Don't find sentences or make section ids anywhere else: `renderMarkdown()` and the connections share `noteMarkdown` in `src/lib/utils/note-markdown.ts`, so a step that changes what a note's text or headings say goes there.
 
 **Auth session** — read from `event.locals.session` (set by `hooks.server.ts`). Never read cookies manually in load functions or endpoints.
 

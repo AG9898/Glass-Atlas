@@ -49,6 +49,7 @@ type MdastNode = {
   value?: string;
   url?: string;
   children?: MdastNode[];
+  data?: { noteSlug: string };
 };
 
 /**
@@ -57,7 +58,7 @@ type MdastNode = {
  *
  * Reads the slug -> title map from `file.data.noteTitles`. A link without
  * display text shows the note's title; a link to an unknown slug becomes
- * plain text.
+ * plain text. `data.noteSlug` marks the link nodes made here.
  */
 export function remarkWikiLinks() {
   return (tree: unknown, file: { data: Record<string, unknown> }): void => {
@@ -89,9 +90,12 @@ function linkifyText(value: string, noteTitles: ReadonlyMap<string, string>): Md
     cursor = start + raw.length;
 
     const title = noteTitles.get(slug);
-    const label: MdastNode = { type: 'text', value: text === slug ? (title ?? slug) : text };
+    const written = raw.includes('|') ? text : '';
+    const label: MdastNode = { type: 'text', value: written || (title ?? slug) };
     nodes.push(
-      title === undefined ? label : { type: 'link', url: `/notes/${slug}`, children: [label] },
+      title === undefined
+        ? label
+        : { type: 'link', url: `/notes/${slug}`, children: [label], data: { noteSlug: slug } },
     );
   }
   if (cursor < value.length) nodes.push({ type: 'text', value: value.slice(cursor) });

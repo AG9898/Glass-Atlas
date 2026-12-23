@@ -32,6 +32,9 @@ export const { handle, signIn, signOut } = SvelteKitAuth({
     GitHub({
       clientId: AUTH_GITHUB_ID,
       clientSecret: AUTH_GITHUB_SECRET,
+      // GitHub names itself in the `iss` parameter when it sends someone back. The
+      // @auth/core the built server loads (0.37) has no value for GitHub and refuses it.
+      issuer: 'https://github.com/login/oauth',
     }),
   ],
   pages: {

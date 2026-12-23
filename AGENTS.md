@@ -567,3 +567,6 @@ Until this date any GitHub account could sign in and use `/admin`, because the d
 
 ### 2026-12-23 — Guard routes by `event.route.id`, not only `url.pathname`
 SvelteKit decodes the path before matching a route, but `event.url.pathname` stays encoded. A guard using only `pathname.startsWith('/admin')` let `/%61dmin` through without any sign-in. Any path-based protection in `hooks.server.ts` must check the route ID too.
+
+### 2026-12-23 — The built server loads a different `@auth/core` from the tests
+Vitest uses the copy inside `@auth/sveltekit` (0.41), but `build/index.js` loads the top-level one (0.37), so a sign-in can pass every test and still fail live. That happened when GitHub began sending `iss`: only 0.41 knew the value, so `src/auth.ts` sets `issuer` itself. After any auth change, try a whole sign-in against the built server under Bun, with GitHub's replies faked by a `--preload` script.

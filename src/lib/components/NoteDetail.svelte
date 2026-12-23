@@ -1,6 +1,7 @@
 <script lang="ts">
   // The note page, shared by /notes/[slug] and the admin draft preview. What it shows is chosen in
-  // src/lib/server/note-page.ts. The column on the right stays empty until PUBLIC-09C adds the chat.
+  // src/lib/server/note-page.ts. Only a published note has the chat (`withChat`).
+  import NoteChat from '$lib/components/chat/NoteChat.svelte';
   import NoteHero from '$lib/components/NoteHero.svelte';
   import NotePane from '$lib/components/NotePane.svelte';
   import { topicTint } from '$lib/utils/note-panes';
@@ -35,14 +36,16 @@
     }[];
     /** Notes the site found by comparing texts. */
     similar: { slug: string; title: string; category: string | null; publishedAt: Date | null }[];
+    withChat?: boolean;
   };
 
-  let { note, bodyHtml, repeatsTitle, contents, linked, similar }: Props = $props();
+  let { note, bodyHtml, repeatsTitle, contents, linked, similar, withChat = false }: Props = $props();
 
   const dateFormat = new Intl.DateTimeFormat('en', { dateStyle: 'long', timeZone: 'UTC' });
 
   let body: HTMLElement;
   let rail = $state<HTMLElement>();
+  let chat = $state<NoteChat>();
 
   // --- Where the reader is ---
 
@@ -159,7 +162,15 @@
   {/if}
 {/snippet}
 
-<main id="main" tabindex="-1" class="note-page">
+{#snippet contentsInSheet()}
+  <nav class="in-sheet" aria-label="Contents">{@render contentsList()}</nav>
+{/snippet}
+
+<main id="main" tabindex="-1" class={['note-page', { 'with-chat': withChat }]}>
+  {#if withChat}
+    <!-- The chat comes after the whole note, which is a long way with the Tab key -->
+    <button type="button" class="skip" onclick={() => chat?.open()}>Ask about this note</button>
+  {/if}
   <article aria-labelledby="note-title">
     <NoteHero
       note={{ ...note, publishedAt: note.publishedAt?.toISOString() ?? null }}
@@ -259,6 +270,15 @@
       </ul>
     </section>
   {/if}
+
+  {#if withChat}
+    <NoteChat
+      noteSlug={note.slug}
+      hasLinks={linked.length > 0}
+      contents={contents.length > 1 ? contentsInSheet : undefined}
+      bind:this={chat}
+    />
+  {/if}
 </main>
 
 <style>
@@ -301,6 +321,31 @@
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+
+  /* Shown while it has the focus */
+  .skip {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    z-index: 20;
+    padding: 12px 18px;
+    border: 0;
+    background: var(--ink);
+    color: var(--page);
+    font: 400 17px var(--site);
+    text-decoration: underline;
+    outline-offset: -6px; /* the ring has the colour of the words, which is the page's */
+  }
+
+  .skip:not(:focus) {
+    clip-path: inset(50%);
+  }
+
+  @media (scripting: none) {
+    .skip {
+      display: none;
+    }
   }
 
   .cover {
@@ -351,7 +396,8 @@
   }
 
   .rail a,
-  .contents a {
+  .contents a,
+  .in-sheet a {
     display: block;
     color: var(--soft);
     font: 400 16px/1.3 var(--his);
@@ -368,19 +414,31 @@
   }
 
   .rail a:hover,
-  .contents a:hover {
+  .contents a:hover,
+  .in-sheet a:hover {
     color: var(--ink);
     text-decoration: underline;
   }
 
   .rail a[aria-current],
-  .contents a[aria-current] {
+  .contents a[aria-current],
+  .in-sheet a[aria-current] {
     color: var(--ink);
     font-weight: 700;
   }
 
-  .rail a:focus-visible {
+  .rail a:focus-visible,
+  .in-sheet a:focus-visible {
     outline-offset: -3px;
+  }
+
+  .in-sheet {
+    padding: 0 32px 24px;
+  }
+
+  .in-sheet a {
+    padding: 11px 0;
+    font-size: 20px;
   }
 
   .tags {
@@ -765,7 +823,6 @@
     color: var(--soft);
   }
 
-  /* The chat's column. Nothing is drawn in it until PUBLIC-09C. */
   @media (min-width: 1240px) {
     .note-page {
       display: grid;
@@ -774,6 +831,31 @@
 
     .note-page > * {
       grid-column: 1;
+    }
+
+    /* The chat's column goes along the whole note. A chat taller than the note only makes the last row
+       taller, which has nothing else in it. */
+    .with-chat {
+      grid-template-rows: auto auto auto 1fr;
+    }
+
+    .with-chat > :global(.beside) {
+      grid-area: 1 / 2 / -1 / 3;
+    }
+
+    /* The note's pane reaches into the chat */
+    .with-chat :global(.hero) {
+      position: relative;
+      z-index: 2;
+      margin-right: -18px;
+    }
+
+    .with-chat :global(.hang) {
+      margin-right: 66px;
+    }
+
+    .with-chat .cover {
+      margin-right: 44px;
     }
   }
 
@@ -808,6 +890,10 @@
       display: block;
       margin-bottom: 32px;
       border-block: 1px solid var(--line);
+    }
+
+    .in-sheet {
+      padding: 0 20px 16px;
     }
 
     .contents summary {
@@ -859,6 +945,13 @@
 
     .after > h2 {
       font-size: 32px;
+    }
+  }
+
+  /* They are in the bar at the bottom, which needs scripts */
+  @media (max-width: 899px) and (scripting: enabled) {
+    .with-chat .contents {
+      display: none;
     }
   }
 </style>

@@ -61,6 +61,8 @@ Custom components are allowed only when at least one is true:
 - Performance constraints require a tailored solution.
 - The surface is purely presentational (non-interactive layout shell).
 
+The one exception so far is `ui/Sheet.svelte`, for performance: note pages are what visitors read most, and a native modal `<dialog>` already traps the focus, closes with Escape and returns the focus.
+
 When using an exception, document the reason in the PR/commit notes and keep semantics/accessibility parity.
 
 ### 3.3 Composition Rule

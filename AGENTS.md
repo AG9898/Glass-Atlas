@@ -591,3 +591,6 @@ That is invisible to visitors except as a wait of minutes on a slow day, so `ope
 
 ### 2026-12-23 — A component's own class names can collide with Tailwind's
 Svelte scopes a class, but Tailwind still sees the word in the file and creates its utility, which then applies too. `.hidden` became `display: none`, so text meant for screen readers was read to nobody, `.start` moved an element 4px, and `.table` stopped a wide table from scrolling in its own box; the last two made the page scroll sideways. Don't name a scoped class after a Tailwind utility; use `.sr` for screen reader text.
+
+### 2026-12-23 — Draw both layouts on the server, then keep one in the browser
+The server can't know the window's width, so a note page sends the chat's column and its bar, and CSS shows one. `new MediaQuery('min-width: 1240px', true)` from `svelte/reactivity` then removes the other as the page comes alive, without a warning or a jump; hiding it with CSS alone would leave a second live region. Lock page scroll with `scrollbar-gutter: stable` only when there was a scrollbar (`innerWidth > clientWidth`), or a page without one becomes 15px narrower. "Phase 8 Target" is gone from `docs/ARCHITECTURE.md`: all of it is built and described in the current sections.

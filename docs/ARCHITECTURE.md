@@ -98,7 +98,8 @@ Admin note create, update, and delete are handled by **SvelteKit form actions** 
 - The chat is in `src/lib/components/chat/`; see [The chat pane](#the-chat-pane)
 - `NoteHero.svelte` — a note's own large pane with up to three linked notes over its lower edge, used by the note page and by home for the latest note. `tag` sets the heading level, and `href` makes the title a link.
 - `LinkedPanes.svelte` — notes in a column, where two neighbours that link overlap with the linking words in the overlap. It is given notes in order and their connections; the caller says what a pane shows. `NoteColumns.svelte` uses it for the two columns beside the chat on home.
-- `NoteDetail.svelte` — the note page, shared by `/notes/[slug]` and the admin draft preview: the note's pane with up to three linked notes over its edge, cover, contents with a progress strip, body, linked notes with their sentences, and similar notes. It shows what `loadNotePage()` chose and loads nothing itself. The Copy and Wrap buttons inside the body are wired up here.
+- `NoteDetail.svelte` — the note page, shared by `/notes/[slug]` and the admin draft preview: the note's pane with up to three linked notes over its edge, cover, contents with a progress strip, body, linked notes with their sentences, and similar notes. It shows what `loadNotePage()` chose and loads nothing itself. `withChat` adds the chat, on the public page only. The Copy and Wrap buttons inside the body are wired up here.
+- `ui/Sheet.svelte` — a panel over the bottom of the page, in the page's or the chat's colours. Note pages use it for the chat and the contents.
 - `MarkdownEditor.svelte` — CodeMirror 6 split-pane editor for admin note forms (`/admin/notes/new` and `/admin/notes/[slug]/edit`); left pane is the CodeMirror instance (initialized via `onMount`, torn down in cleanup), right pane is a live preview that updates while typing (`body` state -> wiki-link transform -> inline-media transform -> markdown-to-HTML render). No network calls are made on keystrokes. Note slug list for `[[` autocomplete/preview resolution is injected from `+page.server.ts` data loaded once per page request
 - Admin note editors expose a manual `Review` action that streams optional critique and never blocks save/publish actions. They also expose warning-only quality checks for stale semantic indexes, missing takeaways, no internal links, and weak titles; these warnings never block save or publish.
 - `NotePane.svelte` — a note's glass surface: tint from its category plus the thin inner edge, nothing else. Size, padding and position come from the caller through `class` and `style`, and `tag` picks the element.
@@ -303,7 +304,8 @@ Everything is in `src/lib/components/chat/`, in layers that don't know the ones 
 | Text | `src/lib/utils/chat-markdown.ts`, `answer-parser.svelte.ts`, `AnswerText.svelte` | Markdown as a small tree, then as elements. No HTML string is ever made from it |
 | Pieces | `QuestionBox`, `StorageNotice`, `QuestionChips`, `Answer`, `UsedNotes`, `FoundPassages`, `EarlierExchanges`, `LimitReached` | One part of the chat each |
 | Answer components | `AnswerComponent.svelte`, with `Compare`, `ReadingPath`, `Timeline`, `Passage`, `NoteMap` and `Steps` | The first picks the component and gives it colours and room. `NoteTitle`, `Quote`, `SectionLink` and `OneAtATime` are the parts they share. `NoteMap` is `PaneMap.svelte` in the pane's colours |
-| Pane | `ChatPane.svelte` | Puts the pieces together, newest answer on top. `example` is an answer to show while there is no conversation, `beside` draws the page's own notes at both sides. Used on home, with a link to `/ask`; the error page uses only the question box and notice |
+| Pane | `ChatPane.svelte` | Puts the pieces together, newest answer on top, with a link to `/ask`. `example` is an answer to show while there is no conversation, `beside` draws the page's own notes at both sides, and `place` fits it to the page, a column or a sheet. Used on home and on note pages; the error page uses only the question box and notice |
+| Note page | `NoteChat.svelte` | `ChatPane` in a column or a sheet, and the bar that opens it (see [Chat on a note page](#chat-on-a-note-page)) |
 | Full page | `FullChat.svelte` | The same pieces as a whole page, oldest question first. Used on `/ask` |
 
 - **An exchange** is a question with its answer and one `state`: `waiting`, `waiting-long` (3 seconds without text), `writing`, `done`, `stopped`, `cut-short`, `no-answer`, `search-down` (503) or `unreachable`. A `429` leaves no exchange: the question goes back in the box and `limit` holds the words from `formatChatLimitMessage()`.
@@ -322,7 +324,7 @@ Everything is in `src/lib/components/chat/`, in layers that don't know the ones 
 `src/routes/ask/` shows the whole conversation with `FullChat.svelte`. It reads no notes and no messages on the server: its `load` only says whether the visitor has the chat's cookie (`mayHaveChat`). Without it the page starts with the suggested questions; with it, it says that the conversation is loading until `conversation.isLoaded`, so a returning visitor never sees the empty chat first.
 
 - **Place:** the page scrolls, not a box inside it. It opens with the newest question at the top of the window, and so does every new question. The last question's block is at least as tall as the window, so its answer grows into empty room. Nothing scrolls while text arrives, and earlier messages can be read in peace. Back from a note returns to the place the reader left.
-- **Question box:** docked with `position: sticky`. A phone's keyboard covers the bottom of the page without making it smaller, so the dock is raised by what `visualViewport` says is covered. A zoomed page is not mistaken for a keyboard.
+- **Question box:** docked with `position: sticky`. A phone's keyboard covers the bottom of the page without making it smaller, so the dock is raised by what `visualViewport` says is covered (`phoneKeyboard()` in `src/lib/utils/phone-keyboard.svelte.ts`, which the sheet on note pages uses too). A zoomed page is not mistaken for a keyboard.
 - **Focus:** it stays in the question box after asking. With a phone's keyboard open, or after choosing a suggested question, it moves to the new question's heading, which also closes the keyboard. `scroll-margin` keeps whatever has the focus clear of the dock.
 - **Headings:** a hidden `h1` and `h2`, then every question as an `h3`. A button before the conversation, visible when focused, skips to the question box.
 
@@ -508,6 +510,17 @@ It takes one optional note to treat as published. Only the admin draft preview p
 - **`contents`** — first, second and third-level headings. "Opening" comes first when there is text before the first heading. A first heading that repeats the title is left out and hidden, but keeps its id.
 - **Size:** no Markdown source, embeddings or index state reach the browser, and no other note's body.
 
+### Chat on a note page
+
+`NoteDetail.svelte` adds `NoteChat.svelte` when it is given `withChat`, which only `/notes/[slug]` does. The draft preview has no chat, because the server never answers about a draft.
+
+- **From 1240px** the chat is a sticky column that scrolls inside itself. **Below that** a bar at the bottom opens it in a sheet, next to a button for the contents. The server can't know the width, so it sends the column and the bar and CSS shows one; in the browser a `MediaQuery` then keeps only one chat pane in the page, so there is one live region. Crossing 1240px closes the sheet; the conversation and what was typed stay.
+- **Which note is open** is `note.slug`, passed down as `noteSlug` and read when a question is sent. Moving to another note keeps the component and changes the slug. Asking again after a failure uses the note the question was first asked on. An answer whose "this note" was another one is labelled "Asked on another note".
+- **Questions to try** are `noteQuestions()` in `suggested-questions.ts`: what this note is about and, if it has links, what to read after it. The server recognises both (see [Follow-ups and the open note](#follow-ups-and-the-open-note)).
+- **The sheet** (`src/lib/components/ui/Sheet.svelte`) is a native modal `<dialog>`: the browser traps the focus, closes it with Escape and gives the focus back. Its content is made when it first opens and then kept, so it reopens where the reader left it. A link to a place on the same page closes it at once. A link to another page closes it when that page is ready. It stays above a phone's keyboard, and asking with the keyboard open moves the focus to the question, which closes the keyboard.
+- **By keyboard**, a button at the start of the page, visible when focused, goes straight to the chat, which otherwise comes after the whole note.
+- **The bar** is fixed. The body gets padding of the same height, so the footer ends above it, and the page gets `scroll-padding`, so nothing with the focus is behind it. Without scripts there is no bar, and the contents fold out above the body as in the preview.
+
 ### Notes map
 
 The second view of `/notes`: one note and the notes it links with, in `PaneMap.svelte`.
@@ -516,18 +529,6 @@ The second view of `/notes`: one note and the notes it links with, in `PaneMap.s
 - **No request to move:** the page already has every published note's title, takeaway, date and links, and the server load doesn't read `note`, so choosing another note only changes the address.
 - **Before scripts run**, the server has already drawn the map for `note`, and CSS shows it when `#map` is the target. The server never sees the hash. This also keeps the switch and every choice of note working without scripts.
 - **More than five notes:** `PaneMap.svelte` keeps the five that link to each other most (`mapSet()`), and the chosen note is always one of them. The others are named under the map.
-
----
-
-## Phase 8 Target (approved 2026-12-22)
-
-**Approved but not live until its workboard task is done.** The sections above describe the running site. Each task that ships part of this section updates the matching text above and removes that part from here. When nothing is left, delete this section.
-
-### Routes
-
-| Route | Change |
-|---|---|
-| `/notes/[slug]` | Chat in the empty right-hand column, and a phone bar with the chat and the contents. Drafts and admin preview have no chat |
 
 ---
 

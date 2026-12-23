@@ -3330,7 +3330,7 @@
       "id": "PUBLIC-09C",
       "title": "Chat on every note page",
       "description": "Add the chat beside published notes: sticky on the right from 1240px, and a bottom bar that opens a sheet below that, with a contents button. The chat knows which note is open. Admin draft preview has no chat.",
-      "status": "todo",
+      "status": "done",
       "priority": "high",
       "group_id": "PUBLIC",
       "depends_on": [

@@ -4,6 +4,7 @@
   import { onMount, tick } from 'svelte';
   import { afterNavigate } from '$app/navigation';
   import { canUseSpatialMotion } from '$lib/motion';
+  import { phoneKeyboard } from '$lib/utils/phone-keyboard.svelte';
   import { loadAnswerParser } from './answer-parser.svelte';
   import Answer from './Answer.svelte';
   import { conversation } from './conversation.svelte';
@@ -22,25 +23,10 @@
   let thread = $state<HTMLElement>();
   let box: QuestionBox;
   let dockHeight = $state(0);
-  /** How much of the page a phone's keyboard covers. */
-  let keyboardHeight = $state(0);
+  const keyboard = phoneKeyboard();
 
   onMount(() => {
     conversation.announcement = ''; // whatever happened on the page before
-    const view = window.visualViewport;
-    if (!view) return;
-    const measure = () => {
-      // Zoomed in, only a part is visible without any keyboard, and the browser itself finds the field.
-      const covered = view.scale > 1.01 ? 0 : window.innerHeight - view.height - view.offsetTop;
-      keyboardHeight = Math.max(0, Math.round(covered));
-    };
-    measure();
-    view.addEventListener('resize', measure);
-    view.addEventListener('scroll', measure);
-    return () => {
-      view.removeEventListener('resize', measure);
-      view.removeEventListener('scroll', measure);
-    };
   });
 
   afterNavigate(({ type }) => {
@@ -71,7 +57,7 @@
 
   async function ask(question: string) {
     // A phone's keyboard would cover the answer.
-    const staysInBox = box.hasFocus() && keyboardHeight === 0;
+    const staysInBox = box.hasFocus() && keyboard.height === 0;
     void loadAnswerParser();
     const answered = conversation.ask(question);
     await tick();
@@ -109,7 +95,7 @@
   <div
     class={['pane', { opening: isOpening }]}
     style:--dock="{dockHeight}px"
-    style:--keyboard="{keyboardHeight}px"
+    style:--keyboard="{keyboard.height}px"
   >
     {#if isOpening}
       <div class="front">

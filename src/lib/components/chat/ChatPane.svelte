@@ -2,8 +2,9 @@
   // The chat, with the newest answer on top and earlier ones folded up below it. What it shows lives
   // in conversation.svelte.ts, so every page shows the same conversation. It fits itself to the width
   // it is given.
-  import { onMount, type Snippet } from 'svelte';
+  import { onMount, tick, type Snippet } from 'svelte';
   import type { ExampleAnswer, UsedNote } from '$lib/utils/chat-components';
+  import { phoneKeyboard } from '$lib/utils/phone-keyboard.svelte';
   import { loadAnswerParser } from './answer-parser.svelte';
   import Answer from './Answer.svelte';
   import { conversation, notesOf, type Exchange } from './conversation.svelte';
@@ -15,6 +16,8 @@
   import { SUGGESTED_QUESTIONS } from './suggested-questions';
 
   type Props = {
+    /** In the page itself, or in the narrow column or the sheet of a note page. */
+    place?: 'page' | 'column' | 'sheet';
     /** The note the visitor is reading, which the answers then take into account. */
     noteSlug?: string | null;
     questions?: readonly string[];
@@ -30,6 +33,7 @@
   };
 
   let {
+    place = 'page',
     noteSlug = null,
     questions = SUGGESTED_QUESTIONS,
     label,
@@ -66,19 +70,44 @@
     isEmpty && (example === 'loading' || (exampleExchange !== undefined && !conversation.isLoaded)),
   );
   const earlier = $derived(conversation.exchanges.filter((exchange) => exchange !== shown).reverse());
-  const isFollowUp = $derived(shown === newest && earlier.length > 0);
+  /** "This note" in it is not the one on screen. */
+  const isFromOtherNote = $derived(noteSlug !== null && Boolean(shown?.noteSlug) && shown?.noteSlug !== noteSlug);
+  const kicker = $derived.by(() => {
+    if (shown === exampleExchange) return 'An example';
+    if (isFromOtherNote) return 'Asked on another note';
+    return shown === newest && earlier.length > 0 ? 'Follow-up' : undefined;
+  });
 
   let answer = $state<Answer>();
   let box: QuestionBox;
+  let answers: HTMLElement;
+  const keyboard = phoneKeyboard();
 
   onMount(() => {
     conversation.announcement = ''; // whatever happened on the page before
     void conversation.load();
   });
 
-  function ask(question: string) {
+  export function focusBox() {
+    box.focus();
+  }
+
+  async function ask(question: string) {
+    const isTyping = box.hasFocus();
     void loadAnswerParser();
-    void conversation.ask(question, noteSlug);
+    const answered = conversation.ask(question, noteSlug);
+    await tick();
+    // A phone's keyboard would cover the answer.
+    if (isTyping && keyboard.height > 0) answer?.focus();
+    // The button may be far below, and Safari doesn't focus a button that is pressed.
+    else if (!isTyping) answer?.reveal();
+
+    await answered;
+    await tick();
+    // The question that had the focus is gone, and the words about the limit are in its place.
+    if (conversation.limit && document.activeElement === document.body) {
+      answers.querySelector('h3')?.focus({ preventScroll: true });
+    }
   }
 
   function pick(exchange: Exchange) {
@@ -90,7 +119,7 @@
 </script>
 
 <section class="chat" aria-label="Ask the notes">
-  <div class={['pane', { beside: beside !== undefined }]}>
+  <div class={['pane', place, { beside: beside !== undefined }]}>
     <QuestionBox onask={ask} {label} {hideLabel} bind:this={box} />
     <StorageNotice ondelete={() => box.focus()} />
     <noscript>
@@ -105,17 +134,22 @@
       <p class="no-script">The chat needs JavaScript. You can still <a href="/notes">read all notes</a>.</p>
     </noscript>
     <div class="try" role="group" aria-label="Questions to try">
-      <QuestionChips {questions} current={shown?.question} onask={ask} inOneLine />
+      <QuestionChips
+        {questions}
+        current={isFromOtherNote ? undefined : shown?.question}
+        onask={ask}
+        inOneLine={place === 'page'}
+      />
     </div>
 
-    <div class={['answers', { settling: isSettling }]}>
+    <div class={['answers', { settling: isSettling }]} bind:this={answers}>
       <div class="middle">
         {#if conversation.limit}
           <LimitReached />
         {:else if shown}
           <Answer
             exchange={shown}
-            kicker={shown === exampleExchange ? 'An example' : isFollowUp ? 'Follow-up' : undefined}
+            {kicker}
             notesBeside={beside !== undefined}
             onask={ask}
             bind:this={answer}
@@ -217,6 +251,24 @@
     .pane {
       --pad: 16px;
       padding-top: 22px;
+    }
+  }
+
+  /* The note's own pane lies over the first 18px */
+  .pane.column {
+    --pad: 26px;
+    padding-left: 34px;
+  }
+
+  /* From edge to edge, under the sheet's title */
+  .pane.sheet {
+    --out: 0px;
+    padding-top: 10px;
+  }
+
+  @media (max-width: 899px) {
+    .pane.sheet {
+      --pad: 20px;
     }
   }
 

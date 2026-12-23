@@ -192,14 +192,14 @@ A thin rule, then **How it works** and any small links, underlined and 44px tall
 |---|---|
 | Home (`/`) | In the middle, notes on both sides |
 | Ask (`/ask`) | Full page, oldest message first, question box docked at the bottom |
-| Note page, 1240px and wider | Beside the note, sticky, scrolls inside itself |
+| Note page, 1240px and wider | Beside the note, 392px wide, sticky, scrolls inside itself |
 | Note page, narrower | A bar fixed to the bottom that opens a sheet |
 
 It is the same conversation everywhere.
 
 ### 4.2 Anatomy
 
-Heading, question box, suggested questions, then the answer: the question as a heading, the text, an optional component, the notes used, and follow-up suggestions. On home and note pages the newest answer is on top and earlier ones fold up below it. On `/ask` messages run in order. Home links to `/ask` at the bottom of the pane.
+Heading, question box, suggested questions, then the answer: the question as a heading, the text, an optional component, the notes used, and follow-up suggestions. On home and note pages the newest answer is on top and earlier ones fold up below it. On `/ask` messages run in order. Home and note pages link to `/ask` at the bottom of the pane.
 
 - The notes used stick out of the chat pane's edge. The part inside names the section; the part outside names the note.
 - Under every question box, one line says that questions and answers are saved for 24 hours without a name. Once there is a conversation it can be deleted there, after a second question.
@@ -269,9 +269,11 @@ Reasons in a reading path and point names in Compare are the model's words, so t
 
 - The note's own pane: title, takeaway, date, reading time and topic, with up to three linked notes hanging off its lower edge. Each overlap holds the author's link words. On a phone they sit inside the pane and stick out on the right.
   - A title over 70 characters is set smaller. A note without a date says "No date recorded".
-- Contents and a reading-progress strip in the note's tint on the left, body in the middle (640px measure), chat on the right from 1240px (empty until `PUBLIC-09C`).
-  - The current section is bold in the contents. Below 900px the contents fold into one line above the body. A note with nothing to choose between has none.
+- Contents and a reading-progress strip in the note's tint on the left, body in the middle (640px measure), chat on the right from 1240px.
+  - The current section is bold in the contents. Below 900px it is not shown; the contents are in the bar at the bottom. In the draft preview, and without scripts, they fold into one line above the body instead. A note with nothing to choose between has none.
   - A first heading that repeats the title is hidden, and the text before the first section is called "Opening".
+- **Chat, from 1240px:** "Ask about this note" over the question box, then two questions about the note itself. The note's own pane reaches 18px into the chat pane, and the used notes stick out 28px on the other side.
+- **Chat, below 1240px:** a 66px bar in the chat's colour, fixed to the bottom: a light button "Ask about this note", and Contents when there are any. Each opens a sheet from the bottom with its title and Close at the top. The chat's sheet starts 12% from the top of the window. A sheet is never wider than 900px; on a wider window it stands in the middle. Pressing beside it closes it too.
 - After the body: **Where this note meets others**, one pair of panes for every linked note, whichever of the two has the link. The linking sentence is in the overlap, under "This note says" or the other note's name.
 - Then a short **Similar notes** list, which says the site found them and the author didn't link them. It leaves out notes already linked.
 - A section with nothing in it is not shown.

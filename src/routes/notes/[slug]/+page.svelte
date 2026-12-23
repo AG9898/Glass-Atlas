@@ -17,4 +17,5 @@
   contents={data.contents}
   linked={data.linked}
   similar={data.similar}
+  withChat
 />

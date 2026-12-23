@@ -41,6 +41,11 @@
   /** Puts the keyboard at the question, and brings it into view. */
   export function focus() {
     heading.focus({ preventScroll: true });
+    reveal();
+  }
+
+  /** Brings the question into view, if it isn't. */
+  export function reveal() {
     heading.scrollIntoView({ block: 'nearest' });
   }
 

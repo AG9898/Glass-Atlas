@@ -177,13 +177,14 @@ For `POST /api/chat`, keep the request flow ordered as:
 - Never use `{@html}` for anything a visitor, the model or a note wrote. Text goes through `parseAnswer()`, whose links can only go to `/notes/{slug}`.
 - A question box always comes with `StorageNotice.svelte`.
 - Pieces may be on the page many times at once (`/ask` shows every answer), so make ids from the exchange's id or `$props.id()`, never fixed ones.
+- Never have two chat panes in the page at once, even if one is hidden: each has the live region.
 - Put words for screen readers in `conversation.announcement`. Don't add a second live region, and don't put one around the answer. A button's own name is read when it gets the focus, so announce only what it doesn't say.
 - Inside an answer component, use the topic colours as usual (`topicTint()`). `AnswerComponent.svelte` gives them the values for the pane.
 - When choosing something in a component swaps its text, use `OneAtATime.svelte`. It keeps room for the longest text, so the page never moves.
 - Link to a place in a note with `placeInNote()`, and name it with `sectionName()`. Both know about the text before the first heading.
 - Load the Markdown parser with `import()`; it is large, and most visitors never ask anything.
 
-**Chat pane sizing** — inside the chat, pieces and answer components respond to their container (`@container chat`), never the window, because the same component appears on home, `/ask` and beside a note. The one exception is the pane's own `beside` layout, which follows the window (1240px) together with the page that draws notes next to it. The pane has no fixed size; see [styleguide.md](styleguide.md) section 4.
+**Chat pane sizing** — inside the chat, pieces and answer components respond to their container (`@container chat`), never the window, because the same component appears on home, `/ask` and beside a note. Below 920px the used notes are under the answer, from 920px beside it, which needs 236px of page next to the pane; so a sheet stays at 900px. The one exception is the pane's own `beside` layout, which follows the window (1240px) together with the page that draws notes next to it. The pane has no fixed size; see [styleguide.md](styleguide.md) section 4.
 
 **Shared conversation state** — home, `/ask` and note pages use one client-side conversation store. It loads from `GET /api/chat` in the browser after the page has rendered, never in a server `load`, so a cold database can't delay a page. Don't keep a second copy of messages in component state or in browser storage. The browser may store only the time of a deletion and the read marks.
 
@@ -298,7 +299,7 @@ function wikiLinkCompletions(notes: { slug: string; title: string }[]): Completi
 
 - Prefer Bits wrappers in local component files (for example under `src/lib/components/ui/`) rather than ad-hoc route-level usage.
 - Bits components must conform to the visual system in [styleguide.md](styleguide.md) (sharp geometry, line hierarchy, tokenized color/type).
-- If a Bits primitive exists for the interaction pattern (dialog, select, menu, tabs, tooltip, etc.), use it by default.
+- If a Bits primitive exists for the interaction pattern (dialog, select, menu, tabs, tooltip, etc.), use it by default. A panel from the bottom of a public page is the exception: use `ui/Sheet.svelte`, a native `<dialog>`, because the browser does the same work without adding code to the pages people read.
 - Only use custom interaction implementations when a concrete limitation is documented.
 - For animation:
   - Follow [GSAP.md](GSAP.md), the motion guide: three named moments, CSS and the Web Animations API first.

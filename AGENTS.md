@@ -561,3 +561,9 @@ OpenRouter answers `429 free-models-per-day` once the account's 50 free requests
 
 ### 2026-12-23 — A silence limit doesn't limit the wait for an answer
 OpenRouter sends keep-alive lines and hidden reasoning while a model is stuck, and each one restarts a timer that waits for silence. Any wait on a model needs a second limit, counted from the request, that only readable text can end. The chat's limits are in `docs/ARCHITECTURE.md` under "The stream"; the embedding request before a search still has none.
+
+### 2026-12-23 — Being signed in never meant being the author
+Until this date any GitHub account could sign in and use `/admin`, because the docs described an account check that was never built. Use `isAuthorSession()` from `src/lib/server/auth/author.ts` for admin access, never `session?.user` alone. Auth.js returns `Response.redirect()` for refused sign-ins, whose headers can't be changed, so `securityHeaders` copies such a response before adding to it.
+
+### 2026-12-23 — Guard routes by `event.route.id`, not only `url.pathname`
+SvelteKit decodes the path before matching a route, but `event.url.pathname` stays encoded. A guard using only `pathname.startsWith('/admin')` let `/%61dmin` through without any sign-in. Any path-based protection in `hooks.server.ts` must check the route ID too.

@@ -5,6 +5,7 @@ import { redirect } from '@sveltejs/kit';
 import type { Session } from '@auth/core/types';
 import { env } from '$env/dynamic/private';
 import { deleteExpiredChatMessages } from '$lib/server/db/chat-messages';
+import { AUTHOR_GITHUB_ID, isAuthorSession } from '$lib/server/auth/author';
 
 const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '::1']);
 const CANONICAL_ORIGIN = 'https://glassatlas.dev';
@@ -12,6 +13,7 @@ const REDIRECT_HOSTNAMES = new Set(['www.glassatlas.dev']);
 
 const AUTH_BYPASS_SESSION: Session = {
   user: {
+    id: AUTHOR_GITHUB_ID,
     name: 'Local Admin',
     email: 'local-admin@glass-atlas.dev',
     image: null,
@@ -76,35 +78,44 @@ const localAuthBypass: Handle = async ({ event, resolve }) => {
   return resolve(event);
 };
 
-// /api/admin/media/access-url is intentionally public — it serves presigned GET
-// URLs so bucket-hosted note media renders on public note pages without auth.
-const PUBLIC_API_PATHS = new Set(['/api/admin/media/access-url']);
+// Intentionally public: it serves presigned GET URLs so bucket-hosted note media
+// renders on public note pages without auth.
+const PUBLIC_API_ROUTES = new Set(['/api/admin/media/access-url']);
 
-const adminGuard: Handle = async ({ event, resolve }) => {
-  const { pathname } = event.url;
+// Being signed in is not enough: the session must belong to the author.
+export const adminGuard: Handle = async ({ event, resolve }) => {
+  const { pathname, search } = event.url;
+  // SvelteKit decodes the path before it picks a route, so `/%61dmin` runs the admin
+  // page although the raw path doesn't start with `/admin`. The route ID says what
+  // will really run. The raw path still covers addresses with no route.
+  const routeId = event.route.id ?? '';
+  const isUnder = (prefix: string) => routeId.startsWith(prefix) || pathname.startsWith(prefix);
 
-  if (pathname.startsWith('/api/admin') && !PUBLIC_API_PATHS.has(pathname)) {
-    const session = await event.locals.auth();
-    if (!session?.user) {
+  if (isUnder('/api/admin')) {
+    if (!PUBLIC_API_ROUTES.has(routeId) && !isAuthorSession(await event.locals.auth())) {
       return new Response(JSON.stringify({ error: 'Unauthorized' }), {
         status: 401,
         headers: { 'Content-Type': 'application/json' },
       });
     }
-  } else if (pathname.startsWith('/admin')) {
-    const session = await event.locals.auth();
-    if (!session?.user) {
-      redirect(303, buildSigninRedirectUrl(pathname, event.url.search));
-    }
+  } else if (isUnder('/admin') && !isAuthorSession(await event.locals.auth())) {
+    redirect(303, buildSigninRedirectUrl(pathname, search));
   }
 
   return resolve(event);
 };
 
 export const securityHeaders: Handle = async ({ event, resolve }) => {
-	const response = await resolve(event);
+	let response = await resolve(event);
 
-	response.headers.set('X-Content-Type-Options', 'nosniff');
+	try {
+		response.headers.set('X-Content-Type-Options', 'nosniff');
+	} catch {
+		// Auth.js answers a failed sign-in with `Response.redirect()`, whose headers
+		// can't be changed. Copy it, or the redirect becomes a 500.
+		response = new Response(response.body, response);
+		response.headers.set('X-Content-Type-Options', 'nosniff');
+	}
 	response.headers.set(
 		'Content-Security-Policy',
 		"frame-ancestors 'self' https://adenguo.com https://my-portfolio-sepia-xi-89.vercel.app",

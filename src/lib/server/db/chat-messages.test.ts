@@ -266,6 +266,7 @@ describe('expiry', () => {
   it('picks up messages another instance saved, once they are read', async () => {
     await save('visitor-1');
     vi.clearAllTimers();
+    vi.setSystemTime(START); // clearing the timers also resets the clock to the real time
     vi.resetModules();
     const other = await import('./chat-messages');
 

@@ -137,4 +137,25 @@ describe('readQuestion', () => {
     expect(readQuestion(question, false).asksAboutOpenNote).toBe(atFirst);
     expect(readQuestion(question, true).asksAboutOpenNote).toBe(later);
   });
+
+  it.each([
+    // [asks what to read next, close to it but asks something else]
+    ['What should I read after this one?', 'What should I read after this step fails?'],
+    ['Which note should I read next?', 'Which note should an agent read next?'],
+    ['OK, what can I read next, please?', 'What should I read next about documentation?'],
+    ['What do I read after this?', 'What did you read after this?'],
+    ['What else should I read after this note?', 'What else should I know after this note?'],
+    ['What would you recommend I read next?', 'What would you recommend next?'],
+    ['What do you suggest reading after that?', 'What do you suggest doing after that?'],
+    ["What's next to read?", "What's next for agents?"],
+    ['What to read next', 'What does a worker read next?'],
+    ['Where should I go from here?', 'Where do agents go from here?'],
+    ['Where do I go next?', 'Where do I start?'],
+    ['So what should I read next?', 'My agent asks "what should I read next?"'],
+  ])('%j asks what to read next, and %j does not', (asks, doesNot) => {
+    for (const hasPrevious of [true, false]) {
+      expect(readQuestion(asks, hasPrevious).asksWhatToReadNext).toBe(true);
+      expect(readQuestion(doesNot, hasPrevious).asksWhatToReadNext).toBe(false);
+    }
+  });
 });

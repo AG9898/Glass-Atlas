@@ -194,6 +194,7 @@ For `POST /api/chat`, keep the request flow ordered as:
 
 **Phase 8 contracts** — defined once, in [ARCHITECTURE.md](ARCHITECTURE.md): history limits and follow-ups under "Follow-ups and the open note", what is saved and when it is deleted under "Conversations", component fields and limits under "Answer components", and event order under "The stream". Follow them exactly and don't restate the numbers elsewhere. Rules that are easy to break:
 
+- Phrases for "what should I read next" (`READ_NEXT`) match whole questions only. Add each one with a close phrase that mustn't match, in `chat-follow-up.test.ts`.
 - Never choose between two searches by comparing their distances if one had note titles added to its query: titles make every question look like a match. Judge by the question alone.
 - Earlier answers are never evidence. Send them as earlier turns, and keep all evidence in the last message.
 - An unknown `noteSlug` and a draft's must look the same in the response, the logs and the saved message. Look the note up with `getOpenNote()` only.
@@ -441,7 +442,7 @@ export async function findSimilarNotes(embedding: number[], limit = 5) {
 - `chat.ts` imports and uses it. Never inline the personality string in `chat.ts` or any other file.
 - Chat answers use first-person author voice ("I", "my"), not third-person narration.
 - The default voice is relaxed, informal, friendly, and lightly playful. This style can be more conversational than terse KB prose, but it must never weaken grounding or cite unsupported facts.
-- `COMPONENT_PROMPT`, in the same file, tells the model which components it can pick. Its examples have to pass `readBlock()`, which `personality.test.ts` checks, so change the two together. It is not part of the not-covered prompt, which has nothing to show.
+- `COMPONENT_PROMPT`, in the same file, tells the model which components it can pick. Its examples have to pass `readBlock()`, which `personality.test.ts` checks, so change the two together. A new component also needs its line in `COMPONENT_REMINDER`. It is not part of the not-covered prompt, which has nothing to show.
 - Answers link to notes inside sentences, as `[[slug|Title]]`. They don't end with a list of sources: the site shows those itself.
 
 ### Prompt Assembly (`src/lib/server/chat.ts`)
@@ -451,7 +452,7 @@ export async function findSimilarNotes(embedding: number[], limit = 5) {
 - Include only compact evidence in LLM context: semantic note chunks with section headings, plus lexical-only title/takeaway snippets. Never send full note bodies, and do not include any chat retrieval candidate whose published note has a pending, failed, missing, or stale semantic index.
 - Assemble the final prompt from: personality block + recent conversation as earlier turns + one last message with the condensed evidence and the question.
 - Treat retrieved excerpts as evidence to synthesize, not text to copy. The system prompt should explicitly ask for conversational paraphrase, allow fuller/talkative answers when the evidence supports them, and reserve verbatim quotation for cases where the user asks for a quote.
-- Give the paraphrase instruction a concrete, checkable ceiling rather than a purely qualitative rule (`personality.ts`: "never carry over more than about 8 consecutive words from any excerpt"), set below the `chat:audit` quote-copy flag threshold (12 shared words) with margin. Reinforce the same instruction inline in `chat.ts`'s per-chunk context label (`Evidence to paraphrase (rewrite in your own words, do not copy wording):`) so the reminder sits next to the excerpt text itself, not only in the system prompt. This applies to every retrieved excerpt regardless of confidence tier — a stronger match is not a license to quote it more closely.
+- Give the paraphrase instruction a concrete, checkable ceiling rather than a purely qualitative rule (`personality.ts`: "never carry over more than about 8 consecutive words from any excerpt or takeaway"), stated there once, set below the `chat:audit` quote-copy flag threshold (12 shared words) with margin. Reinforce the same instruction inline in `chat.ts`'s per-chunk context label (`Evidence to paraphrase (rewrite in your own words, do not copy wording):`) so the reminder sits next to the excerpt text itself, not only in the system prompt. This applies to every retrieved excerpt regardless of confidence tier — a stronger match is not a license to quote it more closely.
 - Apply confidence gating before answer generation. High confidence uses the normal grounded LLM answer path; borderline confidence uses a stricter limited-coverage LLM instruction and may cite genuinely adjacent notes; low confidence only points to nearby notes from the note index (see the chat index-steer contract), without sources or anything that was retrieved.
 - Keep chat source-popup metadata deterministic from retrieved note slugs and excerpts; do not rely on model-invented snippets, slugs, URLs, or confidence labels.
 - Not-covered replies never use the nearest notes the search found, because they are too far away to be related.

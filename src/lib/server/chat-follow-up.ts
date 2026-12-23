@@ -83,6 +83,20 @@ const REFERS_BACK = new RegExp(
 
 const SHORT_QUESTION_WORDS = 3;
 
+/**
+ * Whole questions, without punctuation. One with a subject of its own ("what should I read next about
+ * documentation?") isn't here, because searching for the subject answers it better.
+ */
+const NEXT = String.raw`(next|after (this|that|it)( (one|note|post|article|page))?|from here)`;
+const READ_NEXT = new RegExp(
+  `^((ok|okay|so|and|thanks) )*(${[
+    `(what|which (one|note|post|article)) (else )?(should|can|could|do) i read ${NEXT}`,
+    `what (else )?(would|do) you (recommend|suggest)( i read| reading| to read) ${NEXT}`,
+    `(what s |what is )?(what )?(next to read|to read ${NEXT})`,
+    `where (should|do|can) i go ${NEXT}`,
+  ].join('|')})( please)?$`,
+);
+
 export type QuestionReading = {
   /** Has words of its own to search for. "What about the second one?" doesn't. */
   hasTopic: boolean;
@@ -91,6 +105,8 @@ export type QuestionReading = {
   isShort: boolean;
   /** Is about the note on the visitor's screen, if there is one. */
   asksAboutOpenNote: boolean;
+  /** Asks which note to go on to, and nothing else. */
+  asksWhatToReadNext: boolean;
 };
 
 export function readQuestion(question: string, hasPrevious: boolean): QuestionReading {
@@ -107,5 +123,6 @@ export function readQuestion(question: string, hasPrevious: boolean): QuestionRe
     asksAboutOpenNote:
       /\bthis (note|post|article|page)\b/.test(text) ||
       (!hasTopic && (!hasPrevious || /\b(this|the (note|post|article|page))\b/.test(text))),
+    asksWhatToReadNext: READ_NEXT.test(text.replace(/[^\p{L}\p{N}]+/gu, ' ').trim()),
   };
 }

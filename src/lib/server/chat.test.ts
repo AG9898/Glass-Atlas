@@ -773,6 +773,55 @@ describe('assembleContext: what a component can be built from', () => {
     expect([...about.evidence.passages.values()].map(({ quote }) => quote.text)).toEqual(['Short.']);
   });
 
+  describe('"What should I read after this one?" with an open note', () => {
+    const question = 'What should I read after this one?';
+    const openNote = { slug: 'open', title: 'Title of open', takeaway: 'T.', embedding: [2] };
+    const linked = [
+      text('newer', 'Builds on [[open]].', null),
+      text('open', 'See [[docs]], [[a-draft]] and [[docs|again]].', null),
+      text('docs', 'See [[open]].', null),
+      text('unlinked', 'About something else, and [[docs]].', null),
+    ];
+
+    it('gives the notes it is linked with, by takeaway, without searching', async () => {
+      mockSearchChunks.mockResolvedValue([chunk('open', 'Short.')]);
+
+      const { context, citedSlugs, confidence, evidence } = await assembleContext(question, {
+        openNote,
+        published: linked,
+        previous: { question: 'And pasta?', notes: [{ slug: 'unlinked', title: 'Title of unlinked' }] },
+      });
+
+      expect(citedSlugs).toEqual(['open', 'docs', 'newer']);
+      expect([...evidence.notes.keys()]).toEqual(['open', 'docs', 'newer']);
+      expect(confidence.tier).toBe('high');
+      expect(context).toContain('is reading it now. The other notes below are linked with it.');
+      expect(context).toContain('Slug: docs\nTitle: Title of docs\nPublished: no date recorded\nTakeaway to');
+      expect(context).not.toMatch(/a-draft|Builds on/);
+      expect(mockEmbedText).not.toHaveBeenCalled();
+      expect(mockSearchChunks.mock.calls.every(([, , slug]) => slug === 'open')).toBe(true);
+    });
+
+    it('gives five notes at most', async () => {
+      const many = Array.from({ length: 8 }, (_, i) => text(`note-${i}`, 'See [[open]].', null));
+      const { citedSlugs } = await assembleContext(question, { openNote, published: [...linked, ...many] });
+      expect(citedSlugs).toHaveLength(5);
+    });
+
+    it.each([
+      ['another question', 'What should I read after this step fails?', openNote, linked],
+      ['a note without links', question, openNote, [text('open', 'No links.', null), text('docs', 'None.', null)]],
+      ['no open note', question, null, linked],
+    ])('searches as before for %s', async (_name, asked, note, published) => {
+      mockSearchChunks.mockResolvedValue([chunk('unlinked', 'Found.')]);
+
+      const { context } = await assembleContext(asked, { openNote: note, published });
+
+      expect(mockEmbedText).toHaveBeenCalled();
+      expect(context).not.toContain('are linked with it');
+    });
+  });
+
   it('covers every note in the catalog block, not only the cited ones', () => {
     const notes = Array.from({ length: 5 }, (_, i) => text(`note-${i}`, 'Body text.', null));
     const catalog = buildCatalogContext('recent', notes, notes)!;

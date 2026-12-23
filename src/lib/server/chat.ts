@@ -4,6 +4,7 @@ import type { OpenNote, PublishedNoteText, RetrievedNoteChunk, RetrievedLexicalN
 import { labelEvidence, type LabelledEvidence, type NumberedList } from './chat-components';
 import { readQuestion, type PreviousQuestion } from './chat-follow-up';
 import { isSafeNoteSlug, buildSourceSnippet } from '$lib/utils/chat-format';
+import { findNoteConnections } from '$lib/utils/note-connections';
 
 /** Maximum number of chunk candidates to retrieve from pgvector. */
 const CHUNK_CANDIDATES = 20;
@@ -164,7 +165,10 @@ export async function assembleContext(
     published?: readonly PublishedNoteText[];
   } = {},
 ): Promise<AssembledContext> {
-  const { hasTopic, asksAboutOpenNote } = readQuestion(question, previous !== null);
+  const { hasTopic, asksAboutOpenNote, asksWhatToReadNext } = readQuestion(question, previous !== null);
+
+  const linked = openNote && asksWhatToReadNext ? findLinkedNotes(openNote.slug, published) : [];
+  if (openNote && linked.length > 0) return assembleReadNextContext(openNote, linked, published);
 
   if (openNote && asksAboutOpenNote) {
     return assembleOpenNoteContext(question, openNote, hasTopic, published);
@@ -193,14 +197,7 @@ async function assembleOpenNoteContext(
   published: readonly PublishedNoteText[],
 ): Promise<AssembledContext> {
   if (!hasTopic) {
-    // "What is this note about?" matches no passage in particular, so take the
-    // ones closest to the note as a whole.
-    const reading = await findOpenNoteEvidence(openNote, openNote.embedding);
-    const confidence: RetrievalConfidence = {
-      tier: 'high',
-      bestSemanticDistance: reading.chunks[0]?.distance ?? null,
-      lexicalMatchCount: 0,
-    };
+    const { reading, confidence } = await readOpenNoteAsAWhole(openNote);
     return buildContext([reading], confidence, published, { openNote });
   }
 
@@ -215,6 +212,41 @@ async function assembleOpenNoteContext(
     published,
     { openNote },
   );
+}
+
+/**
+ * "What should I read after this one?" matches no passage: the answer is in the links the author made.
+ * So the evidence is the open note and the notes it is linked with, by takeaway. Nothing is searched for.
+ */
+async function assembleReadNextContext(
+  openNote: OpenNote,
+  linked: NoteEvidence[],
+  published: readonly PublishedNoteText[],
+): Promise<AssembledContext> {
+  const { reading, confidence } = await readOpenNoteAsAWhole(openNote);
+  return buildContext([reading, ...linked], confidence, published, { openNote, areLinked: true });
+}
+
+/** The published notes a note links to, then those that link to it. */
+function findLinkedNotes(slug: string, published: readonly PublishedNoteText[]): NoteEvidence[] {
+  const connections = findNoteConnections(published);
+  const slugs = new Set([
+    ...connections.filter(({ sourceSlug }) => sourceSlug === slug).map(({ targetSlug }) => targetSlug),
+    ...connections.filter(({ targetSlug }) => targetSlug === slug).map(({ sourceSlug }) => sourceSlug),
+  ]);
+  return [...slugs].slice(0, MAX_NOTES_IN_CONTEXT - 1).flatMap((linkedSlug) => {
+    const note = published.find((candidate) => candidate.slug === linkedSlug);
+    return note ? [{ slug: note.slug, title: note.title, takeaway: note.takeaway, chunks: [] }] : [];
+  });
+}
+
+/** The passages closest to the note as a whole, for a question that matches none in particular. */
+async function readOpenNoteAsAWhole(
+  openNote: OpenNote,
+): Promise<{ reading: NoteEvidence; confidence: RetrievalConfidence }> {
+  const reading = await findOpenNoteEvidence(openNote, openNote.embedding);
+  const bestSemanticDistance = reading.chunks[0]?.distance ?? null;
+  return { reading, confidence: { tier: 'high', bestSemanticDistance, lexicalMatchCount: 0 } };
 }
 
 async function findOpenNoteEvidence(
@@ -346,7 +378,11 @@ function buildContext(
   notes: NoteEvidence[],
   confidence: RetrievalConfidence,
   published: readonly PublishedNoteText[],
-  { openNote, uncited = [] }: { openNote?: OpenNote; uncited?: NoteEvidence[] } = {},
+  {
+    openNote,
+    uncited = [],
+    areLinked = false,
+  }: { openNote?: OpenNote; uncited?: NoteEvidence[]; areLinked?: boolean } = {},
 ): AssembledContext {
   const evidence = labelEvidence([...notes, ...uncited], published);
   if (notes.length === 0) {
@@ -355,7 +391,7 @@ function buildContext(
 
   const entries = [...notes, ...uncited].map((note) => formatEvidence(note, evidence));
   const opening = openNote
-    ? `Open note: "${openNote.title}" (slug: ${openNote.slug}). The visitor is reading it now.\n\n`
+    ? `Open note: "${openNote.title}" (slug: ${openNote.slug}). The visitor is reading it now.${areLinked ? ' The other notes below are linked with it.' : ''}\n\n`
     : '';
   const citedNotes = notes.map(({ slug, title, takeaway, chunks }) => ({
     slug,

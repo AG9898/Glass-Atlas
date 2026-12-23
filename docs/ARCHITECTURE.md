@@ -224,6 +224,7 @@ If the search with the last question is itself low confidence, the question's ow
 **Open note.** Without a conversation, the open note takes the place of the last question's notes.
 
 - A question about "this note" always counts as covered and is answered from that note: its takeaway and two best passages. With no other subject, those are the two passages closest to the note as a whole, and nothing is searched for. Another note is added only for a high-confidence match, to compare with. If the question matches the note's passages poorly, the answer is limited coverage.
+- "What should I read after this one?" and a few questions like it get the open note and up to four published notes that it is linked with, by takeaway: first the ones it links to, then the ones that link to it. The links are the same as in [Note connections](#note-connections). Nothing is searched for, and all of these notes are cited. The phrases are whole questions (`READ_NEXT` in `chat-follow-up.ts`), so one with a subject of its own is searched for as usual, and so is one about a note without links.
 - For any other covered question, the takeaway and two best passages go in the prompt. The note is cited only if the search found it too.
 - While the note's semantic index is out of date, only its takeaway is used.
 
@@ -272,7 +273,7 @@ The server keeps each visitor's conversation for 24 hours. `POST /api/chat` uses
 
 An answer can come with one of six components. The model only picks: it never writes quotes, titles, dates or links. `POST /api/chat` checks its choice, fills it in and sends it; showing the components comes with later tasks. The filled-in result is saved with the answer, so a later note edit can't break an open conversation.
 
-`COMPONENT_PROMPT` in `personality.ts` tells the model about them, and that most answers need none. It is in the system message of high, borderline and catalog answers, and `COMPONENT_REMINDER` repeats it next to the question, because earlier answers are sent without their blocks. After its answer the model adds one block, with `component` null when there is none:
+`COMPONENT_PROMPT` in `personality.ts` says which kind of question gets which component, and that most get none. It is in the system message of high, borderline and catalog answers. `COMPONENT_REMINDER` repeats that choice next to the question, where the model acts on it. After its answer the model adds one block, with `component` null when there is none:
 
 ```
 <<<atlas

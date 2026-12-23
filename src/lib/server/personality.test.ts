@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { labelEvidence, readBlock } from './chat-components';
 import { chunkBodyBySectionAndParagraph } from './embeddings';
-import { COMPONENT_PROMPT, SYSTEM_PROMPT } from './personality';
+import { COMPONENT_PROMPT, COMPONENT_REMINDER, SYSTEM_PROMPT } from './personality';
 
 describe('SYSTEM_PROMPT', () => {
   it('is a non-empty string', () => {
@@ -67,6 +67,11 @@ describe('SYSTEM_PROMPT', () => {
 });
 
 describe('SYSTEM_PROMPT rules that the audit showed were needed', () => {
+  it('states the rule against copying once', () => {
+    const lines = SYSTEM_PROMPT.split('\n');
+    expect(lines.filter((line) => /your own words|paraphrase|consecutive|closely mirror/i.test(line))).toHaveLength(1);
+  });
+
   it('keeps a plan a plan', () => {
     expect(SYSTEM_PROMPT).toMatch(/some notes describe a plan or an idea/i);
   });
@@ -110,6 +115,12 @@ describe('COMPONENT_PROMPT', () => {
       readBlock(`<<<atlas\n{"used":["slug-a"],"component":${component}}\natlas>>>`, evidence).component?.use,
     );
     expect(built).toEqual(['compare', 'path', 'timeline', 'passage', 'map', 'steps']);
+  });
+
+  it('repeats the whole choice next to the question', () => {
+    const choices = COMPONENT_REMINDER.match(/(?<=: )\w+$/gm) ?? [];
+    expect(choices.sort()).toEqual(['compare', 'map', 'null', 'passage', 'path', 'steps', 'timeline']);
+    expect(COMPONENT_PROMPT).toMatch(/limited coverage doesn't change the choice/i);
   });
 
   it('says that most answers need no component, and that the block comes last', () => {

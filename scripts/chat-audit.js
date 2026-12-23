@@ -15,7 +15,7 @@
  *   --base-url <url>            the site (default http://localhost:5173)
  *   --proxy-port <port>         the proxy (default 5192)
  *   --max-model-requests <n>    including retries with the second model (default 40)
- *   --only <id,id>              only these conversations
+ *   --only <id,id>              only these conversations, in this order; name one twice to repeat it
  *   --skip-live                 only what the search finds: no server and no model requests
  *
  * The report is JSON on stdout. The script asks as one visitor and deletes that conversation again
@@ -81,8 +81,12 @@ const CONVERSATIONS = [
       { question: 'What is this note about?', covered: true, expect: [null] },
       // Its steps are in a code block, so the site has no list to show.
       { question: 'How does it work, step by step?', covered: true, expect: [null, 'passage'] },
-      { question: 'What should I read after this one?', covered: true, expect: ['path'] },
     ],
+  },
+  {
+    id: 'read-next',
+    noteSlug: 'the-loop-is-the-skill',
+    turns: [{ question: 'What should I read after this one?', covered: true, expect: ['path'] }],
   },
   // Not covered, or (null) by a note that only mentions the subject
   single('pasta', 'What is the best pasta recipe for a weeknight dinner?', false),
@@ -461,7 +465,8 @@ async function main() {
 
   loadLocalEnv();
   validateRequiredEnv();
-  const conversations = CONVERSATIONS.filter(({ id }) => args.only?.includes(id) ?? true);
+  const conversations =
+    args.only?.flatMap((id) => CONVERSATIONS.filter((conversation) => conversation.id === id)) ?? CONVERSATIONS;
 
   const vite = await createServer({
     appType: 'custom',

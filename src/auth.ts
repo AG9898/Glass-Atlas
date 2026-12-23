@@ -2,6 +2,7 @@ import { SvelteKitAuth } from '@auth/sveltekit';
 import GitHub from '@auth/sveltekit/providers/github';
 import { env } from '$env/dynamic/private';
 import { building } from '$app/environment';
+import { AUTHOR_GITHUB_ID, isAuthorAccount } from '$lib/server/auth/author';
 
 function requiredEnv(name: 'AUTH_GITHUB_ID' | 'AUTH_GITHUB_SECRET' | 'AUTH_SECRET'): string {
   const value = env[name];
@@ -35,6 +36,23 @@ export const { handle, signIn, signOut } = SvelteKitAuth({
   ],
   pages: {
     signIn: '/signin',
+  },
+  callbacks: {
+    // Refuses every GitHub account except the author's.
+    signIn: ({ account }) => isAuthorAccount(account),
+    // Runs on sign-in and again each time a session is read. Returning null ends
+    // the session, so tokens issued before this check existed stop working too.
+    jwt: ({ token, account }) => {
+      if (account) {
+        return isAuthorAccount(account) ? { ...token, githubId: AUTHOR_GITHUB_ID } : null;
+      }
+      return token.githubId === AUTHOR_GITHUB_ID ? token : null;
+    },
+    // `isAuthorSession()` in the admin guard reads this ID.
+    session: ({ session, token }) => ({
+      ...session,
+      user: { ...session.user, id: typeof token.githubId === 'string' ? token.githubId : '' },
+    }),
   },
   secret: AUTH_SECRET,
   trustHost: true,

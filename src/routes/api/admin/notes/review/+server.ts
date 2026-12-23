@@ -1,5 +1,6 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
+import { isAuthorSession } from '$lib/server/auth/author';
 import { streamNoteReview, type ReviewInput } from '$lib/server/ai/review';
 
 type ReviewBody = {
@@ -22,8 +23,7 @@ function parseReviewBody(raw: unknown): ReviewInput | null {
 }
 
 export const POST: RequestHandler = async ({ locals, request }) => {
-  const session = await locals.auth();
-  if (!session?.user) {
+  if (!isAuthorSession(await locals.auth())) {
     return json({ error: 'Unauthorized' }, { status: 401 });
   }
 

@@ -1,5 +1,6 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
+import { isAuthorSession } from '$lib/server/auth/author';
 import { createPresignedUploadUrl, isSupportedMediaMimeType } from '$lib/server/storage/bucket';
 
 type UploadBody = {
@@ -16,8 +17,7 @@ function parseBody(body: unknown): UploadBody | null {
 }
 
 export const POST: RequestHandler = async ({ locals, request }) => {
-  const session = await locals.auth();
-  if (!session?.user) {
+  if (!isAuthorSession(await locals.auth())) {
     return json({ error: 'Unauthorized' }, { status: 401 });
   }
 

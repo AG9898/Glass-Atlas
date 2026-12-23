@@ -1,4 +1,5 @@
 import { describe, test, expect, vi, beforeEach } from 'vitest';
+import { AUTHOR_GITHUB_ID } from '$lib/server/auth/author';
 
 // ---------------------------------------------------------------------------
 // Mock env before module load
@@ -25,7 +26,7 @@ import { POST as _POST } from '../routes/api/admin/notes/review/+server';
 // Use a loose event type that matches the handler's actual access pattern
 type TestEvent = {
   request: Request;
-  locals: { auth: () => Promise<{ user: { name: string } } | null> };
+  locals: { auth: () => Promise<{ user: { id: string; name: string } } | null> };
 };
 
 // Cast once via unknown — consistent with the pattern used in chat.test.ts
@@ -44,7 +45,7 @@ function buildEvent(body: unknown, authenticated = true): TestEvent {
     request,
     locals: {
       auth: vi.fn().mockResolvedValue(
-        authenticated ? { user: { name: 'Admin' } } : null,
+        authenticated ? { user: { id: AUTHOR_GITHUB_ID, name: 'Admin' } } : null,
       ),
     },
   };
@@ -84,7 +85,7 @@ describe('POST /api/admin/notes/review', () => {
     });
     const event: TestEvent = {
       request,
-      locals: { auth: vi.fn().mockResolvedValue({ user: { name: 'Admin' } }) },
+      locals: { auth: vi.fn().mockResolvedValue({ user: { id: AUTHOR_GITHUB_ID, name: 'Admin' } }) },
     };
     const response = await POST(event);
     expect(response.status).toBe(400);

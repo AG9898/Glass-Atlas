@@ -500,3 +500,9 @@ Railway serves both the apex and `www`, but `canonicalHostRedirect` must stay th
 
 ### 2026-12-22 — Public notes and the admin live preview resolve wiki-links separately
 The live preview uses `renderWikiLinks()`, while public pages use the `remarkWikiLinks` plugin inside `renderMarkdown()`, which needs the published slug-to-title map passed in. The public side was missing until this date, so readers saw raw `[[slug|text]]` while the preview looked right. Check wiki-link changes on a real `/notes/[slug]` page.
+
+### 2026-12-23 — Being signed in never meant being the author
+Until this date any GitHub account could sign in and use `/admin`, because the docs described an account check that was never built. Use `isAuthorSession()` from `src/lib/server/auth/author.ts` for admin access, never `session?.user` alone. Auth.js returns `Response.redirect()` for refused sign-ins, whose headers can't be changed, so `securityHeaders` copies such a response before adding to it.
+
+### 2026-12-23 — Guard routes by `event.route.id`, not only `url.pathname`
+SvelteKit decodes the path before matching a route, but `event.url.pathname` stays encoded. A guard using only `pathname.startsWith('/admin')` let `/%61dmin` through without any sign-in. Any path-based protection in `hooks.server.ts` must check the route ID too.

@@ -153,6 +153,28 @@ describe('answer components', () => {
     before,
     after,
   });
+  const dated = (at: string | null, note: AnswerNote): { note: AnswerNote; quote: Quote | null } => ({
+    note: { ...note, publishedAt: at },
+    quote: quote(`On ${note.title}.`, why),
+  });
+  const last: AnswerNote = { ...docs, slug: 'last', title: 'Last' };
+  const timeline = (...dates: (string | null)[]): AnswerComponent => ({
+    use: 'timeline',
+    stops: [docs, loop, last].map((note, i) => dated(dates[i], note)),
+  });
+  const steps = (...parts: [string | null, ...string[]][]): AnswerComponent => ({
+    use: 'steps',
+    note: docs,
+    section: why,
+    parts: parts.map(([intro, ...steps]) => ({ intro, steps })),
+  });
+  const map = (words: string | null): AnswerComponent => ({
+    use: 'map',
+    notes: [docs, loop],
+    connections: words
+      ? [{ sourceSlug: 'docs', targetSlug: 'loop', words, sentence: `See ${words}.`, wordsStart: 4, section: why }]
+      : [],
+  });
   const showWith = (component: AnswerComponent, fields: Partial<Exchange> = {}) =>
     show(answered({ extras: { used: SOURCES.map((n) => ({ ...n, section: null })), component, suggestions: [] }, ...fields }));
 
@@ -201,6 +223,81 @@ describe('answer components', () => {
     expect(closed).toContain('href="/notes/docs#section-why"');
   });
 
+  it('Timeline names each button with its whole date, in UTC, and shows one note', () => {
+    const html = showWith(timeline('2026-05-04T00:30:00Z', '2026-06-08T23:30:00Z', '2026-06-09T00:00:00Z'), { choice: 1 });
+    expect(html).toMatch(/aria-pressed="false" aria-label="May 4, 2026: Docs"[^>]*>May 4</);
+    expect(html).toMatch(/aria-pressed="true" aria-label="Jun 8, 2026: The Loop"[^>]*>Jun 8</);
+    expect(html).toMatch(/<div class="off [^"]*"><p[^>]*>May 4, 2026<\/p>.*<div class="svelte-[^"]*"><p[^>]*>June 8, 2026<\/p>/);
+    expect(html).toMatch(/In <a href="\/notes\/loop#section-why"[^>]*>\s*The Loop\s*<\/a>/);
+    expect(html).not.toContain('isn’t on the line');
+    expect(html).not.toContain('class="years');
+  });
+
+  it('Timeline goes no further than its ends, and leaves out undated notes', () => {
+    const buttons = (choice: number) =>
+      [...showWith(timeline('2025-12-30', '2026-01-02', null), { choice }).matchAll(/aria-disabled="(\w+)"[^>]*>(\w+)</g)].map(
+        ([, off, label]) => `${label} ${off}`,
+      );
+    expect(buttons(0)).toEqual(['Earlier true', 'Later false']);
+    expect(buttons(1)).toEqual(['Earlier false', 'Later true']);
+    const html = showWith(timeline('2025-12-30', '2026-01-02', null), { choice: 2 });
+    expect(html).toMatch(/class="undated[^>]*aria-pressed="true"[^>]*><b[^>]*>Last<\/b> <span[^>]*>has no date, so it isn’t on the line/);
+    expect(html).toMatch(/class="actions[^"]* off/);
+    expect(html).toContain('No date recorded');
+    expect(html).toMatch(/class="years[^>]*><span[^>]*>2025<\/span><span[^>]*>2026</);
+  });
+
+  it('Timeline puts notes from the same day at the same place, whatever the time', () => {
+    const html = showWith(timeline('2026-05-04T01:00:00Z', '2026-05-04T22:00:00Z', '2026-05-09T00:00:00Z'));
+    const [first, second, third] = [...html.matchAll(/class="day[^>]*d="(M[^"]*)"/g)].map(([, d]) => d);
+    expect(second).toBe(first);
+    expect(third).not.toBe(first);
+  });
+
+  it('Timeline still links a note that has no quote', () => {
+    const component = timeline('2026-05-04', '2026-06-08', null);
+    if (component.use === 'timeline') component.stops[0].quote = null;
+    expect(showWith(component)).toMatch(/May 4, 2026<\/p> <h4[^>]*><a href="\/notes\/docs"/);
+  });
+
+  it('Steps counts through all parts, each with its own line above', () => {
+    const parts: [string | null, ...string[]][] = [[null, 'Plan', 'Build'], ['It would continue:', 'Ship']];
+    const first = showWith(steps(...parts));
+    expect(first).toMatch(/aria-pressed="true" aria-label="Step 1: Plan"/);
+    expect(first).toMatch(/>Next<.*class="pill[^"]* off[^"]*"[^>]*>Back</);
+    const end = showWith(steps(...parts), { choice: 2 });
+    expect(end).toMatch(/<div class="svelte-[^"]*"><p[^>]*>Step 3 of 3<\/p> <p class="intro[^>]*>It would continue:<\/p>.*Ship/);
+    expect(end.match(/class="intro/g)).toHaveLength(1);
+    expect(end.match(/class="[^"]*done/g)).toHaveLength(2);
+    expect(end).toMatch(/>Start over<.*class="pill[^"]*"[^>]*>Back</);
+    expect(end).not.toMatch(/class="pill[^"]* off/);
+  });
+
+  it('Map shows the sentence of a link, and says so when there is none', () => {
+    const html = showWith(map('the loop'));
+    expect(html).toContain('aria-label="Docs links to The Loop: the loop"');
+    expect(html).toMatch(/See <strong[^>]*>the loop<\/strong>\./);
+    expect(html).not.toContain('don’t link');
+    const apart = showWith(map(null));
+    expect(apart).toContain('These notes don’t link to each other.');
+    expect(apart).not.toContain('Words that link these notes');
+  });
+
+  it('Map shows the link that was chosen', () => {
+    const component = map('the loop');
+    if (component.use === 'map') {
+      component.notes.push(last);
+      component.connections.push({ sourceSlug: 'last', targetSlug: 'docs', words: 'the docs', sentence: 'See the docs.', wordsStart: 4, section: null });
+    }
+    const shown = [0, 1].map((choice) => {
+      const html = showWith(component, { choice });
+      const words = /See <strong[^>]*>([^<]*)/.exec(html)?.[1];
+      expect(html).toMatch(new RegExp(`aria-pressed="true" aria-label="[^"]*: ${words}"`));
+      return words;
+    });
+    expect(shown.sort()).toEqual(['the docs', 'the loop']);
+  });
+
   it('come only with a complete answer', () => {
     for (const state of ['writing', 'cut-short', 'stopped'] as const) {
       expect(showWith(passage([], []), { state })).not.toContain('The words.');
@@ -208,7 +305,7 @@ describe('answer components', () => {
   });
 
   it('keep one live region', () => {
-    for (const component of [compare('Cost', 'Speed'), path('the loop'), passage(['Before.'], [])]) {
+    for (const component of [compare('Cost', 'Speed'), path('the loop'), passage(['Before.'], []), timeline('2026-05-04', '2026-06-08', null), steps([null, 'Plan', 'Build']), map('the loop')]) {
       expect(showWith(component).match(/role="status"|aria-live/g)).toHaveLength(1);
     }
   });
@@ -221,6 +318,13 @@ describe('answer components', () => {
       { use: 'compare', notes: [note, loop], points: ['a', 'b'].map((x) => ({ about: evil + x, quotes: [words, words] })) },
       { use: 'path', stops: [note, loop].map((n) => ({ note: n, why: evil, linkWords: evil })) },
       { use: 'passage', note, quote: words, before: [evil], after: [evil] },
+      { use: 'timeline', stops: [note, loop, { ...last, title: evil, publishedAt: null }].map((n) => ({ note: n, quote: words })) },
+      { use: 'steps', note, section: words.section, parts: [{ intro: evil, steps: [evil, evil] }] },
+      {
+        use: 'map',
+        notes: [note, loop],
+        connections: [{ sourceSlug: 'docs', targetSlug: 'loop', words: evil, sentence: evil, wordsStart: 0, section: words.section }],
+      },
     ];
     for (const component of components) {
       const html = showWith(component, { choice: 1 });

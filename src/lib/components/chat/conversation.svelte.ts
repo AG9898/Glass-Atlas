@@ -22,8 +22,8 @@ export type Exchange = {
   /** Null until the answer is complete, and for answers that aren't based on notes. */
   extras: AnswerExtras | null;
   /**
-   * What the visitor chose in the answer's component, counted from 0: a point in Compare, or 1 for an
-   * opened Passage. Kept until the page is reloaded, so Back finds the answer as it was.
+   * What the visitor chose in the answer's component, counted from 0: a point in Compare, a note in
+   * Timeline, a step, a link in Map, or 1 for an opened Passage. Kept until the page is reloaded, so Back finds the answer as it was.
    */
   choice?: number;
 };
@@ -61,7 +61,8 @@ export class Conversation {
   /** The notes ticked off in reading paths. */
   readonly readMarks = new ReadMarks();
   /** For screen readers. Changes once when a question is sent and once when its answer is complete.
-   *  Ticking a note off in a reading path says what is left. */
+   *  Ticking a note off in a reading path says what is left, and choosing in a timeline, a map or a
+   *  list of steps says what is shown. */
   announcement = $state('');
 
   #nextId = 1;
@@ -311,6 +312,14 @@ function describeComponent(component: AnswerComponent | null | undefined): strin
     }
     case 'passage':
       return `, with a passage from ${component.note.title}`;
+    case 'timeline':
+      return `, with a timeline of ${numberWord(component.stops.length)} notes`;
+    case 'steps': {
+      const count = component.parts.flatMap(({ steps }) => steps).length;
+      return `, with ${numberWord(count)} steps from ${component.note.title}`;
+    }
+    case 'map':
+      return `, with a map of ${numberWord(component.notes.length)} notes`;
     default:
       return '';
   }

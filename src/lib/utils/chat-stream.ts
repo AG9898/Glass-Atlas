@@ -9,6 +9,11 @@ import type {
   Quote,
 } from './chat-components';
 import { isSafeNoteSlug } from './chat-format';
+import type { NoteConnection } from './note-connections';
+import { MAX_MAP_NOTES } from './note-panes';
+
+/** As in src/lib/server/chat-components.ts. */
+const MAX_STEPS = 20;
 
 export type ChatEvent =
   | { type: 'sources'; notes: FoundNote[] }
@@ -118,6 +123,39 @@ function readComponent(value: unknown): AnswerComponent | null {
       );
       return note && quote && before && after ? { use, note, quote, before, after } : null;
     }
+    case 'timeline': {
+      const stops = readList(fields.stops, 3, 7, (stop) => {
+        const { note: noteFields, quote: quoteFields } = fieldsOf(stop);
+        const note = readComponentNote(noteFields);
+        const quote = readQuote(quoteFields);
+        return note && (quote || quoteFields === null) ? { note, quote } : null;
+      });
+      return stops && areDistinct(stops.map(({ note }) => note)) && areInOrder(stops.map(({ note }) => note))
+        ? { use, stops }
+        : null;
+    }
+    case 'steps': {
+      const note = readComponentNote(fields.note);
+      const parts = readList(fields.parts, 1, MAX_STEPS, (part) => {
+        const { intro, steps: texts } = fieldsOf(part);
+        const steps = readList(texts, 1, MAX_STEPS, (text) => (isText(text) ? text : null));
+        return steps && (intro === null || isText(intro)) ? { intro, steps } : null;
+      });
+      const count = parts?.flatMap(({ steps }) => steps).length ?? 0;
+      return note && parts && count >= 2 && count <= MAX_STEPS
+        ? { use, note, section: readSection(fields.section), parts }
+        : null;
+    }
+    case 'map': {
+      const notes = readList(fields.notes, 2, MAX_MAP_NOTES, readComponentNote);
+      if (!notes || !areDistinct(notes)) return null;
+      const slugs = notes.map(({ slug }) => slug);
+      const connections = readList(fields.connections, 0, slugs.length * (slugs.length - 1), (link) =>
+        readConnection(link, slugs),
+      );
+      const pairs = connections?.map(({ sourceSlug, targetSlug }) => `${sourceSlug} ${targetSlug}`);
+      return connections && new Set(pairs).size === connections.length ? { use, notes, connections } : null;
+    }
     default:
       return null;
   }
@@ -137,6 +175,23 @@ function readComponentNote(value: unknown): AnswerNote | null {
 }
 
 const areDistinct = (notes: AnswerNote[]) => new Set(notes.map(({ slug }) => slug)).size === notes.length;
+
+/** Oldest first, then the ones without a date. At least two need one, or there is no line to draw. */
+function areInOrder(notes: AnswerNote[]): boolean {
+  const times = notes.map(({ publishedAt }) => (publishedAt === null ? Infinity : Date.parse(publishedAt)));
+  return times[1] < Infinity && times.every((time, i) => time >= (times[i - 1] ?? -Infinity));
+}
+
+/** A link between two of the notes, with its words where it says they are. */
+function readConnection(value: unknown, slugs: readonly string[]): NoteConnection | null {
+  const { sourceSlug, targetSlug, words, sentence, wordsStart, section } = fieldsOf(value);
+  const isNote = (slug: unknown): slug is string => slugs.some((known) => known === slug);
+  if (!isNote(sourceSlug) || !isNote(targetSlug) || sourceSlug === targetSlug) return null;
+  if (!isText(words) || !isText(sentence)) return null;
+  const start = Number.isSafeInteger(wordsStart) ? Number(wordsStart) : -1;
+  if (start < 0 || !sentence.startsWith(words, start)) return null;
+  return { sourceSlug, targetSlug, words, sentence, wordsStart: start, section: readSection(section) };
+}
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '';
 

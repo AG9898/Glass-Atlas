@@ -65,7 +65,7 @@ Twelve categories share four colours, so every note has a colour the moment it i
 | `--topic-green` | devops, security, testing | `rgb(0 200 138 / .5)` | `rgb(0 178 122 / .39)` |
 
 - The mock-up names these `--architecture`, `--tooling`, `--process` and `--devops`.
-- Answer components use `--chat-topic-*` instead, because light text has to stay readable where two of them overlap. Amber on amber is the lightest overlap, so a reading path has its own amber.
+- Answer components use `--chat-topic-*` instead, because light text has to stay readable where two of them overlap. Amber on amber is the lightest overlap, so a reading path and a map have their own amber.
 
 | Token | On the light page | On the dark page |
 |---|---|---|
@@ -235,7 +235,10 @@ Reasons in a reading path and point names in Compare are the model's words, so t
 - **All:** they appear once the answer is complete, open once, and don't move the text above them or take the focus. If something is missing or broken, the whole component is left out.
 - **Compare:** the two notes overlap in the middle, and the points sit in the overlap. This is the one overlap that doesn't mean a link: it stands for the question both notes speak to. There is always room for the longest quote, so choosing a point moves nothing. A single point is plain text, not a button.
 - **Reading path:** each note overlaps the next only if they link, with the linking words in the overlap. Otherwise there is a 4px gap. A tick marks a note as read, and the line below says how many minutes are left and what is next.
+- **Timeline:** each day has a mark at its true place on the line, and a button under it with a line back to the mark. When days are close, only the buttons move, and on a narrow pane every other button goes in a second row. If the notes span a new year, the years stand at the ends. Earlier and Later step through the dates; the one that can't go further stays in place, dimmed, so pressing the other repeatedly never lands on it. An undated note is a dashed button under the line. There is always room for the longest quote.
 - **Passage:** the quote, its note and section, a button to read it in place, and one that shows the paragraphs around it.
+- **Map:** the map from section 3.5 on the pane's colours, with every title opening its note. When none of the notes link, it says so under them.
+- **Steps:** a row of numbers, which wraps so that each stays 44px wide, over one step in the note's tint. Steps already passed have a bar under their number. The author's line that leads into the list stands above each of its steps. Next goes through them and ends in Start over; Back appears from the second step. If any step is longer than 90 characters, all are set smaller.
 
 ---
 

@@ -5,6 +5,7 @@
   import NotePane from '$lib/components/NotePane.svelte';
   import type { AnswerNote, AnswerSection } from '$lib/utils/chat-components';
   import { placeInNote, sectionName } from '$lib/utils/chat-format';
+  import { dateInWords } from '$lib/utils/note-text';
 
   type Props = {
     heading: string;
@@ -12,12 +13,6 @@
   };
 
   let { heading, notes }: Props = $props();
-
-  const dateFormat = new Intl.DateTimeFormat('en', { dateStyle: 'long', timeZone: 'UTC' });
-  const describeDate = (publishedAt: string | null) => {
-    const date = new Date(publishedAt ?? NaN);
-    return Number.isNaN(date.getTime()) ? 'No date recorded' : dateFormat.format(date);
-  };
 </script>
 
 <div class="used">
@@ -26,7 +21,7 @@
     {#each notes as { slug, title, category, publishedAt, section }, i (slug)}
       <li style:--i={i}>
         <NotePane {category} class="glass">
-          <a class="out" href="/notes/{slug}">{title}<span>{describeDate(publishedAt)}</span></a>
+          <a class="out" href="/notes/{slug}">{title}<span>{dateInWords(publishedAt)}</span></a>
           <a class="in" href={placeInNote(slug, section)}>{sectionName(section)}</a>
         </NotePane>
       </li>

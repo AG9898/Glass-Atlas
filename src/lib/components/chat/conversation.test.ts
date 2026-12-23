@@ -503,6 +503,15 @@ describe('the component of an answer', () => {
       'Answer ready, with a reading path of two notes, 4 minutes in all. From Docs.',
     ],
     [{ use: 'passage', note: other, quote, before: [], after: [] }, 'Answer ready, with a passage from The Loop. From Docs.'],
+    [
+      { use: 'timeline', stops: ['a', 'b', 'c'].map((slug) => ({ note: { ...NOTE, slug, publishedAt: '2026-06-08' }, quote })) },
+      'Answer ready, with a timeline of three notes. From Docs.',
+    ],
+    [
+      { use: 'steps', note: other, section: null, parts: [{ intro: null, steps: ['One.', 'Two.'] }, { intro: 'Then:', steps: ['Three.'] }] },
+      'Answer ready, with three steps from The Loop. From Docs.',
+    ],
+    [{ use: 'map', notes: [NOTE, other], connections: [] }, 'Answer ready, with a map of two notes. From Docs.'],
     [{ use: 'hologram' }, 'Answer ready. From Docs.'],
   ])('is announced with the answer: %j', async (component, said) => {
     void chat.ask('Why?');

@@ -576,3 +576,6 @@ Vitest uses the copy inside `@auth/sveltekit` (0.41), but `build/index.js` loads
 
 ### 2026-12-23 — A pane's `::before` background can switch off scroll anchoring
 Browsers keep the reader's place when content appears above it, by holding on to a visible box. The chat pane's background is a `::before` the size of the pane, so Chrome held on to that and the text jumped. Give such full-size background layers `overflow-anchor: none`.
+
+### 2026-12-23 — ESLint doesn't know a Svelte component's `generics`
+With `<script lang="ts" generics="T">`, `npm run check` passes but `npm run lint` reports that `T` is not defined (`no-undef`). Put an `eslint-disable-next-line no-undef` with a reason above its first use, as `OneAtATime.svelte` does.

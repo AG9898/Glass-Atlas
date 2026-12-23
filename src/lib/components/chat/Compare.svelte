@@ -1,11 +1,11 @@
 <script lang="ts">
   // What two notes say about the same points. The points sit where the two panes overlap, and
-  // choosing one shows a quote from each note. Every quote is laid out, the others only hidden, so
-  // the panes are as tall as the longest needs and choosing never moves the page.
+  // choosing one shows a quote from each note.
   import NotePane from '$lib/components/NotePane.svelte';
   import { moveWithArrows } from '$lib/utils/arrow-keys';
   import type { AnswerComponent } from '$lib/utils/chat-components';
   import NoteTitle from './NoteTitle.svelte';
+  import OneAtATime from './OneAtATime.svelte';
   import Quote from './Quote.svelte';
   import SectionLink from './SectionLink.svelte';
 
@@ -23,12 +23,12 @@
     <div class={['content', { second: at === 1 }]}>
       <NoteTitle note={notes[at]} />
       <div class="quotes">
-        {#each points as { quotes }, i}
-          <div class={{ off: i !== choice }}>
+        <OneAtATime items={points} {choice}>
+          {#snippet children({ quotes }: Props['points'][number])}
             <Quote text={quotes[at].text} />
             <p><SectionLink note={notes[at]} section={quotes[at].section} /></p>
-          </div>
-        {/each}
+          {/snippet}
+        </OneAtATime>
       </div>
     </div>
   </NotePane>
@@ -90,20 +90,10 @@
 
   .quotes {
     --quote: 20px/1.38;
-    display: grid;
-    flex: 1;
-    grid-template-columns: minmax(0, 1fr);
-    margin-top: 14px;
-  }
-
-  .quotes > div {
     display: flex;
-    grid-area: 1 / 1;
+    flex: 1;
     flex-direction: column;
-  }
-
-  .off {
-    visibility: hidden;
+    margin-top: 14px;
   }
 
   .quotes p {

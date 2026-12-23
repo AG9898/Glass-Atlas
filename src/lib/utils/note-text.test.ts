@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countWords, listInWords, minutesInWords, numberWord, readingMinutes, splitMatches } from './note-text';
+import { countWords, dateInWords, listInWords, minutesInWords, numberWord, readingMinutes, splitMatches } from './note-text';
 
 describe('countWords', () => {
   it('counts words across lines and ignores outer space', () => {
@@ -11,6 +11,14 @@ describe('countWords', () => {
 describe('readingMinutes', () => {
   it('rounds to whole minutes and never says zero', () => {
     expect([0, 100, 1261, 1267, 2036].map(readingMinutes)).toEqual([1, 1, 5, 6, 9]);
+  });
+});
+
+describe('dateInWords', () => {
+  it('writes the date out, in UTC, and says when there is none', () => {
+    expect(dateInWords('2026-06-08T00:00:00.000Z')).toBe('June 8, 2026');
+    expect(dateInWords('2026-06-08T23:59:59.000Z')).toBe('June 8, 2026');
+    expect([null, 'soon'].map(dateInWords)).toEqual(['No date recorded', 'No date recorded']);
   });
 });
 

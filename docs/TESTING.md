@@ -94,6 +94,7 @@ Verify, in light and dark, at 360, 390, 768, 1024 and 1440 wide:
 - Check states as well as text: hover, focus, selected and highlighted options, and selected text in the Markdown editor. A state can vanish when two tokens share a colour.
 - Playwright without its browsers works with the installed Chrome: `chromium.launch({ executablePath: '/usr/bin/google-chrome' })`.
 - For a control that must not move anything, compare `getBoundingClientRect()` of every element on the page before and after, with the longest text in each choice.
+- Check a timeline with every note on one day, crowds at either end, dates in two years and three undated notes, and a map with all links between five notes of one colour, at 360px wide.
 - When something appears above the reader, scroll past the place first and check that what they were reading stays. Unit tests can't see this.
 - After rerunning `scripts/build-map-layouts.mjs` with no change to it, `git diff` must be empty. After changing it, look at the dense patterns as well as running the tests.
 - Check pane layouts with one, two, three and more than seven notes, with no links, and with every note linked, not only with today's notes.
@@ -141,7 +142,8 @@ This table starts empty and is filled in as test files are added to the project.
 | `src/lib/server/note-page.test.ts` | `src/lib/server/note-page.ts` and both routes that use it | Drafts are 404 in public and open in the preview; linked notes once each, own links first; at most three similar notes, none already linked; contents with the opening, repeated headings and a repeated title; no source text or embedding in the data |
 | `src/lib/server/mermaid-render.test.ts` | `src/lib/server/mermaid-render.ts` | Boxes and the drawing are big enough for their words, every colour has a dark version, and no browser globals are left behind |
 | `src/lib/utils/note-markdown.test.ts` | `src/lib/utils/note-markdown.ts` | `readHeadings`: ids and words as on the page, headings in quotes and code left out, and whether text comes first |
-| `src/lib/utils/note-text.test.ts` | `src/lib/utils/note-text.ts` | Word counts, reading time, numbers as words, minutes in words, and splitting text around search matches (letter case, repeated matches, punctuation) |
+| `src/lib/utils/timeline.test.ts` | `src/lib/utils/timeline.ts` | Days at their true distance, buttons that never overlap or leave the line, and the second row, for crowds anywhere on the line and widths from 264 to 894px |
+| `src/lib/utils/note-text.test.ts` | `src/lib/utils/note-text.ts` | Word counts, reading time, numbers as words, minutes and dates in words, and splitting text around search matches (letter case, repeated matches, punctuation) |
 | `src/routes/notes/notes.test.ts` | `src/routes/notes/+page.server.ts` | Filters passed on together, empty and unknown values, order, linked colours from real links (once per pair, including notes the filters leave out), topic counts, the matching tag, every published note and link for the map whatever the filters are, and no bodies or embeddings in the page data |
 | `src/routes/home/home.test.ts` | `src/routes/home/+server.ts` | Permanent redirect to `/`, query string kept, and no redirect to another site from the query |
 | `src/routes/node-view/node-view.test.ts` | `src/routes/node-view/+server.ts` | Permanent redirect to `/notes#map`, with the query string kept in front of the hash |

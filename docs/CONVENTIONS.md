@@ -73,6 +73,7 @@ src/
       note-markdown.ts    — shared Markdown steps and section ids (client-safe)
       chat-components.ts  — types for the components in an answer (client-safe)
       chat-stream.ts      — reads the chat's events in the browser
+      timeline.ts         — where a timeline puts its dates (client-safe)
       chat-markdown.ts    — an answer's Markdown as a tree, for AnswerText.svelte
       note-connections.ts — findNoteConnections: linking words, sentence and section (client-safe)
       markdown-preview.ts — renderPreview / renderPreviewSync (client-safe preview transform)
@@ -173,8 +174,9 @@ For `POST /api/chat`, keep the request flow ordered as:
 - Read the stream only through `readChatStream()`, and talk to `/api/chat` only from `conversation.svelte.ts`. The body needs a `POST`, so `EventSource` can't be used.
 - Never use `{@html}` for anything a visitor, the model or a note wrote. Text goes through `parseAnswer()`, whose links can only go to `/notes/{slug}`.
 - A question box always comes with `StorageNotice.svelte`.
-- Put words for screen readers in `conversation.announcement`. Don't add a second live region, and don't put one around the answer.
+- Put words for screen readers in `conversation.announcement`. Don't add a second live region, and don't put one around the answer. A button's own name is read when it gets the focus, so announce only what it doesn't say.
 - Inside an answer component, use the topic colours as usual (`topicTint()`). `AnswerComponent.svelte` gives them the values for the pane.
+- When choosing something in a component swaps its text, use `OneAtATime.svelte`. It keeps room for the longest text, so the page never moves.
 - Link to a place in a note with `placeInNote()`, and name it with `sectionName()`. Both know about the text before the first heading.
 - Load the Markdown parser with `import()`; it is large, and most visitors never ask anything.
 

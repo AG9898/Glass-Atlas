@@ -16,6 +16,14 @@ export function minutesInWords(minutes: number): string {
   return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
 }
 
+const dateFormat = new Intl.DateTimeFormat('en', { dateStyle: 'long', timeZone: 'UTC' });
+
+/** "June 8, 2026", from an ISO date. Says so when there is none. */
+export function dateInWords(publishedAt: string | null): string {
+  const date = new Date(publishedAt ?? NaN);
+  return Number.isNaN(date.getTime()) ? 'No date recorded' : dateFormat.format(date);
+}
+
 const NUMBER_WORDS =
   'no one two three four five six seven eight nine ten eleven twelve'.split(' ');
 

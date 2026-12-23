@@ -1,7 +1,7 @@
 <script lang="ts">
   // How a few notes link: one pane each, overlapping where two of them link, with the linking words in
   // the overlap. Pressing the words shows the sentence they are in (docs/styleguide.md section 3.5).
-  // Used by the notes map, and later by the chat's Map answer.
+  // Used by the notes map and by the chat's Map answer.
   import { untrack } from 'svelte';
   import type { ClassValue, HTMLAnchorAttributes } from 'svelte/elements';
   import NotePane from '$lib/components/NotePane.svelte';
@@ -20,6 +20,10 @@
     chosen?: string;
     /** Attributes for the link on a note's title, when it should do more than open the note. */
     titleLink?: (slug: string) => HTMLAnchorAttributes;
+    /** Which link's sentence is shown, counted from the top. Without it, the map picks the first one. */
+    choice?: number;
+    /** Gets the chosen link in each direction. It then also has to tell screen readers the sentence. */
+    onchoose?: (choice: number, links: readonly NoteConnection[]) => void;
   };
 
   let {
@@ -27,6 +31,8 @@
     connections,
     chosen,
     titleLink = (slug) => ({ href: `/notes/${slug}` }),
+    choice,
+    onchoose,
   }: Props = $props();
 
   const SIZES = ['wide', 'narrow'] as const;
@@ -81,8 +87,13 @@
 
   // --- The link whose sentence is shown ---
 
-  let shownKey = $derived(firstShown(map?.pairs ?? []));
+  let shownKey = $derived(map?.pairs[choice ?? -1]?.key ?? firstShown(map?.pairs ?? []));
   const shown = $derived(map?.pairs.find(({ key }) => key === shownKey));
+
+  function show({ key, links }: Pair) {
+    shownKey = key;
+    onchoose?.(map?.pairs.findIndex((pair) => pair.key === key) ?? 0, links);
+  }
 
   /** Prefers the chosen note's links, and words the author wrote over a plain title. */
   function firstShown(pairs: Pair[]): string | undefined {
@@ -113,17 +124,21 @@
   function shrink(box: HTMLElement): boolean {
     box.style.fontSize = '';
     box.style.overflowWrap = '';
+    box.style.paddingInline = '';
     const style = getComputedStyle(box);
     const text = box.firstElementChild as HTMLElement;
     const height = box.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
-    const fits = () => text.offsetHeight <= height && text.scrollWidth <= text.clientWidth;
+    const isTooWide = () => text.scrollWidth > text.clientWidth;
+    const fits = () => text.offsetHeight <= height && !isTooWide();
 
     let size = parseFloat(style.fontSize);
     while (!fits() && size > SMALLEST_TEXT) {
       size = Math.max(SMALLEST_TEXT, size - 0.5);
       box.style.fontSize = `${size}px`;
     }
-    if (!fits()) box.style.overflowWrap = 'anywhere';
+    // A long word can use the space at its sides. It is only broken when that isn't enough.
+    if (isTooWide()) box.style.paddingInline = '2px';
+    if (isTooWide()) box.style.overflowWrap = 'anywhere';
     return fits();
   }
 
@@ -190,14 +205,15 @@
   });
 </script>
 
-{#snippet button({ key, links: [link] }: Pair, className: ClassValue, style?: string)}
+{#snippet button(pair: Pair, className: ClassValue, style?: string)}
+  {@const link = pair.links[0]}
   <button
     type="button"
     class={className}
     {style}
-    aria-pressed={key === shownKey}
+    aria-pressed={pair.key === shownKey}
     aria-label="{titles.get(link.sourceSlug)} links to {titles.get(link.targetSlug)}: {link.words}"
-    onclick={() => (shownKey = key)}
+    onclick={() => show(pair)}
     onkeydown={moveWithArrows}
   >
     <span>{link.words}</span>
@@ -224,15 +240,17 @@
           data-part="title {slug}"><span>{titles.get(slug)}</span></a
         >
       {/each}
-      <div role="group" aria-label="Words that link these notes">
-        {#each map.pairs as pair (pair.key)}
-          {@render button(
-            pair,
-            ['words', !pair.wide && 'not-wide', !pair.narrow && 'not-narrow'],
-            place(pair.wide, pair.narrow),
-          )}
-        {/each}
-      </div>
+      {#if map.pairs.length > 0}
+        <div role="group" aria-label="Words that link these notes">
+          {#each map.pairs as pair (pair.key)}
+            {@render button(
+              pair,
+              ['words', !pair.wide && 'not-wide', !pair.narrow && 'not-narrow'],
+              place(pair.wide, pair.narrow),
+            )}
+          {/each}
+        </div>
+      {/if}
     </div>
 
     {#each SIZES as size (size)}
@@ -256,7 +274,7 @@
     {/if}
 
     {#if shown}
-      <div class="sentence" aria-live="polite">
+      <div class="sentence" aria-live={onchoose ? undefined : 'polite'}>
         {#each shown.links as { sourceSlug, targetSlug, words, sentence, wordsStart, section } (sourceSlug)}
           <blockquote>
             {sentence.slice(0, wordsStart)}<strong>{words}</strong>{sentence.slice(

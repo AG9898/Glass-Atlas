@@ -3214,7 +3214,7 @@
       "id": "CHAT-10C",
       "title": "Timeline, Steps and Map",
       "description": "Build the other three answer components in the same way. Map reuses PaneMap.svelte from PUBLIC-08C rather than a second version.",
-      "status": "todo",
+      "status": "done",
       "priority": "high",
       "group_id": "CHAT",
       "depends_on": [

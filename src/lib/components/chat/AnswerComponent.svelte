@@ -4,8 +4,11 @@
   // chat-stream.ts, and words for screen readers in conversation.svelte.ts.
   import Compare from './Compare.svelte';
   import { conversation, type Exchange } from './conversation.svelte';
+  import NoteMap from './NoteMap.svelte';
   import Passage from './Passage.svelte';
   import ReadingPath from './ReadingPath.svelte';
+  import Steps from './Steps.svelte';
+  import Timeline from './Timeline.svelte';
 
   type Props = {
     exchange: Exchange;
@@ -21,13 +24,19 @@
 </script>
 
 {#if component}
-  <div class={['component', { isNew, path: component.use === 'path' }]}>
+  <div class={['component', { isNew, overlapping: component.use === 'path' || component.use === 'map' }]}>
     {#if component.use === 'compare'}
       <Compare {...component} {choice} onchoose={choose} />
     {:else if component.use === 'path'}
       <ReadingPath {...component} />
     {:else if component.use === 'passage'}
       <Passage {...component} isOpen={choice === 1} ontoggle={(isOpen) => choose(Number(isOpen))} />
+    {:else if component.use === 'timeline'}
+      <Timeline {...component} {choice} onchoose={choose} />
+    {:else if component.use === 'steps'}
+      <Steps {...component} {choice} onchoose={choose} />
+    {:else if component.use === 'map'}
+      <NoteMap {...component} choice={exchange.choice} onchoose={choose} />
     {/if}
   </div>
 {/if}
@@ -41,7 +50,8 @@
     margin-top: 24px;
   }
 
-  .path {
+  /* Two ambers can lie on top of each other here */
+  .overlapping {
     --topic-amber: var(--chat-topic-amber-path);
   }
 

@@ -573,3 +573,6 @@ Vitest uses the copy inside `@auth/sveltekit` (0.41), but `build/index.js` loads
 
 ### 2026-12-23 — The chat's stream starts before the model answers
 `POST /api/chat` sends the found notes at once, so a model failure is an `error` event on a `200`, not a `503`; a client or script that only looks at the status misses it. On Bun, `watchVisitor()` in the route polls the socket's remote address to end the OpenRouter request when a visitor leaves, because `request.signal` never fires there or on Node once the body is read. Test changes to either with the built server under Bun, as described in `docs/TESTING.md`.
+
+### 2026-12-23 — A pane's `::before` background can switch off scroll anchoring
+Browsers keep the reader's place when content appears above it, by holding on to a visible box. The chat pane's background is a `::before` the size of the pane, so Chrome held on to that and the text jumped. Give such full-size background layers `overflow-anchor: none`.

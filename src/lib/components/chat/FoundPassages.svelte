@@ -2,6 +2,7 @@
   // What the search found, in the notes' own words, for when the model gives no answer.
   import NotePane from '$lib/components/NotePane.svelte';
   import type { FoundNote } from '$lib/utils/chat-components';
+  import { placeInNote } from '$lib/utils/chat-format';
 
   let { notes }: { notes: FoundNote[] } = $props();
 </script>
@@ -12,7 +13,7 @@
       <li>
         <NotePane {category} class="passage">
           <blockquote>{quote.text}</blockquote>
-          <p><a href="/notes/{slug}{quote.section ? `#${quote.section.id}` : ''}">{title}</a></p>
+          <p><a href={placeInNote(slug, quote.section)}>{title}</a></p>
         </NotePane>
       </li>
     {/if}

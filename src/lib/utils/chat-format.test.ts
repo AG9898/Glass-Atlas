@@ -1,5 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { formatChatLimitMessage, isSafeNoteSlug } from './chat-format';
+import { formatChatLimitMessage, isSafeNoteSlug, placeInNote, sectionName } from './chat-format';
+
+describe('a place in a note', () => {
+  it('is its section, or the text before the first heading', () => {
+    const section = { id: 'section-why', title: 'Why' };
+    expect([placeInNote('docs', section), sectionName(section)]).toEqual(['/notes/docs#section-why', 'Why']);
+    expect([placeInNote('docs', null), sectionName(null)]).toEqual(['/notes/docs#opening', 'Opening']);
+    expect(sectionName({ id: 'section', title: '' })).toBe('Opening'); // a link needs words
+  });
+});
 
 describe('isSafeNoteSlug', () => {
   it('accepts lowercase slug with hyphens', () => {

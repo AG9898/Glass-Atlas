@@ -74,6 +74,14 @@
   --topic-pink: light-dark(rgb(255 58 108 / 0.47), rgb(255 60 110 / 0.45));
   --topic-green: light-dark(rgb(0 200 138 / 0.5), rgb(0 178 122 / 0.39));
 
+  /* The same on the chat pane, for answer components: readable alone and where two overlap.
+     Two ambers are the lightest overlap, so amber is darker on the lighter pane and in a reading path. */
+  --chat-topic-blue: rgb(18 124 222 / 0.49);
+  --chat-topic-amber: light-dark(rgb(204 122 0 / 0.5), rgb(186 111 0 / 0.5));
+  --chat-topic-amber-path: light-dark(rgb(188 115 0 / 0.55), rgb(186 111 0 / 0.5));
+  --chat-topic-pink: rgb(214 46 96 / 0.5);
+  --chat-topic-green: rgb(0 146 104 / 0.53);
+
   /* Status: admin and errors only */
   --color-success: light-dark(#2f6b45, #8bc9a0);
   --color-warning: light-dark(#7a5a12, #d9b566);

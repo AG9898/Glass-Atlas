@@ -84,29 +84,82 @@ export function readExtras(value: unknown): AnswerExtras | null {
 }
 
 /**
- * Only checks that it is a component at all. The server filled it in from the notes; what draws it
- * must skip a `use` it doesn't know.
+ * A component the chat can draw, with everything in it, or null. One that is broken anywhere is left
+ * out whole: half a comparison would mislead.
  */
 function readComponent(value: unknown): AnswerComponent | null {
-  return typeof fieldsOf(value).use === 'string' ? (value as AnswerComponent) : null;
+  const { use, ...fields } = fieldsOf(value);
+  switch (use) {
+    case 'compare': {
+      const notes = readList(fields.notes, 2, 2, readComponentNote);
+      const points = readList(fields.points, 1, 3, (point) => {
+        const { about, quotes } = fieldsOf(point);
+        const pair = readList(quotes, 2, 2, readQuote);
+        return isText(about) && pair ? { about, quotes: pair as [Quote, Quote] } : null;
+      });
+      return notes && points && areDistinct(notes)
+        ? { use, notes: notes as [AnswerNote, AnswerNote], points }
+        : null;
+    }
+    case 'path': {
+      const stops = readList(fields.stops, 2, 4, (stop) => {
+        const { note: noteFields, why, linkWords } = fieldsOf(stop);
+        const note = readComponentNote(noteFields);
+        if (!note || !isText(why) || !(linkWords === null || isText(linkWords))) return null;
+        return { note, why, linkWords };
+      });
+      return stops && areDistinct(stops.map(({ note }) => note)) ? { use, stops } : null;
+    }
+    case 'passage': {
+      const note = readComponentNote(fields.note);
+      const quote = readQuote(fields.quote);
+      const [before, after] = [fields.before, fields.after].map((texts) =>
+        readList(texts, 0, Infinity, (text) => (isText(text) ? text : null)),
+      );
+      return note && quote && before && after ? { use, note, quote, before, after } : null;
+    }
+    default:
+      return null;
+  }
 }
+
+/** Every item, or null when one can't be read or there are too few or too many. */
+function readList<T>(value: unknown, min: number, max: number, read: (item: unknown) => T | null): T[] | null {
+  if (!Array.isArray(value) || value.length < min || value.length > max) return null;
+  const items = value.map(read);
+  return items.every((item) => item !== null) ? (items as T[]) : null;
+}
+
+/** Unlike in a list of notes, the reading time has to be there: a reading path adds them up. */
+function readComponentNote(value: unknown): AnswerNote | null {
+  const { minutes } = fieldsOf(value);
+  return Number.isSafeInteger(minutes) && Number(minutes) > 0 ? readNote(value) : null;
+}
+
+const areDistinct = (notes: AnswerNote[]) => new Set(notes.map(({ slug }) => slug)).size === notes.length;
+
+const isText = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '';
 
 /** Notes that can be linked to, each with the fields it was read from. */
 function readNotes(value: unknown): [AnswerNote, Record<string, unknown>][] {
   if (!Array.isArray(value)) return [];
-  return value.map(fieldsOf).flatMap((fields) => {
-    const { slug, title, category, publishedAt, minutes } = fields;
-    if (typeof slug !== 'string' || !isSafeNoteSlug(slug)) return [];
-    if (typeof title !== 'string' || !title) return [];
-    const note: AnswerNote = {
-      slug,
-      title,
-      category: typeof category === 'string' ? category : null,
-      publishedAt: typeof publishedAt === 'string' ? publishedAt : null,
-      minutes: typeof minutes === 'number' ? minutes : 1,
-    };
-    return [[note, fields] as [AnswerNote, Record<string, unknown>]];
+  return value.flatMap((item) => {
+    const note = readNote(item);
+    return note ? [[note, fieldsOf(item)] as [AnswerNote, Record<string, unknown>]] : [];
   });
+}
+
+function readNote(value: unknown): AnswerNote | null {
+  const { slug, title, category, publishedAt, minutes } = fieldsOf(value);
+  if (typeof slug !== 'string' || !isSafeNoteSlug(slug)) return null;
+  if (typeof title !== 'string' || !title) return null;
+  return {
+    slug,
+    title,
+    category: typeof category === 'string' ? category : null,
+    publishedAt: typeof publishedAt === 'string' ? publishedAt : null,
+    minutes: typeof minutes === 'number' ? minutes : 1,
+  };
 }
 
 function readQuote(value: unknown): Quote | null {

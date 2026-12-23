@@ -1,3 +1,5 @@
+import type { AnswerSection } from './chat-components';
+
 /**
  * Words for a 429 from `POST /api/chat`, whose body is `{ error, limit, resetAt }`.
  * Days and times are in the browser's own time zone. A reset time that is
@@ -31,6 +33,19 @@ export function formatChatLimitMessage(body: unknown, now = new Date()): string 
  */
 export function isSafeNoteSlug(value: string): boolean {
   return /^[a-z0-9][a-z0-9-]*$/.test(value);
+}
+
+/**
+ * The address of a section of a note. Null is the text before its first heading, which the note page
+ * calls "Opening".
+ */
+export function placeInNote(slug: string, section: AnswerSection): string {
+  return `/notes/${slug}#${section?.id ?? 'opening'}`;
+}
+
+/** What to call a section in a link to it. */
+export function sectionName(section: AnswerSection): string {
+  return section?.title || 'Opening';
 }
 
 /**

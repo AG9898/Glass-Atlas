@@ -1,6 +1,7 @@
 <script lang="ts">
   // One question and whatever came back, in any of its states (docs/styleguide.md section 4.3).
   import { numberWord } from '$lib/utils/note-text';
+  import AnswerComponent from './AnswerComponent.svelte';
   import AnswerText from './AnswerText.svelte';
   import { conversation, isRunning, type Exchange } from './conversation.svelte';
   import FoundPassages from './FoundPassages.svelte';
@@ -40,6 +41,13 @@
     heading.focus({ preventScroll: true });
     heading.scrollIntoView({ block: 'nearest' });
   }
+
+  // The answer that came in while it was on screen, unlike one that is brought back.
+  let arrivedId = $state<number>();
+  $effect.pre(() => {
+    if (running) arrivedId = exchange.id;
+    else if (arrivedId !== exchange.id) arrivedId = undefined;
+  });
 
   // A button such as Stop goes away while it has the focus. The reader keeps their place.
   let hadFocus = false;
@@ -113,9 +121,9 @@
       <div class="actions">{@render retry('Try again')}</div>
     {/if}
 
-    <!-- Answer components (CHAT-10B, CHAT-10C) go here, one at most: exchange.extras?.component,
-         switched on `use`. Skip a `use` that isn't known, because a saved answer can be from another
-         version of the site. -->
+    {#if exchange.state === 'done'}
+      {#key exchange.id}<AnswerComponent {exchange} isNew={arrivedId === exchange.id} />{/key}
+    {/if}
 
     {#if hasNoNotes}
       <div class="more"><QuestionChips questions={otherQuestions} {onask} /></div>
@@ -200,14 +208,15 @@
     }
   }
 
-  .actions {
+  /* Also for buttons and links in the answer's component */
+  .main :global(.actions) {
     display: flex;
     flex-wrap: wrap;
     gap: 10px;
     margin-top: 20px;
   }
 
-  .pill {
+  .main :global(.pill) {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
@@ -220,12 +229,12 @@
     cursor: pointer;
   }
 
-  .pill:hover {
+  .main :global(.pill:hover) {
     background: var(--on);
     color: var(--chat);
   }
 
-  .pill:focus-visible {
+  .main :global(.pill:focus-visible) {
     outline: 3px solid var(--on);
     outline-offset: 3px;
   }

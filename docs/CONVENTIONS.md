@@ -174,11 +174,13 @@ For `POST /api/chat`, keep the request flow ordered as:
 - Never use `{@html}` for anything a visitor, the model or a note wrote. Text goes through `parseAnswer()`, whose links can only go to `/notes/{slug}`.
 - A question box always comes with `StorageNotice.svelte`.
 - Put words for screen readers in `conversation.announcement`. Don't add a second live region, and don't put one around the answer.
+- Inside an answer component, use the topic colours as usual (`topicTint()`). `AnswerComponent.svelte` gives them the values for the pane.
+- Link to a place in a note with `placeInNote()`, and name it with `sectionName()`. Both know about the text before the first heading.
 - Load the Markdown parser with `import()`; it is large, and most visitors never ask anything.
 
 **Chat pane sizing** — inside the chat, pieces and answer components respond to their container (`@container chat`), never the window, because the same component appears on home, `/ask` and beside a note. The pane has no fixed size; see [styleguide.md](styleguide.md) section 4.
 
-**Shared conversation state** — home, `/ask` and note pages use one client-side conversation store. It loads from `GET /api/chat` in the browser after the page has rendered, never in a server `load`, so a cold database can't delay a page. Don't keep a second copy of messages in component state or in browser storage.
+**Shared conversation state** — home, `/ask` and note pages use one client-side conversation store. It loads from `GET /api/chat` in the browser after the page has rendered, never in a server `load`, so a cold database can't delay a page. Don't keep a second copy of messages in component state or in browser storage. The browser may store only the time of a deletion and the read marks.
 
 **Phase 8 contracts** — defined once, in [ARCHITECTURE.md](ARCHITECTURE.md): history limits and follow-ups under "Follow-ups and the open note", what is saved and when it is deleted under "Conversations", component fields and limits under "Answer components", and event order under "The stream". Follow them exactly and don't restate the numbers elsewhere. Rules that are easy to break:
 

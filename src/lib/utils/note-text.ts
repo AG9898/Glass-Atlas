@@ -11,6 +11,11 @@ export function readingMinutes(words: number): number {
   return Math.max(1, Math.round(words / WORDS_PER_MINUTE));
 }
 
+/** "1 minute", "4 minutes". */
+export function minutesInWords(minutes: number): string {
+  return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
+}
+
 const NUMBER_WORDS =
   'no one two three four five six seven eight nine ten eleven twelve'.split(' ');
 

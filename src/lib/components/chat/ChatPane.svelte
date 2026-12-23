@@ -23,9 +23,8 @@
   let { noteSlug = null, questions = SUGGESTED_QUESTIONS, label, hideLabel }: Props = $props();
 
   // The answer on top: the newest, unless the visitor brings an earlier one back.
-  let pickedId = $state<number>();
   const newest = $derived(conversation.exchanges[conversation.exchanges.length - 1]);
-  const picked = $derived(conversation.exchanges.find(({ id }) => id === pickedId));
+  const picked = $derived(conversation.exchanges.find(({ id }) => id === conversation.pickedId));
   // A refused question has no answer of its own, so everything before it folds up.
   const shown = $derived(conversation.limit ? undefined : (picked ?? newest));
   const earlier = $derived(conversation.exchanges.filter((exchange) => exchange !== shown).reverse());
@@ -40,14 +39,13 @@
   });
 
   function ask(question: string) {
-    pickedId = undefined;
     void loadAnswerParser();
     void conversation.ask(question, noteSlug);
   }
 
   function pick(exchange: Exchange) {
     conversation.limit = null;
-    pickedId = exchange.id;
+    conversation.pickedId = exchange.id;
     // The button is about to go, and the answer is further up.
     setTimeout(() => answer?.focus());
   }
@@ -113,6 +111,9 @@
     position: absolute;
     inset: 0 var(--out) 0 0;
     background: var(--chat);
+    /* Browsers keep the text being read in place when something appears above it, but not if they can
+       hold on to this box instead */
+    overflow-anchor: none;
   }
 
   .pane > :global(*) {

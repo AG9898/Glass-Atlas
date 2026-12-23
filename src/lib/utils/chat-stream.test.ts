@@ -111,3 +111,64 @@ describe('what an answer comes with', () => {
     });
   });
 });
+
+describe('the component of an answer', () => {
+  const OTHER = { ...NOTE, slug: 'loop', title: 'The Loop' };
+  const QUOTE = { text: 'Plain text.', section: { id: 'section-why', title: 'Why' } };
+  const POINT = { about: 'Cost', quotes: [QUOTE, { text: 'Yes.', section: null }] };
+  const STOP = { note: NOTE, why: 'Start here.', linkWords: null };
+  const NEXT = { note: OTHER, why: 'Then this.', linkWords: 'the loop' };
+  const compare = (fields = {}) => ({ use: 'compare', notes: [NOTE, OTHER], points: [POINT], ...fields });
+  const path = (...stops: unknown[]) => ({ use: 'path', stops });
+  const passage = (fields = {}) => ({ use: 'passage', note: NOTE, quote: QUOTE, before: [], after: ['More.'], ...fields });
+  const read = (component: unknown) => readExtras({ used: [], component, suggestions: [] })?.component;
+  const third = { ...STOP, note: { ...NOTE, slug: 'c' } };
+  const fourth = { ...STOP, note: { ...NOTE, slug: 'd' } };
+
+  it.each([
+    ['the smallest comparison', compare()],
+    ['the largest comparison', compare({ points: [POINT, POINT, POINT] })],
+    ['the shortest path', path(STOP, NEXT)],
+    ['the longest path', path(STOP, NEXT, third, fourth)],
+    ['a passage', passage()],
+    ['a passage with nothing around it', passage({ after: [] })],
+  ])('is read whole: %s', (_name, component) => {
+    expect(read(component)).toEqual(component);
+  });
+
+  it('takes nothing along that it does not know', () => {
+    expect(read({ ...compare({ later: 1 }), notes: [{ ...NOTE, html: '<b>' }, OTHER] })).toEqual(compare());
+  });
+
+  it.each([
+    ['a kind it cannot draw', { use: 'hologram' }],
+    ['a built-in name', { use: 'constructor' }],
+    ['no kind', { notes: [NOTE, OTHER] }],
+    ['one note to compare', compare({ notes: [NOTE] })],
+    ['a note compared with itself', compare({ notes: [NOTE, NOTE] })],
+    ['a note that cannot be linked to', compare({ notes: [NOTE, { ...OTHER, slug: '../admin' }] })],
+    ['no points', compare({ points: [] })],
+    ['four points', compare({ points: [POINT, POINT, POINT, POINT] })],
+    ['a point without a name', compare({ points: [{ ...POINT, about: ' ' }] })],
+    ['a point with one quote', compare({ points: [POINT, { ...POINT, quotes: [QUOTE] }] })],
+    ['a point with half a quote', compare({ points: [{ ...POINT, quotes: [QUOTE, { text: '' }] }] })],
+    ['a path of one', path(STOP)],
+    ['a path of five', path(STOP, NEXT, third, fourth, { ...STOP, note: { ...NOTE, slug: 'e' } })],
+    ['a path with a note twice', path(STOP, STOP)],
+    ['a stop without a reason', path(STOP, { ...NEXT, why: undefined })],
+    ['a stop without a reading time', path(STOP, { ...NEXT, note: { ...OTHER, minutes: undefined } })],
+    ['a stop with an endless reading time', path(STOP, { ...NEXT, note: { ...OTHER, minutes: Infinity } })],
+    ['link words that are not words', path(STOP, { ...NEXT, linkWords: 3 })],
+    ['a missing stop', path(STOP, null)],
+    ['a passage without a quote', passage({ quote: null })],
+    ['a passage without a note', passage({ note: undefined })],
+    ['a passage with odd surroundings', passage({ before: [{}] })],
+    ['a passage without surroundings', passage({ after: undefined })],
+  ])('is left out whole when it has %s, and the rest of the answer stays', (_name, component) => {
+    expect(readExtras({ used: [NOTE], component, suggestions: ['Why?'] })).toEqual({
+      used: [{ ...NOTE, section: null }],
+      component: null,
+      suggestions: ['Why?'],
+    });
+  });
+});

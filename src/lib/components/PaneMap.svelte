@@ -6,6 +6,7 @@
   import type { ClassValue, HTMLAnchorAttributes } from 'svelte/elements';
   import NotePane from '$lib/components/NotePane.svelte';
   import { canUseSpatialMotion } from '$lib/motion';
+  import { moveWithArrows } from '$lib/utils/arrow-keys';
   import { MAP_COLUMNS, MAP_ROW_HEIGHT, type LayoutBox } from '$lib/utils/map-layouts';
   import type { NoteConnection } from '$lib/utils/note-connections';
   import { layoutFor, mapSet } from '$lib/utils/note-panes';
@@ -89,20 +90,6 @@
       (link.words !== titles.get(link.targetSlug) ? 2 : 0) +
       (chosen === link.sourceSlug || chosen === link.targetSlug ? 1 : 0);
     return [...pairs].sort((a, b) => score(b) - score(a))[0]?.key;
-  }
-
-  const ARROWS: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
-
-  function moveWithArrows(event: KeyboardEvent & { currentTarget: HTMLButtonElement }) {
-    const step = ARROWS[event.key];
-    if (!step) return;
-    event.preventDefault();
-    const group = event.currentTarget.closest('[role="group"]');
-    const buttons = [...(group?.querySelectorAll('button') ?? [])].filter((b) => b.offsetWidth);
-    const at = buttons.indexOf(event.currentTarget);
-    const next = buttons[(at + step + buttons.length) % buttons.length];
-    next?.focus();
-    next?.click();
   }
 
   // --- Fitting the words ---

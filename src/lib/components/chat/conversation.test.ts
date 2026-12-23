@@ -64,13 +64,20 @@ let server: ReturnType<typeof makeServer>;
 let chat: Conversation;
 let listeners: Record<string, (event: unknown) => void>;
 const setItem = vi.fn();
+/** What the browser has stored, for all tabs. */
+let stored: Record<string, string>;
 
 beforeEach(() => {
   vi.useFakeTimers();
   listeners = {};
   vi.stubGlobal('addEventListener', (name: string, listener: (event: unknown) => void) => (listeners[name] = listener));
-  vi.stubGlobal('localStorage', { setItem });
-  setItem.mockReset();
+  stored = {};
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => stored[key] ?? null,
+    setItem,
+    removeItem: (key: string) => delete stored[key],
+  });
+  setItem.mockReset().mockImplementation((key: string, value: string) => (stored[key] = value));
   server = makeServer();
   chat = new Conversation();
 });
@@ -383,5 +390,137 @@ describe('deleting', () => {
 
     expect(chat.exchanges).toEqual([]);
     expect(server.replies[0].signal.aborted).toBe(true);
+  });
+});
+
+describe('notes ticked off in a reading path', () => {
+  const stop = (slug: string) => ({ note: { ...NOTE, slug }, why: 'Read it.', linkWords: null });
+  const PATH = { ...EXTRAS, component: { use: 'path', stops: [stop('docs'), stop('loop')] } };
+  const savedPath = async () =>
+    Response.json({
+      messages: [
+        { role: 'user', content: 'What first?', noteSlug: null, extras: null },
+        { role: 'assistant', content: 'This.', noteSlug: null, extras: { ...SOURCES, ...PATH } },
+      ],
+    });
+  const marks = (chat: Conversation) => ['docs', 'loop'].filter((slug) => chat.readMarks.has(slug));
+
+  /** A conversation with a reading path, in which `docs` is ticked off. */
+  beforeEach(async () => {
+    server.onLoad(savedPath);
+    await chat.load();
+    chat.readMarks.set('docs', true);
+  });
+  const reload = async () => {
+    const next = new Conversation();
+    await next.load();
+    return next;
+  };
+
+  it('are still there after a reload, and can be taken back', async () => {
+    const next = await reload();
+    expect(marks(next)).toEqual(['docs']);
+    next.readMarks.set('docs', false);
+    expect(marks(await reload())).toEqual([]);
+    expect(stored).toEqual({});
+  });
+
+  it('keep nothing but which notes, and until when', () => {
+    expect(Object.keys(stored)).toEqual(['chat-read']);
+    expect(JSON.parse(stored['chat-read'])).toEqual({ until: Date.now() + 24 * 60 * 60 * 1000, slugs: ['docs'] });
+  });
+
+  it('go when the conversation is deleted, but not when that fails', async () => {
+    server.onDelete(async () => new Response(null, { status: 503 }));
+    await chat.delete();
+    expect(marks(chat)).toEqual(['docs']);
+    server.onDelete(async () => new Response(null, { status: 204 }));
+    await chat.delete();
+    expect(marks(chat)).toEqual([]);
+    expect(stored['chat-read']).toBeUndefined();
+  });
+
+  it('go when the server no longer has a reading path with the note', async () => {
+    server.onLoad(saved(['Old?', 'Old.']));
+    expect(marks(await reload())).toEqual([]);
+    expect(stored).toEqual({});
+  });
+
+  it('go in a tab the browser had put away, once it is back', async () => {
+    server.onLoad(saved());
+    listeners.pageshow({ persisted: true });
+    await settle();
+    expect(marks(chat)).toEqual([]);
+  });
+
+  it('stay when the conversation cannot be loaded, but never for longer than a day', async () => {
+    server.onLoad(async () => new Response(null, { status: 503 }));
+    expect(marks(await reload())).toEqual(['docs']);
+    vi.setSystemTime(Date.now() + 24 * 60 * 60 * 1000);
+    expect(marks(await reload())).toEqual([]);
+    expect(stored).toEqual({});
+  });
+
+  it('follow what another tab does', () => {
+    stored['chat-read'] = JSON.stringify({ until: Date.now() + 1000, slugs: ['loop'] });
+    listeners.storage({ key: 'chat-read' });
+    expect(marks(chat)).toEqual(['loop']);
+    delete stored['chat-read'];
+    listeners.storage({ key: 'chat-read' });
+    expect(marks(chat)).toEqual([]);
+  });
+
+  it.each(['{half', 'null', '7', '{"slugs":["docs"]}', '{"until":9e15,"slugs":"docs"}', '{"until":9e15,"slugs":[{},"../x"]}'])(
+    'ignore what makes no sense: %s',
+    async (value) => {
+      stored['chat-read'] = value;
+      expect(marks(await reload())).toEqual([]);
+    },
+  );
+
+  it('last until the page is closed when nothing can be stored', async () => {
+    const refuse = () => {
+      throw new Error('denied');
+    };
+    vi.stubGlobal('localStorage', { getItem: refuse, setItem: refuse, removeItem: refuse });
+    const next = await reload();
+    next.readMarks.set('docs', true);
+    next.readMarks.set('loop', true);
+    expect(marks(next)).toEqual(['docs', 'loop']);
+  });
+});
+
+describe('the component of an answer', () => {
+  const quote = { text: 'Yes.', section: null };
+  const other = { ...NOTE, slug: 'loop', title: 'The Loop', minutes: 3 };
+  it.each([
+    [
+      { use: 'compare', notes: [NOTE, other], points: ['Cost', 'Speed'].map((about) => ({ about, quotes: [quote, quote] })) },
+      'Answer ready, with two notes compared on Cost and Speed. From Docs.',
+    ],
+    [
+      { use: 'path', stops: [NOTE, other].map((note) => ({ note, why: 'Read it.', linkWords: null })) },
+      'Answer ready, with a reading path of two notes, 4 minutes in all. From Docs.',
+    ],
+    [{ use: 'passage', note: other, quote, before: [], after: [] }, 'Answer ready, with a passage from The Loop. From Docs.'],
+    [{ use: 'hologram' }, 'Answer ready. From Docs.'],
+  ])('is announced with the answer: %j', async (component, said) => {
+    void chat.ask('Why?');
+    await settle();
+    server.replies[0].send(text('So.'), { ...EXTRAS, component }, DONE);
+    await settle();
+    expect(chat.announcement).toBe(said);
+  });
+
+  it('keeps what was chosen in it, and which answer was brought back, until there is a new question', async () => {
+    server.onLoad(saved(['One?', 'One.'], ['Two?', 'Two.']));
+    await chat.load();
+    chat.choose(chat.exchanges[0], 2);
+    chat.pickedId = chat.exchanges[0].id;
+    await chat.load(); // as when the visitor comes back from a note
+    expect(chat.exchanges[0].choice).toBe(2);
+    expect(chat.pickedId).toBe(chat.exchanges[0].id);
+    void chat.ask('Three?');
+    expect(chat.pickedId).toBeUndefined();
   });
 });

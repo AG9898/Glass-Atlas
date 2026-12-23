@@ -293,10 +293,11 @@ Everything is in `src/lib/components/chat/`, in layers that don't know the ones 
 
 | Layer | File | What it does |
 |---|---|---|
-| Reader | `src/lib/utils/chat-stream.ts` | Turns a response body into typed events: `sources`, `text`, `extras`, `error`, `end`. Checks every field, also of saved messages, and skips what it doesn't know |
-| Store | `conversation.svelte.ts` | The one conversation, shared by every page: `exchanges`, `draft`, `limit`, `announcement`, and `load()`, `ask()`, `retry()`, `stop()`, `delete()` |
+| Reader | `src/lib/utils/chat-stream.ts` | Turns a response body into typed events: `sources`, `text`, `extras`, `error`, `end`. Checks every field, also of saved messages, and skips what it doesn't know. An answer component with anything wrong in it is left out whole |
+| Store | `conversation.svelte.ts` | The one conversation, shared by every page: `exchanges`, `draft`, `limit`, `announcement`, `pickedId`, `readMarks`, and `load()`, `ask()`, `retry()`, `stop()`, `delete()`, `choose()` |
 | Text | `src/lib/utils/chat-markdown.ts`, `answer-parser.svelte.ts`, `AnswerText.svelte` | Markdown as a small tree, then as elements. No HTML string is ever made from it |
 | Pieces | `QuestionBox`, `StorageNotice`, `QuestionChips`, `Answer`, `UsedNotes`, `FoundPassages`, `EarlierExchanges` | One part of the pane each |
+| Answer components | `AnswerComponent.svelte`, with `Compare`, `ReadingPath` and `Passage` | The first picks the component and gives it colours and room. `NoteTitle`, `Quote` and `SectionLink` are the parts they share |
 | Pane | `ChatPane.svelte` | Puts the pieces together, newest answer on top. Used on home; the error page uses only the question box and notice |
 
 - **An exchange** is a question with its answer and one `state`: `waiting`, `waiting-long` (3 seconds without text), `writing`, `done`, `stopped`, `cut-short`, `no-answer`, `search-down` (503) or `unreachable`. A `429` leaves no exchange: the question goes back in the box and `limit` holds the words from `formatChatLimitMessage()`.
@@ -305,11 +306,13 @@ Everything is in `src/lib/components/chat/`, in layers that don't know the ones 
 - **Next question:** it is only sent once the last answer or deletion is finished on the server, so follow-ups always see the saved conversation.
 - **Other tabs:** deleting the conversation empties it in every open tab, through a `chat-deleted` entry in `localStorage` that holds only a time.
 - **For screen readers:** one `role="status"` line says that the notes are being searched, then that the answer is ready and from which notes. The answer is outside it. The focus stays in the question box; if the button that has it goes away, it moves to the question's heading.
-- **Components** go in the marked place in `Answer.svelte`, from `exchange.extras.component`. The reader only checks that `use` is a string, so skip unknown ones. The pane is a size container named `chat`, and sets `--pad` and `--out` for pieces that reach its edge.
+- **Components** show once the answer is complete. A new one needs three things: reading in `readComponent()` (`chat-stream.ts`), a branch in `AnswerComponent.svelte`, and words for the announcement in `describeComponent()` (`conversation.svelte.ts`). Until then it is skipped and the text still shows. The pane is a size container named `chat`, and sets `--pad` and `--out` for pieces that reach its edge.
+- **What a visitor chose** in a component (the point in Compare, an opened passage) is `exchange.choice`, and the earlier answer they brought back is `conversation.pickedId`. Both are only in memory: they survive a visit to a note and Back, not a reload.
+- **Read marks** (`read-marks.svelte.ts`) survive a reload too. `localStorage` holds the ticked notes' slugs and an end time 24 hours ahead, under `chat-read`, and nothing goes to the server. A mark is dropped when no reading path in the conversation has the note, so deleting the conversation or its expiry clears them. A failed load keeps them.
 
 ### Answer components
 
-An answer can come with one of six components. The model only picks: it never writes quotes, titles, dates or links. `POST /api/chat` checks its choice, fills it in and sends it. The chat pane doesn't show them yet; `CHAT-10B` and `CHAT-10C` add that. The filled-in result is saved with the answer, so a later note edit can't break an open conversation.
+An answer can come with one of six components. The model only picks: it never writes quotes, titles, dates or links. `POST /api/chat` checks its choice, fills it in and sends it. The chat pane shows `compare`, `path` and `passage`; `CHAT-10C` adds the other three. The filled-in result is saved with the answer, so a later note edit can't break an open conversation.
 
 `COMPONENT_PROMPT` in `personality.ts` says which kind of question gets which component, and that most get none. It is in the system message of high, borderline and catalog answers. `COMPONENT_REMINDER` repeats that choice next to the question, where the model acts on it. After its answer the model adds one block, with `component` null when there is none:
 

@@ -3177,7 +3177,7 @@
       "id": "CHAT-10B",
       "title": "Compare, Reading path and Passage",
       "description": "Build these three answer components from the mock-up's components.html, typed from src/lib/utils/chat-components.ts and shown inside an answer. They take only filled-in data from the server and size to their container.",
-      "status": "todo",
+      "status": "done",
       "priority": "high",
       "group_id": "CHAT",
       "depends_on": [

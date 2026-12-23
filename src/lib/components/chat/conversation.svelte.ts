@@ -3,10 +3,11 @@
 // keeps finished answers for 24 hours, which is what a reload brings back.
 //
 // Only the browser may change it. On the server it would be shared by all visitors.
-import type { AnswerExtras, FoundNote } from '$lib/utils/chat-components';
+import type { AnswerComponent, AnswerExtras, FoundNote } from '$lib/utils/chat-components';
 import { formatChatLimitMessage } from '$lib/utils/chat-format';
 import { readChatStream, readExtras, readFoundNotes } from '$lib/utils/chat-stream';
-import { listInWords } from '$lib/utils/note-text';
+import { listInWords, minutesInWords, numberWord } from '$lib/utils/note-text';
+import { READ_KEY, ReadMarks } from './read-marks.svelte';
 
 /** One question and what came back. */
 export type Exchange = {
@@ -20,6 +21,11 @@ export type Exchange = {
   sources: FoundNote[];
   /** Null until the answer is complete, and for answers that aren't based on notes. */
   extras: AnswerExtras | null;
+  /**
+   * What the visitor chose in the answer's component, counted from 0: a point in Compare, or 1 for an
+   * opened Passage. Kept until the page is reloaded, so Back finds the answer as it was.
+   */
+  choice?: number;
 };
 
 export type ExchangeState =
@@ -50,7 +56,12 @@ export class Conversation {
   draft = $state('');
   /** Why the last question wasn't answered, when the day's messages are used up. */
   limit = $state<string | null>(null);
-  /** For screen readers. Changes once when a question is sent and once when its answer is complete. */
+  /** An earlier answer the visitor brought back, shown in place of the newest. */
+  pickedId = $state<number>();
+  /** The notes ticked off in reading paths. */
+  readonly readMarks = new ReadMarks();
+  /** For screen readers. Changes once when a question is sent and once when its answer is complete.
+   *  Ticking a note off in a reading path says what is left. */
   announcement = $state('');
 
   #nextId = 1;
@@ -63,8 +74,10 @@ export class Conversation {
   /** Brings back what the server has saved, once. Quiet when it fails: the chat works without it. */
   load(): Promise<void> {
     if (!this.#loaded) {
+      this.readMarks.load();
       this.#loaded = this.#fetchSaved();
       addEventListener('storage', ({ key }) => {
+        if (key === READ_KEY) this.readMarks.load();
         if (key !== DELETED_KEY) return;
         this.stop();
         this.exchanges = [];
@@ -72,7 +85,9 @@ export class Conversation {
       });
       // A page brought back from the browser's cache may have missed that, or lost its answer.
       addEventListener('pageshow', ({ persisted }) => {
-        if (persisted) void this.#fetchSaved(true);
+        if (!persisted) return;
+        this.readMarks.load();
+        void this.#fetchSaved(true);
       });
     }
     return this.#loaded;
@@ -83,6 +98,7 @@ export class Conversation {
     const asked = question.trim();
     if (!asked) return;
     this.stop();
+    this.pickedId = undefined;
     this.#dropUnanswered();
     this.exchanges.push({
       id: this.#nextId++,
@@ -103,6 +119,11 @@ export class Conversation {
     this.stop();
     Object.assign(exchange, { state: 'waiting', text: '', sources: [], extras: null });
     await this.#run(exchange);
+  }
+
+  /** Remembers what the visitor chose in an answer's component. */
+  choose(exchange: Exchange, choice: number): void {
+    exchange.choice = choice;
   }
 
   /** Stops the answer that is being written. What there is of it stays on the page, but isn't saved. */
@@ -131,6 +152,7 @@ export class Conversation {
     }
     // A question asked in the meantime is waiting for this, and belongs to the new conversation.
     this.exchanges = this.exchanges.filter(({ id }) => !deleted.includes(id));
+    this.#dropOldMarks();
     if (!this.#running) this.announcement = 'The conversation is deleted.';
     try {
       localStorage.setItem(DELETED_KEY, String(Date.now()));
@@ -138,6 +160,15 @@ export class Conversation {
       // Without storage the other tabs keep showing it until they are reloaded.
     }
     return true;
+  }
+
+  /** Read marks belong to the conversation: they go with the last reading path that has the note. */
+  #dropOldMarks(): void {
+    this.readMarks.keepOnly(
+      this.exchanges.flatMap(({ extras }) =>
+        extras?.component?.use === 'path' ? extras.component.stops.map(({ note }) => note.slug) : [],
+      ),
+    );
   }
 
   /** Leaves out questions that got no text at all, now that there is a new one. */
@@ -236,12 +267,14 @@ export class Conversation {
       }));
       if (replace && !this.#running) {
         this.exchanges = saved;
+        this.#dropOldMarks();
         return;
       }
       // Questions asked in the meantime may be in both.
       const isHere = (exchange: Exchange) =>
         this.exchanges.some(({ question, text }) => question === exchange.question && text === exchange.text);
       this.exchanges = [...saved.filter((exchange) => !isHere(exchange)), ...this.exchanges];
+      this.#dropOldMarks();
     } catch {
       // Offline, or the server is down. Asking a question will say so.
     }
@@ -252,7 +285,8 @@ function describeOutcome({ state, extras }: Exchange): string {
   switch (state) {
     case 'done': {
       const titles = extras?.used.map(({ title }) => title) ?? [];
-      return titles.length > 0 ? `Answer ready. From ${listInWords(titles)}.` : 'Answer ready.';
+      const ready = `Answer ready${describeComponent(extras?.component)}.`;
+      return titles.length > 0 ? `${ready} From ${listInWords(titles)}.` : ready;
     }
     case 'cut-short':
       return 'The answer was cut short.';
@@ -262,6 +296,21 @@ function describeOutcome({ state, extras }: Exchange): string {
       return 'The search isn’t working right now.';
     case 'unreachable':
       return 'The question didn’t reach the site.';
+    default:
+      return '';
+  }
+}
+
+function describeComponent(component: AnswerComponent | null | undefined): string {
+  switch (component?.use) {
+    case 'compare':
+      return `, with two notes compared on ${listInWords(component.points.map(({ about }) => about))}`;
+    case 'path': {
+      const minutes = component.stops.reduce((sum, { note }) => sum + note.minutes, 0);
+      return `, with a reading path of ${numberWord(component.stops.length)} notes, ${minutesInWords(minutes)} in all`;
+    }
+    case 'passage':
+      return `, with a passage from ${component.note.title}`;
     default:
       return '';
   }

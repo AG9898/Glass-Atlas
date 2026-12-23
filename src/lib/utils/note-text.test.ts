@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countWords, listInWords, numberWord, readingMinutes, splitMatches } from './note-text';
+import { countWords, listInWords, minutesInWords, numberWord, readingMinutes, splitMatches } from './note-text';
 
 describe('countWords', () => {
   it('counts words across lines and ignores outer space', () => {
@@ -11,6 +11,12 @@ describe('countWords', () => {
 describe('readingMinutes', () => {
   it('rounds to whole minutes and never says zero', () => {
     expect([0, 100, 1261, 1267, 2036].map(readingMinutes)).toEqual([1, 1, 5, 6, 9]);
+  });
+});
+
+describe('minutesInWords', () => {
+  it('has one minute, and several minutes', () => {
+    expect([1, 2, 30].map(minutesInWords)).toEqual(['1 minute', '2 minutes', '30 minutes']);
   });
 });
 

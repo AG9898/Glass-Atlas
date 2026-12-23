@@ -4,7 +4,7 @@
  */
 import { render } from 'svelte/server';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { FoundNote } from '$lib/utils/chat-components';
+import type { AnswerComponent, AnswerNote, FoundNote, Quote } from '$lib/utils/chat-components';
 import { loadAnswerParser } from './answer-parser.svelte';
 import ChatPane from './ChatPane.svelte';
 import { conversation, type Exchange } from './conversation.svelte';
@@ -48,6 +48,7 @@ beforeAll(() => loadAnswerParser());
 beforeEach(() => {
   conversation.limit = null;
   conversation.announcement = '';
+  conversation.readMarks.keepOnly([]);
 });
 
 describe('chat pane', () => {
@@ -126,5 +127,106 @@ describe('chat pane', () => {
     const html = show(exchange({ state, question: evil, text, sources: [{ ...SOURCES[0], title: evil }] }));
     expect(html).not.toContain('<img');
     expect(html).not.toMatch(/href="(javascript|https)/);
+  });
+});
+
+describe('answer components', () => {
+  const [docs, loop]: AnswerNote[] = SOURCES;
+  const quote = (text: string, section: Quote['section'] = null): Quote => ({ text, section });
+  const why = { id: 'section-why', title: 'Why' };
+  const compare = (...points: string[]): AnswerComponent => ({
+    use: 'compare',
+    notes: [docs, loop],
+    points: points.map((about) => ({ about, quotes: [quote(`Docs on ${about}.`, why), quote(`Loop on ${about}.`)] })),
+  });
+  const path = (linkWords: string | null): AnswerComponent => ({
+    use: 'path',
+    stops: [
+      { note: docs, why: 'Start here.', linkWords: null },
+      { note: { ...loop, minutes: 1 }, why: 'Then this.', linkWords },
+    ],
+  });
+  const passage = (before: string[], after: string[]): AnswerComponent => ({
+    use: 'passage',
+    note: docs,
+    quote: quote('The words.', why),
+    before,
+    after,
+  });
+  const showWith = (component: AnswerComponent, fields: Partial<Exchange> = {}) =>
+    show(answered({ extras: { used: SOURCES.map((n) => ({ ...n, section: null })), component, suggestions: [] }, ...fields }));
+
+  it('Compare shows one point, and keeps room for the others', () => {
+    const html = showWith(compare('Cost', 'Speed'), { choice: 1 });
+    expect(html).toContain('aria-label="What to compare"');
+    expect(html).toMatch(/<button[^>]*aria-pressed="false"[^>]*><span[^>]*>Cost<.*<button[^>]*aria-pressed="true"[^>]*><span[^>]*>Speed</);
+    expect(html).toMatch(/<div class="off [^"]*"><blockquote[^>]*>Docs on Cost\./);
+    expect(html).toMatch(/<div class="svelte-[^"]*"><blockquote[^>]*>Docs on Speed\./);
+    expect(html).toContain('href="/notes/docs#section-why"');
+    expect(html).toContain('href="/notes/loop#opening"');
+  });
+
+  it('Compare has nothing to press when there is one point', () => {
+    const html = showWith(compare('Cost'));
+    expect(html).toMatch(/<p[^>]*>Cost<\/p>/);
+    expect(html).not.toContain('What to compare');
+  });
+
+  it('Reading path adds up the time that is left', () => {
+    const html = () => showWith(path('the loop'));
+    expect(html()).toContain('5 minutes in all. Tick a note off once you have read it.');
+    expect(html()).toContain('aria-label="I have read Docs"');
+    conversation.readMarks.set('docs', true);
+    expect(html()).toContain('1 minute left. Next: The Loop.');
+    expect(html()).toMatch(/<input[^>]*aria-label="I have read Docs"[^>]* checked/);
+    conversation.readMarks.set('loop', true);
+    expect(html()).toContain('That is the whole path.');
+  });
+
+  it('Reading path lets notes meet only where they link', () => {
+    expect(showWith(path('the loop'))).toMatch(/<p class="words[^"]*">the loop<\/p>/);
+    expect(showWith(path('the loop'))).not.toContain('apart');
+    expect(showWith(path(null))).toContain('apart');
+    expect(showWith(path(null))).not.toContain('class="words');
+  });
+
+  it('Passage opens up, when there is something around it', () => {
+    const closed = showWith(passage(['Before.'], ['After.']));
+    expect(closed).toContain('Show what’s around it');
+    expect(closed).toContain('aria-expanded="false"');
+    expect(closed).not.toContain('Before.');
+    const open = showWith(passage(['Before.'], ['After.']), { choice: 1 });
+    expect(open).toMatch(/Before\..*The words\..*After\..*Just the quote/);
+    expect(showWith(passage([], []))).not.toContain('aria-expanded');
+    expect(closed).toContain('href="/notes/docs#section-why"');
+  });
+
+  it('come only with a complete answer', () => {
+    for (const state of ['writing', 'cut-short', 'stopped'] as const) {
+      expect(showWith(passage([], []), { state })).not.toContain('The words.');
+    }
+  });
+
+  it('keep one live region', () => {
+    for (const component of [compare('Cost', 'Speed'), path('the loop'), passage(['Before.'], [])]) {
+      expect(showWith(component).match(/role="status"|aria-live/g)).toHaveLength(1);
+    }
+  });
+
+  it('never turn what a note or the model says into HTML', () => {
+    const evil = '<img src=x onerror=alert(1)>';
+    const note = { ...docs, title: evil };
+    const words = quote(evil, { id: '" onclick="alert(1)', title: evil });
+    const components: AnswerComponent[] = [
+      { use: 'compare', notes: [note, loop], points: ['a', 'b'].map((x) => ({ about: evil + x, quotes: [words, words] })) },
+      { use: 'path', stops: [note, loop].map((n) => ({ note: n, why: evil, linkWords: evil })) },
+      { use: 'passage', note, quote: words, before: [evil], after: [evil] },
+    ];
+    for (const component of components) {
+      const html = showWith(component, { choice: 1 });
+      expect(html).toContain('&lt;img');
+      expect(html).not.toContain('<img');
+      expect(html).not.toContain('" onclick="');
+    }
   });
 });

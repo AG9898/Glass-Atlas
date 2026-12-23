@@ -4,6 +4,7 @@
   // they stick out (`--out`).
   import NotePane from '$lib/components/NotePane.svelte';
   import type { AnswerNote, AnswerSection } from '$lib/utils/chat-components';
+  import { placeInNote, sectionName } from '$lib/utils/chat-format';
 
   type Props = {
     heading: string;
@@ -26,9 +27,7 @@
       <li style:--i={i}>
         <NotePane {category} class="glass">
           <a class="out" href="/notes/{slug}">{title}<span>{describeDate(publishedAt)}</span></a>
-          <a class="in" href="/notes/{slug}{section ? `#${section.id}` : ''}">
-            {section?.title ?? 'Opening'}
-          </a>
+          <a class="in" href={placeInNote(slug, section)}>{sectionName(section)}</a>
         </NotePane>
       </li>
     {/each}

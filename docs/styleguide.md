@@ -13,7 +13,7 @@ Related: [GSAP.md](GSAP.md) (motion), [bits-ui.md](bits-ui.md) (interactive prim
 ## 1) The Idea
 
 - **One material.** A note is a flat, rectangular pane of tinted glass. The tint is its topic. Nothing else on the site is tinted this way.
-- **Overlap means a link.** Two panes overlap only when one note links to the other, and the overlap carries the linking words. Notes that don't link never touch. Never overlap panes for decoration.
+- **Overlap means a link.** Two panes overlap only when one note links to the other, and the overlap carries the linking words. Notes that don't link never touch. Never overlap panes for decoration. Compare in the chat is the one exception (section 4.4).
 - **One exception: the chat.** The chat is the only large solid surface: graphite on the light page, and a slightly lighter graphite on the dark page, where only its question box is light. This is what marks the chat as the special part of the site.
 - **Answers visibly use notes.** The notes an answer used run into the chat pane, and the overlap names the section that was used.
 - **Two voices.** Serif is the author's own words (titles, takeaways, note bodies, quotes, linking words). Sans is the site and the model (navigation, controls, chat answers, dates).
@@ -65,7 +65,16 @@ Twelve categories share four colours, so every note has a colour the moment it i
 | `--topic-green` | devops, security, testing | `rgb(0 200 138 / .5)` | `rgb(0 178 122 / .39)` |
 
 - The mock-up names these `--architecture`, `--tooling`, `--process` and `--devops`.
-- Inside the chat pane the tints need different values to stay readable. Use the `.cmp` and `.c-path` overrides in the mock-up's CSS.
+- Answer components use `--chat-topic-*` instead, because light text has to stay readable where two of them overlap. Amber on amber is the lightest overlap, so a reading path has its own amber.
+
+| Token | On the light page | On the dark page |
+|---|---|---|
+| `--chat-topic-blue` | `rgb(18 124 222 / .49)` | the same |
+| `--chat-topic-amber` | `rgb(204 122 0 / .5)` | `rgb(186 111 0 / .5)` |
+| `--chat-topic-amber-path` | `rgb(188 115 0 / .55)` | `rgb(186 111 0 / .5)` |
+| `--chat-topic-pink` | `rgb(214 46 96 / .5)` | the same |
+| `--chat-topic-green` | `rgb(0 146 104 / .53)` | the same |
+
 - The category-to-colour mapping lives in `src/lib/utils/note-panes.ts` (`topicTint()`). An unknown or missing category uses blue.
 - Tints are translucent on purpose: an overlap must look like two sheets of glass.
 
@@ -222,6 +231,11 @@ At most one per answer, and none for most answers. The model picks it by sending
 | Steps | A note lists a process. Step through with buttons, numbers or arrow keys |
 
 Reasons in a reading path and point names in Compare are the model's words, so they are set in sans. Quotes are the author's, so they are serif.
+
+- **All:** they appear once the answer is complete, open once, and don't move the text above them or take the focus. If something is missing or broken, the whole component is left out.
+- **Compare:** the two notes overlap in the middle, and the points sit in the overlap. This is the one overlap that doesn't mean a link: it stands for the question both notes speak to. There is always room for the longest quote, so choosing a point moves nothing. A single point is plain text, not a button.
+- **Reading path:** each note overlaps the next only if they link, with the linking words in the overlap. Otherwise there is a 4px gap. A tick marks a note as read, and the line below says how many minutes are left and what is next.
+- **Passage:** the quote, its note and section, a button to read it in place, and one that shows the paragraphs around it.
 
 ---
 

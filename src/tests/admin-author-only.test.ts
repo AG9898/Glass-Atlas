@@ -171,7 +171,7 @@ describe('the sender GitHub names in the callback', () => {
   it('is refused when it is not GitHub', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { jar, callback } = await signInAs(Number(AUTHOR_GITHUB_ID), 'author', 'https://example.com');
-    expect(callback.location).toContain('/auth/error');
+    expect(callback.location).toBe(`${ORIGIN}/signin?error=Configuration`);
     expect(jar.has(SESSION_COOKIE)).toBe(false);
   });
 

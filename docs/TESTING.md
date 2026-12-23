@@ -59,7 +59,7 @@ There is no default Playwright, Cypress, or browser automation suite in this pro
 | Notes list | `/notes` filters, rows and pictures | `load()` is unit-tested (see the inventory). In a browser, check search, topic and order together, then reload, back and forward; the same with scripts off, and choices made before scripts load; none, one and fifty notes; and that linked panes move once, when a row is first seen, and not again after a filter |
 | Notes map | `/notes#map`, `PaneMap.svelte` | In a browser: `#map` directly, reload, back and forward keep the chosen note; every overlap shows its sentence and the link lands on the right heading; a note with no links and one with more than four; phone order; the same with scripts off. To check that text fits, mount `PaneMap.svelte` from the dev server for every set of two to five published notes at 390 and 1440 wide and measure each title and phrase against its box, not a sample |
 | Homepage streamed data | `src/routes/+page.server.ts` (`landing` promise), `src/routes/+page.svelte` | No component-level browser automation in v1; verify via the CDP technique below that the raw SSR response contains the `.stat-skeleton` pending markup and omits `data-motion="stat"` (proving `{:then}` isn't in the synchronous output), then that a follow-up `Runtime.evaluate` after load shows real stat values, zero leftover skeleton nodes. Also open a note from the bottom of the list and go back: the page must return to the same place |
-| How-it-works route | `/how-it-works` page | Smoke-test route load/render boundaries if server data is added; otherwise rely on lint/check plus manual visual review |
+| How it works, sign in, error page | `src/routes/how-it-works/`, `src/routes/signin/`, `src/routes/+error.svelte` | Render them with `render` from `svelte/server`; assert the skip-link target, links, the fields sign-in sends, and that no error message or model name is shown. For a real 500, start the dev server with `DATABASE_URL` set to a host that doesn't exist and open `/notes` |
 | Auth guard | SvelteKit hooks or route guards for `/admin` | Assert unauthenticated requests receive a redirect (302) or 401 response, including nested admin pages such as `/admin/notes/[slug]/preview` |
 | Rate limit logic | Chat quota utility (anonymous session cookie-based) | Pass mock session token/hash and mock store; test threshold, reset window, and cookie-missing behavior in isolation |
 
@@ -70,7 +70,7 @@ There is no default Playwright, Cypress, or browser automation suite in this pro
 - Load testing or stress testing
 - Real OpenRouter API calls — always mocked in tests
 - Real Neon PostgreSQL calls — always mocked or replaced with in-memory fixtures
-- Svelte component rendering tests (no `@testing-library/svelte` in v1)
+- Interactive Svelte component tests (no `@testing-library/svelte` in v1). A page's first HTML can be tested with `render` from `svelte/server`, as in `text-pages.test.ts`
 
 If a gap above becomes critical, revisit before adding the dependency — don't add test tooling speculatively.
 
@@ -109,7 +109,7 @@ There is no browser test suite in the repo. Drive the installed Chrome from your
 - **Chat.** Intercept `/api/chat` in the browser and return a made-up stream. It costs no model requests and doesn't count against the visitor limit. Check expanding, every way of closing, and leaving by a link and by the Back button while expanded and mid-animation. `<html>` must have no leftover `overflow` or `padding-right`.
 - **Signed in and signed out.** `AUTH_BYPASS=TRUE` in `.env.local` signs you in under `npm run dev`. Start it with `AUTH_BYPASS=FALSE npm run dev` to see the signed-out site, and check both: the header is wider when signed in.
 - **Contents.** Click every link and check that the heading lands and its link is marked, including short sections at the end, repeated headings and a contents list longer than the window. Then scroll from top to bottom: every section should be marked in order.
-- **`/signin`** submits itself to GitHub on load. Use `/signin?error=1` to look at the page.
+- **`/signin`** submits itself to GitHub on load. Use `/signin?error=1` to look at the page with its failed message; for the normal state, replace `HTMLFormElement.prototype.requestSubmit` before the page loads.
 - **Data.** A gitignored `.env.local` may hold a working `DATABASE_URL`, and it points at production. Page loads only read. For edge cases that today's notes don't cover, return fixtures from the read helpers in `src/lib/server/db/notes.ts`. The safest way leaves the repo alone: a Vite config outside it, with a small plugin that swaps those functions as the file loads (`vite dev --config <path>`). If you edit the file instead, revert before committing. Never leave a debug hook, fixture or temporary route in the tree.
 
 ---
@@ -139,6 +139,7 @@ This table starts empty and is filled in as test files are added to the project.
 | `src/routes/home/home.test.ts` | `src/routes/home/+server.ts` | Permanent redirect to `/`, query string kept, and no redirect to another site from the query |
 | `src/routes/node-view/node-view.test.ts` | `src/routes/node-view/+server.ts` | Permanent redirect to `/notes#map`, with the query string kept in front of the hash |
 | `src/tests/auth-redirect.test.ts` | `src/hooks.server.ts`, `src/routes/signin/+page.server.ts` | Canonical www-to-apex redirect with path/query preservation, Railway/local exemptions, protocol-relative open-redirect containment, and security headers on the 308; `buildSigninRedirectUrl` pure helper; sign-in load callbackUrl defaults and pass-through |
+| `src/tests/text-pages.test.ts` | `/how-it-works`, `/signin`, `+error.svelte` | Server-rendered HTML: one `<main id="main">` each; 404, missing note and failure texts with their links; the error's own message never shown; `redirectTo` passed through and the failed sign-in message; How it works names no model, limit or storage time |
 | `src/tests/server-start.test.ts` | `src/hooks.server.ts` | Expired chat messages are deleted once at server start, without waiting, and only when a database is configured |
 | `src/tests/api-admin-notes-review.test.ts` | `src/routes/api/admin/notes/review/+server.ts` | Auth guard (401), payload validation (400 for missing/invalid fields), SSE success path, upstream 429/503 pass-through, and service-error handling (502/503) |
 | `src/lib/utils/note-review.test.ts` | `src/lib/utils/note-review.ts` | Review trigger payload POST shape, stream callback transitions (`onStart`/`onChunk`/`onComplete`), and explicit upstream 429/503 error handling |

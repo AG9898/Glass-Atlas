@@ -2899,7 +2899,7 @@
       "id": "PUBLIC-08D",
       "title": "How it works, sign in and error pages",
       "description": "Restyle /how-it-works and /signin to the new design and add a site-wide error page for missing pages and failures. Bring the How it works text up to date with the redesign, in the first person and in plain words. Do not change the sign-in logic, callback handling or auth configuration. No limits or privacy detail on How it works.",
-      "status": "todo",
+      "status": "done",
       "priority": "medium",
       "group_id": "PUBLIC",
       "depends_on": [

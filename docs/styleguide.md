@@ -257,8 +257,10 @@ Reasons in a reading path and point names in Compare are the model's words, so t
 ### Ask (`/ask`), How it works, Sign in, Not found
 
 - Ask: section 4.
-- How it works: single reading column with the site's type and rules. Explains notes, chat, stack and architecture. No limits or privacy detail.
-- Sign in and Not found: short, plain, same header and footer. Not found offers the question box and a link to Notes.
+- How it works, Sign in and the error page share `.ga-text-page` (`src/app.css`): one column as wide as a note's body, a heading of `clamp(40px, 5vw, 64px)`, no panes.
+- How it works: serif, because it is the author speaking. Explains notes, chat, stack and architecture. The stack is a list with 1px rules. No limits or privacy detail.
+- Sign in: one sentence on who it is for, and the GitHub button. A failed sign-in says so in `--color-error` above the button.
+- Error page: what happened in plain words, then buttons. Not found links to Notes and the chat; the question box joins it once the new chat pane exists (`CHAT-10A`). A failure offers Try again and Notes.
 
 ### Admin (`/admin/**`)
 

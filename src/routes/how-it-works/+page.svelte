@@ -1,369 +1,166 @@
-<script lang="ts">
-</script>
-
 <svelte:head>
-  <title>How It Works | Glass Atlas</title>
+  <title>How this site works | Glass Atlas</title>
   <meta
     name="description"
-    content="How Glass Atlas works: the note-grounded chat, the stack, and the high-level architecture behind the site."
+    content="How Glass Atlas works: how the notes link, how the chat answers from them, and what the site is built with."
   />
 </svelte:head>
 
-<main id="main" tabindex="-1" class="hiw-shell" aria-labelledby="hiw-title">
-  <header class="hiw-header">
-    <p class="eyebrow">Colophon</p>
-    <h1 id="hiw-title">How this site works.</h1>
-    <p class="hiw-lede">
-      Glass Atlas is an editorial notebook, not a product demo. Every note is written by hand, and
-      the chat on the homepage answers only from what has actually been published here. This page
-      explains both in plain terms, then goes one layer deeper for anyone curious about the stack
-      underneath.
-    </p>
-  </header>
+<main id="main" tabindex="-1" class="ga-text-page">
+  <h1>How this site works</h1>
+  <p>
+    Glass Atlas is where I publish my notes on building software. You can read them, or ask the chat, which answers
+    from them.
+  </p>
 
-  <section class="hiw-section" aria-labelledby="hiw-notes-title">
-    <h2 id="hiw-notes-title">The notes</h2>
-    <p>
-      Each note is a piece of structured writing — a concept, a workflow, a decision, a piece of
-      practice. Notes carry a category and tags, can link to one another the way a personal wiki
-      does, and are organized for browsing and for search on the
-      <a href="/notes">notes index</a>.
-    </p>
-  </section>
+  <h2>The notes</h2>
+  <p>
+    Each note is about one thing, such as an idea, a decision or a way of working. Where it leads to another note, I
+    put the link inside a sentence, so the sentence says how the two are related.
+  </p>
+  <p>
+    On the site, a note is a pane of coloured glass, and the colour goes with its topic. Panes overlap only when one
+    note links to the other. Every note page shows the notes it links with and the sentence behind each link, and
+    the <a href="/notes#map">notes map</a> lets you move from note to note that way. Some pages also list similar
+    notes. The site picks those by comparing the text, so they aren’t links I made.
+  </p>
+  <p>
+    I write in Markdown. I can also have an AI agent interview me and turn my answers into a draft, but it can’t
+    publish anything. I do that myself.
+  </p>
 
-  <section class="hiw-section" aria-labelledby="hiw-chat-title">
-    <h2 id="hiw-chat-title">The chat</h2>
-    <p>
-      The chat on the homepage is grounded retrieval, not a general-purpose assistant. A question
-      is compared against the published notes using semantic search, the most relevant excerpts are
-      assembled into context, and the answer is built from that context. When the notes don't cover
-      a question well, the chat says so plainly instead of guessing — it will not answer from
-      general knowledge outside what's been published here. Every grounded answer links back to the
-      notes it drew from, so the source is always checkable.
-    </p>
-  </section>
+  <h2>The chat</h2>
+  <p>
+    The chat talks like me, but it’s an AI model, and my published notes are all it gets to answer from. When you ask
+    something, the site looks for the parts of my notes that come closest to your question and sends them to the
+    model along with it. The model is told to answer from those parts and nothing else it knows.
+  </p>
+  <p>
+    An answer based on my notes has a Sources button, which shows the notes the model was given and a few lines from
+    each. If no note covers your question, the chat says so and points you to the closest ones, if there are any. You
+    can also ask a follow-up, because the last few messages go to the model too.
+  </p>
+  <p>It can still get things wrong. If an answer and a note disagree, go with the note.</p>
 
-  <section class="hiw-section" aria-labelledby="hiw-stack-title">
-    <h2 id="hiw-stack-title">The stack</h2>
-    <p>A high-level look at what the site is built with, for anyone who wants the technical version.</p>
+  <h2>From a saved note to an answer</h2>
+  <ol>
+    <li>
+      When I save a note, the site splits it into parts and turns each part into a list of numbers that stands for its
+      meaning. Those are called embeddings, and they’re stored in the database with the note.
+    </li>
+    <li>
+      When you ask a question, it’s turned into numbers the same way. The database finds the parts with the closest
+      meaning, and a second search looks for your words in titles, topics and tags.
+    </li>
+    <li>The best matches go to the model with your question, and you see the answer while it’s being written.</li>
+  </ol>
+  <p>
+    A few questions skip the search. If you ask which note is newest or how many there are, the model gets a list of
+    published notes instead. The suggested question, “How does this site work?”, gets a reply written in advance.
+  </p>
 
-    <div class="blueprint-panel">
-      <div class="blueprint-panel__header">
-        <span class="blueprint-panel__label">Stack</span>
-      </div>
-      <div class="blueprint-panel__body">
-        <dl class="stack-list">
-          <div class="stack-row">
-            <dt>App framework</dt>
-            <dd>SvelteKit + Svelte 5 (runes), TypeScript</dd>
-          </div>
-          <div class="stack-row">
-            <dt>Styling</dt>
-            <dd>Tailwind CSS v4, a small custom design token system, Bits UI for accessible primitives</dd>
-          </div>
-          <div class="stack-row">
-            <dt>Database</dt>
-            <dd>Neon PostgreSQL with the pgvector extension, accessed through Drizzle ORM</dd>
-          </div>
-          <div class="stack-row">
-            <dt>Language model</dt>
-            <dd>OpenRouter for chat completions and embeddings</dd>
-          </div>
-          <div class="stack-row">
-            <dt>Authoring</dt>
-            <dd>A protected admin editor (GitHub OAuth via Auth.js) plus an optional local, agent-assisted drafting workflow</dd>
-          </div>
-          <div class="stack-row">
-            <dt>Hosting</dt>
-            <dd>Railway, auto-deployed from the main branch</dd>
-          </div>
-        </dl>
-      </div>
+  <h2>What it’s built with</h2>
+  <dl>
+    <div>
+      <dt>Site</dt>
+      <dd>SvelteKit and Svelte 5, in TypeScript</dd>
     </div>
-  </section>
-
-  <section class="hiw-section" aria-labelledby="hiw-architecture-title">
-    <h2 id="hiw-architecture-title">How the pieces fit</h2>
-
-    <div class="blueprint-panel">
-      <div class="blueprint-panel__header">
-        <span class="blueprint-panel__label">Architecture</span>
-      </div>
-      <div class="blueprint-panel__body">
-        <ol class="arch-steps">
-          <li>
-            <span class="arch-step-num">01</span>
-            <div>
-              <p class="arch-step-title">Writing a note</p>
-              <p>
-                A note is written in Markdown, either in the admin editor or through the local
-                authoring workflow. On save, an embedding is generated for the note and stored
-                alongside it so it can be found by meaning, not just by keyword.
-              </p>
-            </div>
-          </li>
-          <li>
-            <span class="arch-step-num">02</span>
-            <div>
-              <p class="arch-step-title">Reading a note</p>
-              <p>
-                Published notes render as ordinary pages, with the notes they link with and a few
-                similar ones. The <a href="/notes#map">notes map</a> shows how any note links with
-                the others, and the sentence that makes each link.
-              </p>
-            </div>
-          </li>
-          <li>
-            <span class="arch-step-num">03</span>
-            <div>
-              <p class="arch-step-title">Asking the chat</p>
-              <p>
-                A question is embedded and compared against note content, the closest matches are
-                assembled into a compact context, and the language model answers from that context
-                — streamed back token by token — with links to the notes it used.
-              </p>
-            </div>
-          </li>
-        </ol>
-      </div>
+    <div>
+      <dt>Styling</dt>
+      <dd>Tailwind CSS, and Bits UI for dialogs and menus</dd>
     </div>
-  </section>
+    <div>
+      <dt>Database</dt>
+      <dd>Postgres on Neon, with pgvector for the embeddings and Drizzle for the queries</dd>
+    </div>
+    <div>
+      <dt>Chat</dt>
+      <dd>Free models through OpenRouter, with a second one to fall back on. OpenRouter makes the embeddings too</dd>
+    </div>
+    <div>
+      <dt>Editor</dt>
+      <dd>Part of this site, behind a GitHub sign-in through Auth.js</dd>
+    </div>
+    <div>
+      <dt>Hosting</dt>
+      <dd>Railway, which puts every change to the main branch live</dd>
+    </div>
+  </dl>
 
-  <footer class="hiw-footer">
-    <p>
-      Curious what's actually been written? Start at the
-      <a href="/notes">notes index</a>
-      or just <a href="/">ask the chat</a> a question.
-    </p>
-  </footer>
+  <p class="next">Now try it: <a href="/notes">read the notes</a> or <a href="/">ask the chat</a>.</p>
 </main>
 
 <style>
-  .hiw-shell {
-    width: min(100%, 900px);
-    margin: 0 auto;
-    padding: 4rem 3rem 6rem;
-  }
-
-  .hiw-header {
-    border-top: var(--line-strong) solid var(--color-line-3);
-    border-bottom: var(--line-std) solid var(--color-line-3);
-    padding: 2rem 0 2.5rem;
-    margin-bottom: 3rem;
-  }
-
-  .eyebrow {
-    margin: 0 0 0.75rem;
-    color: var(--color-text-muted);
-    font-family: var(--site);
-    font-size: 0.72rem;
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-  }
-
-  h1 {
-    margin: 0 0 1.25rem;
-    color: var(--color-text-strong);
+  /* The author's own words, set like a note's body */
+  main {
     font-family: var(--his);
-    font-size: clamp(2.25rem, 6vw, 3.75rem);
-    font-weight: 700;
-    letter-spacing: -0.03em;
-    line-height: 0.98;
-  }
-
-  .hiw-lede {
-    margin: 0;
-    max-width: 60ch;
-    color: var(--color-text);
-    font-family: var(--his);
-    font-size: 1.2rem;
-    line-height: 1.65;
-  }
-
-  .hiw-section {
-    padding: 2.5rem 0;
-    border-bottom: var(--line-thin) solid var(--color-line-1);
-  }
-
-  .hiw-section:last-of-type {
-    border-bottom: none;
+    line-height: 1.66;
   }
 
   h2 {
-    margin: 0 0 1rem;
-    color: var(--color-text-strong);
-    font-family: var(--his);
-    font-size: clamp(1.5rem, 3vw, 2rem);
-    font-weight: 600;
-    letter-spacing: -0.01em;
+    margin: 58px 0 20px;
+    font-size: 33px;
+    line-height: 1.12;
   }
 
-  .hiw-section p {
-    margin: 0 0 1rem;
-    max-width: 68ch;
-    color: var(--color-text);
-    font-family: var(--his);
-    font-size: 1.05rem;
-    line-height: 1.7;
-  }
-
-  .hiw-section p:last-child {
-    margin-bottom: 0;
-  }
-
-  .hiw-section a {
-    color: var(--color-accent-700);
-    text-decoration: underline;
-  }
-
-  /* Blueprint technical panel recipe: 2px border, uppercase header strip,
-     tonal surface, 1px internal rules (see .ga-code-block in app.css for the
-     same recipe applied to code fences). */
-  .blueprint-panel {
-    margin-top: 1.5rem;
-    border: var(--line-std) solid var(--color-line-3);
-    background: var(--color-surface-2);
-  }
-
-  .blueprint-panel__header {
-    padding: 0.6rem 1rem;
-    border-bottom: var(--line-thin) solid var(--color-line-2);
-  }
-
-  .blueprint-panel__label {
-    color: var(--color-text-muted);
-    font-family: var(--site);
-    font-size: 0.68rem;
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-  }
-
-  .blueprint-panel__body {
-    padding: 1.25rem 1.5rem 1.5rem;
-  }
-
-  .stack-list {
-    margin: 0;
-    display: grid;
-    gap: 0.9rem;
-  }
-
-  .stack-row {
-    display: grid;
-    grid-template-columns: minmax(0, 9rem) 1fr;
-    gap: 1rem;
-    padding-bottom: 0.9rem;
-    border-bottom: var(--line-thin) solid var(--color-line-1);
-  }
-
-  .stack-row:last-child {
-    padding-bottom: 0;
-    border-bottom: none;
-  }
-
-  .stack-row dt {
-    color: var(--color-text-muted);
-    font-family: var(--site);
-    font-size: 0.7rem;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-  }
-
-  .stack-row dd {
-    margin: 0;
-    color: var(--color-text);
-    font-family: var(--his);
-    font-size: 0.98rem;
-    line-height: 1.55;
-  }
-
-  .arch-steps {
-    margin: 0;
+  ol {
+    margin: 0 0 1.15em;
     padding: 0;
     list-style: none;
+  }
+
+  li {
+    position: relative;
+    margin-bottom: 0.42em;
+    padding-left: 34px;
+  }
+
+  li::before {
+    content: counter(list-item);
+    position: absolute;
+    left: 0;
+    font: 600 16px/1.95 var(--site);
+  }
+
+  dl {
+    margin: 0;
+    line-height: 1.45;
+  }
+
+  dl div {
     display: grid;
-    gap: 1.25rem;
+    grid-template-columns: 112px minmax(0, 1fr);
+    gap: 0 24px;
+    padding: 14px 0 16px;
+    border-top: 1px solid var(--line);
   }
 
-  .arch-steps li {
-    display: grid;
-    grid-template-columns: 2.5rem 1fr;
-    gap: 1rem;
-    padding-bottom: 1.25rem;
-    border-bottom: var(--line-thin) solid var(--color-line-1);
+  dt {
+    font: 600 17px/1.62 var(--site);
   }
 
-  .arch-steps li:last-child {
-    padding-bottom: 0;
-    border-bottom: none;
-  }
-
-  .arch-step-num {
-    color: var(--color-text-muted);
-    font-family: var(--site);
-    font-size: 0.85rem;
-    font-weight: 600;
-    letter-spacing: 0.05em;
-  }
-
-  .arch-step-title {
-    margin: 0 0 0.35rem;
-    color: var(--color-text-strong);
-    font-family: var(--site);
-    font-size: 0.95rem;
-    font-weight: 600;
-  }
-
-  .arch-steps p {
-    margin: 0;
-    color: var(--color-text);
-    font-family: var(--his);
-    font-size: 0.98rem;
-    line-height: 1.6;
-  }
-
-  .arch-steps p:last-child {
+  dd {
     margin: 0;
   }
 
-  .arch-steps div p:first-child {
-    margin-bottom: 0.35rem;
+  main .next {
+    margin: 58px 0 0;
   }
 
-  .hiw-footer {
-    margin-top: 1rem;
-    padding-top: 2rem;
-    border-top: var(--line-std) solid var(--color-line-3);
-  }
-
-  .hiw-footer p {
-    margin: 0;
-    color: var(--color-text-muted);
-    font-family: var(--site);
-    font-size: 0.85rem;
-  }
-
-  .hiw-footer a {
-    color: var(--color-accent-700);
-    text-decoration: underline;
-  }
-
-  @media (max-width: 700px) {
-    .hiw-shell {
-      padding: 3rem 1.25rem 5rem;
+  @media (max-width: 899px) {
+    h2 {
+      margin-top: 46px;
+      font-size: 28px;
     }
 
-    .stack-row {
-      grid-template-columns: 1fr;
-      gap: 0.35rem;
+    main .next {
+      margin-top: 46px;
     }
+  }
 
-    .arch-steps li {
-      grid-template-columns: 1fr;
-      gap: 0.5rem;
+  @media (max-width: 479px) {
+    dl div {
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 </style>

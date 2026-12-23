@@ -502,6 +502,48 @@ select {
     flex-shrink: 0;
   }
 
+  /* --- Pages that are only text: How it works, sign in and the error page ---
+     One column, as wide as a note's body. */
+
+  .ga-text-page {
+    max-width: calc(640px + 2 * var(--gut));
+    margin: 0 auto;
+    padding: 48px var(--gut) 0;
+    font-size: 19px;
+    overflow-wrap: break-word;
+  }
+
+  .ga-text-page h1 {
+    margin: 0 0 24px;
+    font-size: clamp(40px, 5vw, 64px);
+    line-height: 1.02;
+    letter-spacing: -0.03em;
+  }
+
+  .ga-text-page p {
+    margin: 0 0 1.15em;
+    text-wrap: pretty;
+  }
+
+  .ga-text-page p a {
+    color: inherit;
+    text-decoration: underline;
+  }
+
+  .ga-text-page__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 30px;
+  }
+
+  @media (max-width: 899px) {
+    .ga-text-page {
+      padding-top: 28px;
+      font-size: 18px;
+    }
+  }
+
   /* --- Code blocks in a note ---
      The HTML comes from `src/lib/server/markdown.ts` (rehypeWrapCodeBlocks), so these
      classes must stay global. NoteDetail.svelte makes the Copy and Wrap buttons work. */

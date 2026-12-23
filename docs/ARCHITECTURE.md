@@ -167,8 +167,8 @@ The sequence below describes the retrieval orchestration as shipped through CHAT
      + [recent conversation as earlier turns — context, never evidence]
      + [last message: the open note's name, retrieved note evidence to paraphrase/synthesize (publication
        date, chunks with section headings, lexical-only notes with takeaway, numbered lists, and the ids of
-       everything a component can show), then the question]
-9. API route calls OpenRouter with the primary free chat model (`nvidia/nemotron-3-ultra-550b-a55b:free` by default, overrideable via `OPENROUTER_MODEL`) and `stream: true`; the adapter retries once through `OPENROUTER_FALLBACK_MODEL` (`openrouter/free` by default) for rate limits, temporary provider failures, timeouts, in-band SSE `error` events, zero-visible-content stream completions, stalled streams (no data for 15s), and no readable text within 30s of the request. The notes that were found are sent to the visitor before this request
+       everything a component can show), then the quoted question and a short reminder]
+9. API route calls OpenRouter with the primary free chat model (`nvidia/nemotron-3-ultra-550b-a55b:free` by default, overrideable via `OPENROUTER_MODEL`) and `stream: true`; the adapter retries once through `OPENROUTER_FALLBACK_MODEL` (`openrouter/free` by default) for rate limits, temporary provider failures, timeouts, in-band SSE `error` events, zero-visible-content stream completions, stalled streams (no data for 15s), and no readable text within 30s of the request. For the default model the request also has `reasoning: { effort: 'none' }`; see [Thinking](#the-stream). The notes that were found are sent to the visitor before this request
 10. OpenRouter streams tokens → the adapter forwards only visible `delta.content` SSE chunks (reasoning fields are ignored) → API route holds back the model's block, checks the links, and sends the text on. If both models fail, or nothing readable comes, the stream ends with an `error` event. Retrieval failures return a `503`: embedding the query also calls OpenRouter, so a rejected key or an outage surfaces there first. The client has fixed words for both and never shows the response body.
 11. Frontend renders tokens as they arrive
 12. Before starting the stream, API route calls `recordCitations(citedSlugs)` to insert
@@ -216,6 +216,7 @@ An answer is a series of `data:` events, in this order:
 | First text, counted from sending the request | 30 seconds | No |
 | Next text, once an answer has started | 30 seconds | Only on readable text or part of the block |
 
+- **Thinking:** the default model thinks at its highest effort unless told not to, which visitors would only see as a wait: with it on, it had written nothing to read after 150 seconds. So the request turns it off, for that model alone. OpenRouter answers `400` when a model that must think is told not to, a `400` isn't retried, and the fallback router can pick such a model.
 - **What passes for text:** only what the visitor could read. Keep-alive lines, hidden reasoning, white space, the block and an unfinished link don't count. The route says so through `isReadable`, with the same checks that the text goes through later.
 - **When a limit passes** before the first text, the request is cancelled and the fallback model is asked once. If the fallback runs out of time too, the reply is the one described above for when both models fail.
 - **Longest wait:** 60 seconds from the first model request, 30 for each model. Counting the message, loading the conversation and searching the notes come before that and have no limit of their own.
@@ -328,7 +329,7 @@ Everything is in `src/lib/components/chat/`, in layers that don't know the ones 
 
 An answer can come with one of six components. The model only picks: it never writes quotes, titles, dates or links. `POST /api/chat` checks its choice, fills it in and sends it. The filled-in result is saved with the answer, so a later note edit can't break an open conversation.
 
-`COMPONENT_PROMPT` in `personality.ts` says which kind of question gets which component, and that most get none. It is in the system message of high, borderline and catalog answers. `COMPONENT_REMINDER` repeats that choice next to the question, where the model acts on it. After its answer the model adds one block, with `component` null when there is none:
+`COMPONENT_PROMPT` in `personality.ts` says which kind of question gets which component, and that most get none. It is in the system message of high, borderline and catalog answers. `ANSWER_REMINDER` repeats that choice, and the rules that were missed most, right after the question at the very end of the message. The model answers without thinking first, so it acts on what it read last. The question is sent as a quoted JSON string, so it can't pass for the reminder. After its answer the model adds one block, with `component` null when there is none:
 
 ```
 <<<atlas

@@ -32,7 +32,8 @@ const DEFAULT_PROXY_PORT = 5192;
 const DEFAULT_MAX_MODEL_REQUESTS = 40;
 /** One question can take the first model and then the second. */
 const MODEL_REQUESTS_PER_QUESTION = 2;
-const LIVE_REQUEST_TIMEOUT_MS = 120_000;
+/** Longer than the site itself waits. A slow model can take over two minutes to finish an answer. */
+const LIVE_REQUEST_TIMEOUT_MS = 240_000;
 /** Shared word runs at/above this length count as copying. */
 const QUOTE_COPY_FLAG_RUN_WORDS = 12;
 

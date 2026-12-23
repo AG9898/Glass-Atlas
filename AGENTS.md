@@ -585,3 +585,6 @@ With `<script lang="ts" generics="T">`, `npm run check` passes but `npm run lint
 
 ### 2026-12-23 — A full-page screenshot can restart CSS transitions
 Playwright's `fullPage: true` starts the slide of home's used notes again, so the picture catches them clipped, as if they had never moved. An ordinary resize doesn't. For such a picture, set the viewport to the page's full height and take a normal screenshot, or emulate reduced motion, and check `getComputedStyle().clipPath` before believing it.
+
+### 2026-12-23 — The default chat model thinks at its highest effort unless told not to
+That is invisible to visitors except as a wait of minutes on a slow day, so `openrouter.ts` turns it off for that model only. Without it the model mostly follows what it read last: put a rule that live answers break in `ANSWER_REMINDER`, which ends the message, not only in the system prompt. When changing the default model, read `reasoning` in OpenRouter's public model list first.

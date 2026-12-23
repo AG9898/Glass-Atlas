@@ -28,6 +28,25 @@ Tracks open questions and resolved design decisions for Glass Atlas.
 
 ## Resolved Decisions
 
+### RESOLVED-35 — The Chat Model Answers Without Thinking First
+
+**Resolved:** 2026-12-23
+**Decision:** Requests to Nemotron 3 Ultra turn its hidden thinking off. The limits of 30 seconds for the first text and 60 for both models stay.
+**Why:** The model thinks at its highest effort by default. The site's real prompt was sent five times in turn, for "I'm new to working with coding agents. Where should I start?":
+
+| Thinking | First hidden text | First readable text | Finished |
+|---|---|---|---|
+| Off | none | 4.4 s | 95.6 s |
+| Off | none | 8.4 s | 50.9 s |
+| Default (high) | 37.0 s | none after 150 s | stopped at 150 s |
+| Default (high) | 68.0 s | none after 150 s | stopped at 150 s |
+| Medium | 41.8 s | 121.0 s | stopped at 150 s |
+
+The free service was slow that evening, at about 7 tokens a second. On a fast day the default took 2.5 to 17.8 seconds, so thinking is what makes a slow day unusable.
+**Consequences:** Without thinking, the model misses rules that it read long before the question, so a short reminder now ends the message. It doesn't cure a slow day: some questions still passed 30 seconds and went to the fallback.
+**Alternatives rejected:** Medium effort was still four times over the limit. A shorter first limit would have thrown away answers that began after 21 to 29 seconds. Sending the setting to the fallback router too was rejected because OpenRouter refuses it for models that must think.
+**Affects:** `src/lib/server/ai/openrouter.ts`, `src/lib/server/personality.ts`, docs/ARCHITECTURE.md, docs/CONVENTIONS.md
+
 ### RESOLVED-34 — Graphite Chat Pane in Dark Mode
 
 **Resolved:** 2026-12-23

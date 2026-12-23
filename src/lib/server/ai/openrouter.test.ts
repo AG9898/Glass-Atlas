@@ -13,6 +13,7 @@ vi.mock('$env/dynamic/private', () => ({
 
 import {
   DEFAULT_OPENROUTER_FIRST_TEXT_TIMEOUT_MS,
+  DEFAULT_OPENROUTER_MODEL,
   DEFAULT_OPENROUTER_NEXT_TEXT_TIMEOUT_MS,
   DEFAULT_OPENROUTER_STREAM_STALL_TIMEOUT_MS,
   DEFAULT_OPENROUTER_TIMEOUT_MS,
@@ -200,6 +201,29 @@ describe('streamChatCompletion', () => {
       model: 'nvidia/nemotron-3-ultra-550b-a55b:free',
     });
     expect(getRequestBody(fetchMock, 1)).toMatchObject({ model: 'openrouter/free' });
+  });
+
+  it('turns thinking off for the default model only, because others can refuse that', async () => {
+    const ask = async (primary: string, fallback: string) => {
+      envMock.OPENROUTER_MODEL = primary;
+      envMock.OPENROUTER_FALLBACK_MODEL = fallback;
+      const answer = makeSseStream([JSON.stringify({ choices: [{ delta: { content: 'hi' } }] }), '[DONE]']);
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce(new Response('rate limited', { status: 429 }))
+        .mockResolvedValueOnce(new Response(answer));
+      vi.stubGlobal('fetch', fetchMock);
+      await readStream(await streamChatCompletion([{ role: 'user', content: 'Hello' }]));
+      return [0, 1].map((call) => getRequestBody(fetchMock, call));
+    };
+
+    const [byDefault, fallback] = await ask('', '');
+    expect(byDefault).toMatchObject({ reasoning: { effort: 'none' } });
+    expect(fallback).not.toHaveProperty('reasoning');
+
+    const [chosen, defaultAsFallback] = await ask('test-model', DEFAULT_OPENROUTER_MODEL);
+    expect(chosen).not.toHaveProperty('reasoning');
+    expect(defaultAsFallback).toMatchObject({ reasoning: { effort: 'none' } });
   });
 
   it('uses the fallback model after a primary rate-limit response', async () => {

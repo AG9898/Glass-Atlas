@@ -436,7 +436,7 @@ export async function findSimilarNotes(embedding: number[], limit = 5) {
 - `chat.ts` imports and uses it. Never inline the personality string in `chat.ts` or any other file.
 - Chat answers use first-person author voice ("I", "my"), not third-person narration.
 - The default voice is relaxed, informal, friendly, and lightly playful. This style can be more conversational than terse KB prose, but it must never weaken grounding or cite unsupported facts.
-- `COMPONENT_PROMPT`, in the same file, tells the model which components it can pick. Its examples have to pass `readBlock()`, which `personality.test.ts` checks, so change the two together. A new component also needs its line in `COMPONENT_REMINDER`. It is not part of the not-covered prompt, which has nothing to show.
+- `COMPONENT_PROMPT`, in the same file, tells the model which components it can pick. Its examples have to pass `readBlock()`, which `personality.test.ts` checks, so change the two together. A new component also needs its line in `ANSWER_REMINDER`, the last thing in the message. Keep that one short, and add a rule to it only when a live answer broke the rule. It is not part of the not-covered prompt, which has nothing to show.
 - Answers link to notes inside sentences, as `[[slug|Title]]`. They don't end with a list of sources: the site shows those itself.
 
 ### Prompt Assembly (`src/lib/server/chat.ts`)
@@ -457,6 +457,7 @@ export async function findSimilarNotes(embedding: number[], limit = 5) {
 - All LLM calls go through `openrouter.ts`. Never call the OpenRouter API directly from `chat.ts` or route files.
 - The adapter exposes an OpenAI-compatible streaming chat-completions interface.
 - Chat uses `OPENROUTER_MODEL` (`nvidia/nemotron-3-ultra-550b-a55b:free` by default) as the primary free model and `OPENROUTER_FALLBACK_MODEL` (`openrouter/free` by default) as a last-resort free-router fallback for rate limits, temporary provider failures, timeouts, and answers without readable text. The fallback may emit `reasoning` fields; clients and stream parsers must keep ignoring anything except visible `delta.content` tokens and must not surface reasoning text.
+- Requests to the default model turn thinking off (`reasoning: { effort: 'none' }`). Don't send that to any other model without checking `reasoning.mandatory` in OpenRouter's public model list: a model that must think answers `400`. Never send it to `openrouter/free`, which can pick any model.
 - Every wait before the first text needs a limit that data can't restart. Keep-alive lines and reasoning restart the silence limit, so on its own it can hold a visitor for minutes. The limits and the longest wait are in [ARCHITECTURE.md](ARCHITECTURE.md#the-stream).
 - Once an answer has started, only readable text restarts the limit on the next text. A caller that ends early passes an `AbortSignal` or cancels the stream, and treats `StoppedError` as normal: not logged, no fallback.
 - A caller that holds back some of the model's text passes `isReadable` to `streamChatCompletion()`, built from the same checks. Otherwise the limit ends at text the visitor never sees.

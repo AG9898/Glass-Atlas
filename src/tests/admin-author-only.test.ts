@@ -9,6 +9,7 @@ import type { Handle, RequestEvent } from '@sveltejs/kit';
 import { isRedirect } from '@sveltejs/kit';
 import type { Session } from '@auth/core/types';
 import { encode } from '@auth/core/jwt';
+import authSource from '../auth.ts?raw';
 import { adminGuard, handle } from '../hooks.server';
 import { AUTHOR_GITHUB_ID, isAuthorAccount, isAuthorSession } from '$lib/server/auth/author';
 
@@ -99,7 +100,11 @@ async function send(
 }
 
 /** Goes through the whole GitHub sign-in as the account with this ID. */
-async function signInAs(githubId: number, login: string): Promise<{ jar: Jar; callback: Reply }> {
+async function signInAs(
+  githubId: number,
+  login: string,
+  iss = 'https://github.com/login/oauth',
+): Promise<{ jar: Jar; callback: Reply }> {
   const jar: Jar = new Map();
   vi.stubGlobal(
     'fetch',
@@ -128,7 +133,7 @@ async function signInAs(githubId: number, login: string): Promise<{ jar: Jar; ca
   const github = new URL(start.location ?? '');
   expect(github.origin).toBe('https://github.com');
 
-  const query = new URLSearchParams({ code: 'code' });
+  const query = new URLSearchParams({ code: 'code', iss });
   const state = github.searchParams.get('state');
   if (state) query.set('state', state);
   return { jar, callback: await send(handle, `/auth/callback/github?${query}`, jar) };
@@ -159,6 +164,21 @@ describe('signing in with GitHub', () => {
     expect(callback).toMatchObject({ status: 302, location: `${ORIGIN}/auth/error?error=AccessDenied` });
     expect(jar.has(SESSION_COOKIE)).toBe(false);
     expect((await send(handle, '/admin', jar)).reachedPage).toBe(false);
+  });
+});
+
+describe('the sender GitHub names in the callback', () => {
+  it('is refused when it is not GitHub', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { jar, callback } = await signInAs(Number(AUTHOR_GITHUB_ID), 'author', 'https://example.com');
+    expect(callback.location).toContain('/auth/error');
+    expect(jar.has(SESSION_COOKIE)).toBe(false);
+  });
+
+  // The installed copies of @auth/core differ, and the older one the built server
+  // loads has no default, so the setting must be ours.
+  it('is set in our own config', () => {
+    expect(authSource).toContain("issuer: 'https://github.com/login/oauth'");
   });
 });
 

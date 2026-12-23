@@ -1,6 +1,7 @@
 <script lang="ts">
   // The note page, shared by /notes/[slug] and the admin draft preview. What it shows is chosen in
   // src/lib/server/note-page.ts. The column on the right stays empty until PUBLIC-09C adds the chat.
+  import NoteHero from '$lib/components/NoteHero.svelte';
   import NotePane from '$lib/components/NotePane.svelte';
   import { topicTint } from '$lib/utils/note-panes';
   import { categoryLabel } from '$lib/utils/note-taxonomy';
@@ -38,8 +39,6 @@
 
   let { note, bodyHtml, repeatsTitle, contents, linked, similar }: Props = $props();
 
-  const LONG_TITLE = 70; // characters; a longer one is set smaller
-  const MAX_HANGING = 3; // the rest are only in the list after the body
   const dateFormat = new Intl.DateTimeFormat('en', { dateStyle: 'long', timeZone: 'UTC' });
 
   let body: HTMLElement;
@@ -162,32 +161,12 @@
 
 <main id="main" tabindex="-1" class="note-page">
   <article aria-labelledby="note-title">
-    <header class="hero" class:alone={linked.length === 0}>
-      <NotePane category={note.category} class="lead">
-        <div class="lead-text">
-          <h1 id="note-title" class:long={note.title.length > LONG_TITLE}>{note.title}</h1>
-          {#if note.takeaway}<p class="take">{note.takeaway}</p>{/if}
-          <p class="facts">
-            {@render date(note.publishedAt)}
-            <span>{note.minutes} minute read</span>
-            {#if note.category}
-              <a href="/notes?topic={note.category}">{categoryLabel(note.category)}</a>
-            {/if}
-            {#if note.series}<span>Part of {note.series}</span>{/if}
-          </p>
-        </div>
-      </NotePane>
-      {#if linked.length > 0}
-        <ul class="hang" aria-label="Linked notes">
-          {#each linked.slice(0, MAX_HANGING) as { slug, title, category, links } (slug)}
-            <NotePane tag="li" {category} class="hung">
-              <p class="words">{links[0].words}</p>
-              <a href="/notes/{slug}">{title}</a>
-            </NotePane>
-          {/each}
-        </ul>
-      {/if}
-    </header>
+    <NoteHero
+      note={{ ...note, publishedAt: note.publishedAt?.toISOString() ?? null }}
+      linked={linked.map((other) => ({ ...other, words: other.links[0].words }))}
+      tag="h1"
+      id="note-title"
+    />
 
     {#if note.image}
       <div class="cover">
@@ -308,7 +287,6 @@
     font-size: 16px;
   }
 
-  .facts a,
   .tags a,
   .body :global(a) {
     color: inherit;
@@ -323,93 +301,6 @@
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
-  }
-
-  /* --- The note's pane, with the notes it links with over its lower edge ---
-     Three shared rows: the note's text, the overlaps, and what sticks out below. The panes span
-     them, so an overlap is always exactly as tall as the words in it. */
-  .hero {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto auto;
-  }
-
-  .hero :global(.lead) {
-    grid-area: 1 / 1 / 3 / 2;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: subgrid;
-  }
-
-  .lead-text {
-    padding: 44px 64px 38px 48px;
-  }
-
-  h1 {
-    margin: 0;
-    font-size: clamp(40px, 5vw, 74px);
-    line-height: 1.02;
-    letter-spacing: -0.025em;
-    overflow-wrap: break-word;
-  }
-
-  h1.long {
-    font-size: clamp(30px, 3.6vw, 50px);
-    line-height: 1.08;
-  }
-
-  .take {
-    max-width: 34em;
-    margin: 18px 0 0;
-    font: 400 22px/1.42 var(--his);
-    overflow-wrap: break-word;
-    text-wrap: pretty;
-  }
-
-  .lead-text .facts {
-    margin-top: 18px;
-  }
-
-  .hang {
-    grid-area: 2 / 1 / 4 / 2;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    grid-template-rows: subgrid;
-    column-gap: 20px;
-    margin: 0 48px;
-  }
-
-  .hang :global(.hung) {
-    grid-row: 1 / 3;
-    display: grid;
-    grid-template-rows: subgrid;
-    overflow-wrap: break-word;
-  }
-
-  .words {
-    display: flex;
-    align-items: center;
-    min-height: 90px;
-    margin: 0;
-    padding: 10px 16px;
-    font: italic 500 17px/1.22 var(--his);
-  }
-
-  .words,
-  .hang a {
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-
-  .hang a {
-    padding: 14px 16px 20px;
-    color: inherit;
-    font: 700 20px/1.16 var(--his);
-    text-decoration: none;
-  }
-
-  .hang a:hover {
-    text-decoration: underline;
   }
 
   .cover {
@@ -897,59 +788,7 @@
     }
   }
 
-  /* On a phone the linked notes sit inside the note's pane and stick out on the right */
   @media (max-width: 899px) {
-    .hero {
-      grid-template-rows: auto auto 22px;
-    }
-
-    .hero :global(.lead) {
-      grid-row: 1 / 4;
-      margin-right: 28px;
-    }
-
-    .hero.alone :global(.lead) {
-      margin-right: 0;
-    }
-
-    .lead-text {
-      padding: 26px 20px 30px;
-    }
-
-    .hero.alone .lead-text {
-      padding-bottom: 8px;
-    }
-
-    .take {
-      margin-top: 14px;
-      font-size: 19px;
-    }
-
-    .hang {
-      grid-row: 2;
-      grid-template: none;
-      row-gap: 8px;
-      margin: 0 0 0 40px;
-    }
-
-    .hang :global(.hung) {
-      grid-row: auto;
-      display: flex;
-      flex-direction: column;
-    }
-
-    .hang a {
-      padding: 11px 44px 0 14px;
-      font-size: 18px;
-    }
-
-    .words {
-      order: 1;
-      min-height: 0;
-      padding: 2px 44px 12px 14px;
-      font-size: 16px;
-    }
-
     .cover {
       margin-top: 28px;
     }

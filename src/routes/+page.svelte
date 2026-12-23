@@ -1,60 +1,48 @@
+<script module lang="ts">
+  import type { HomePage } from '$lib/server/home-page';
+
+  // The last notes this browser tab got, so that Back finds the page as tall as it was. Set in the
+  // browser only: on the server every visitor would share it.
+  let remembered: HomePage | undefined;
+</script>
+
 <script lang="ts">
   import ChatPane from '$lib/components/chat/ChatPane.svelte';
-  import NoteCard from '$lib/components/NoteCard.svelte';
-  import { createPublicGsapContext } from '$lib/motion';
+  import LinkedPanes from '$lib/components/LinkedPanes.svelte';
+  import NoteColumns from '$lib/components/NoteColumns.svelte';
+  import NoteHero from '$lib/components/NoteHero.svelte';
+  import { chain } from '$lib/utils/note-panes';
+  import { dateInWords, latestDateInWords, numberWord } from '$lib/utils/note-text';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
-  let landingShell: HTMLElement | null = $state(null);
 
-  const numberFormatter = new Intl.NumberFormat('en-US');
-  const statSkeletonKeys = [0, 1, 2, 3];
+  let home = $state.raw(remembered);
+  let failed = $state(false);
 
-  function statItemsFor(stats: {
-    publishedNotes: number;
-    distinctTopics: number;
-    averageWordCount: number;
-    totalCitations: number;
-  }) {
-    return [
-      { label: 'Published Notes', value: numberFormatter.format(stats.publishedNotes) },
-      { label: 'Distinct Topics', value: numberFormatter.format(stats.distinctTopics) },
-      { label: 'Avg Words / Note', value: numberFormatter.format(stats.averageWordCount) },
-      { label: 'Citations Served', value: numberFormatter.format(stats.totalCitations) },
-    ];
-  }
-
-  // Stats stream in via `data.landing` (see +page.server.ts) instead of blocking the
-  // page shell, so their entrance can only run once they exist in the DOM: track
-  // resolution rather than firing on mount. The reveal only moves them: the text is
-  // already on screen, so fading it in would make it vanish and come back.
-  let landingResolved = $state(false);
-
+  // The notes come after the page itself (see +page.server.ts).
   $effect(() => {
-    landingResolved = false;
-    let cancelled = false;
-    void data.landing.then(() => {
-      if (!cancelled) landingResolved = true;
-    });
+    let isStale = false;
+    void data.home
+      .catch(() => null) // the connection broke off
+      .then((loaded) => {
+        if (isStale) return;
+        if (loaded) home = remembered = loaded;
+        failed = !loaded;
+      });
     return () => {
-      cancelled = true;
+      isStale = true;
     };
   });
 
-  $effect(() => {
-    const shell = landingShell;
-    if (!shell || !landingResolved) return;
-
-    const setup = createPublicGsapContext(shell, ({ gsap, canUseSpatialMotion }) => {
-      if (!canUseSpatialMotion) return;
-
-      gsap.from('[data-motion="stat"]', { y: 10, duration: 0.34, ease: 'power2.out', stagger: 0.05 });
-    });
-
-    return () => {
-      void setup.then((cleanup) => cleanup());
-    };
-  });
+  const latest = $derived(home?.latest ?? []);
+  const connections = $derived(home?.connections ?? []);
+  const inOrder = $derived(
+    chain(
+      latest.map(({ slug }) => slug),
+      connections,
+    ).flatMap((slug) => latest.find((note) => note.slug === slug) ?? []),
+  );
 </script>
 
 <svelte:head>
@@ -63,98 +51,78 @@
     name="description"
     content="Grounded engineering notes with live chat and the latest field entries from Glass Atlas."
   />
+  <!-- In another font the questions to try take more lines, and everything below them would jump -->
+  <link
+    rel="preload"
+    href="/fonts/radio-canada-big-latin-wght-normal.woff2"
+    as="font"
+    type="font/woff2"
+    crossorigin="anonymous"
+  />
 </svelte:head>
 
-<main id="main" tabindex="-1" class="landing-shell" aria-labelledby="landing-title" bind:this={landingShell}>
-  <h1 id="landing-title">Notes from a developer who would rather show his work.</h1>
-  <div id="chat"><ChatPane hideLabel /></div>
+<main id="main" tabindex="-1">
+  <h1>Notes from a developer who would rather show his work.</h1>
 
-  {#await data.landing}
-    <section class="stats stats--loading" aria-label="Site statistics" aria-busy="true">
-      {#each statSkeletonKeys as skeletonIndex (skeletonIndex)}
-        <article class="stat-item">
-          <p class="stat-value stat-skeleton" aria-hidden="true">&nbsp;</p>
-          <p class="stat-label stat-skeleton" aria-hidden="true">&nbsp;</p>
-        </article>
-      {/each}
-    </section>
+  <div id="chat">
+    <ChatPane hideLabel example={home ? home.example : failed ? null : 'loading'}>
+      {#snippet beside(used, isExample)}
+        <NoteColumns {latest} {connections} {used} {isExample} />
+      {/snippet}
+    </ChatPane>
+  </div>
 
-    <section class="latest latest--loading" aria-labelledby="latest-title">
-      <header class="latest-header">
-        <span class="motion-rule motion-rule--latest" aria-hidden="true"></span>
-        <p class="latest-eyebrow">Archive</p>
-        <h2 id="latest-title">The latest field notes.</h2>
-      </header>
-      <p class="latest-empty" aria-busy="true">Loading the latest notes…</p>
-    </section>
-  {:then landing}
-    <section class="stats" aria-label="Site statistics">
-      {#each statItemsFor(landing.stats) as stat}
-        <article class="stat-item" data-motion="stat">
-          <p class="stat-value">{stat.value}</p>
-          <p class="stat-label">{stat.label}</p>
-        </article>
-      {/each}
-    </section>
+  <section aria-labelledby="latest-title">
+    <div class="head">
+      <h2 id="latest-title">
+        <span class="wide">The latest note</span><span class="narrow">The notes</span>
+      </h2>
+      <a href="/notes">{home && home.count > 1 ? `All ${numberWord(home.count)} notes` : 'All notes'}</a>
+    </div>
 
-    <section class="latest" aria-labelledby="latest-title">
-      <header class="latest-header">
-        <span class="motion-rule motion-rule--latest" aria-hidden="true"></span>
-        <p class="latest-eyebrow">Archive</p>
-        <h2 id="latest-title">The latest field notes.</h2>
-      </header>
-
-      {#if landing.latestNotes.length === 0}
-        <p class="latest-empty">No published notes yet.</p>
-      {:else}
-        <div class="latest-list">
-          {#each landing.latestNotes as note, index (note.slug)}
-            <NoteCard {note} {index} />
-          {/each}
-        </div>
-      {/if}
-    </section>
-  {:catch}
-    <section class="latest" aria-labelledby="latest-title">
-      <header class="latest-header">
-        <span class="motion-rule motion-rule--latest" aria-hidden="true"></span>
-        <p class="latest-eyebrow">Archive</p>
-        <h2 id="latest-title">The latest field notes.</h2>
-      </header>
-      <p class="latest-empty">Couldn't load the latest notes right now.</p>
-    </section>
-  {/await}
+    {#if home && latest.length > 0}
+      <div class="wide">
+        <NoteHero note={latest[0]} linked={home.linked} tag="h3" href="/notes/{latest[0].slug}">
+          <a class="ga-btn ga-btn-primary ga-btn-md read" href="/notes/{latest[0].slug}">Read the latest note</a>
+        </NoteHero>
+      </div>
+      <div class="narrow stack">
+        <LinkedPanes notes={inOrder} {connections} label="The latest notes">
+          {#snippet pane({ slug, title, takeaway, publishedAt, minutes }, i)}
+            <div class="note">
+              <h3><a href="/notes/{slug}">{title}</a></h3>
+              {#if i < 2 && takeaway}<p class="take">{takeaway}</p>{/if}
+              <p class="facts">
+                <span>{i === 0 ? latestDateInWords(publishedAt) : dateInWords(publishedAt)}</span>
+                <span>{minutes} minute read</span>
+              </p>
+            </div>
+          {/snippet}
+        </LinkedPanes>
+      </div>
+    {:else if home}
+      <p>No notes are published yet.</p>
+    {:else if failed}
+      <p>The notes couldn’t be loaded. <a href="/" data-sveltekit-reload>Try again</a></p>
+    {:else}
+      <noscript>
+        <style>
+          .loading {
+            display: none;
+          }
+        </style>
+        <p>This page needs JavaScript to show them. You can still <a href="/notes">read all notes</a>.</p>
+      </noscript>
+      <p class="loading" aria-busy="true">Loading the notes.</p>
+    {/if}
+  </section>
 </main>
 
 <style>
-  .landing-shell {
+  main {
     max-width: 1520px;
     margin: 0 auto;
-    padding: 24px var(--gut) 6rem;
-  }
-
-  #chat {
-    margin-bottom: 3rem;
-  }
-
-  .motion-rule {
-    position: absolute;
-    left: 0;
-    right: 0;
-    z-index: 1;
-    display: block;
-    pointer-events: none;
-    background: var(--color-line-3);
-  }
-
-  .motion-rule--latest {
-    bottom: 0;
-    height: var(--line-std);
-  }
-
-  h2,
-  p {
-    margin: 0;
+    padding: 0 var(--gut);
   }
 
   h1 {
@@ -162,137 +130,100 @@
     font-size: 38px;
   }
 
-  .stats {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    border-bottom: var(--line-std) solid var(--color-line-3);
+  h2,
+  h3,
+  p {
+    margin: 0;
   }
 
-  .stat-item {
-    display: grid;
-    gap: 0.35rem;
-    padding: 1.15rem 1rem;
-    border-right: var(--line-thin) solid var(--color-line-2);
-    background: var(--color-surface-1);
+  section {
+    margin-top: 92px;
   }
 
-  .stat-item:last-child {
-    border-right: 0;
-  }
-
-  .stat-value {
-    color: var(--color-text-strong);
-    font-family: var(--site);
-    font-size: clamp(1.2rem, 2.4vw, 2rem);
-    font-weight: 700;
-    line-height: 1;
-    letter-spacing: -0.01em;
-  }
-
-  .stat-label {
-    color: var(--color-text-muted);
-    font-family: var(--site);
-    font-size: 0.66rem;
-    font-weight: 600;
-    letter-spacing: 0.09em;
-    text-transform: uppercase;
-  }
-
-  .stat-skeleton {
-    border-radius: 2px;
-    background: var(--color-line-2);
-    color: transparent;
-    animation: stat-skeleton-pulse 1.4s ease-in-out infinite;
-  }
-
-  .stat-value.stat-skeleton {
-    width: 3.5rem;
-    height: 1em;
-  }
-
-  .stat-label.stat-skeleton {
-    width: 5rem;
-    height: 0.66rem;
-  }
-
-  @keyframes stat-skeleton-pulse {
-    0%,
-    100% {
-      opacity: 0.5;
-    }
-    50% {
-      opacity: 1;
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .stat-skeleton {
-      animation: none;
-    }
-  }
-
-  .latest {
-    padding-top: 2rem;
-  }
-
-  /* About as tall as seven notes, so going back to this page, or opening it at an
-     anchor, can reach the right place before the notes have streamed in. */
-  .latest--loading {
-    min-height: 100rem;
-  }
-
-  .latest-header {
-    position: relative;
-    margin-bottom: 0;
-    padding-bottom: 1rem;
-  }
-
-  .latest-eyebrow {
-    margin-bottom: 0.6rem;
-    color: var(--color-text-muted);
-    font-family: var(--site);
-    font-size: 0.72rem;
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px 24px;
+    margin-bottom: 22px;
   }
 
   h2 {
-    color: var(--color-text-strong);
-    font-family: var(--his);
-    font-size: clamp(2rem, 5.4vw, 4rem);
-    font-weight: 700;
-    letter-spacing: -0.03em;
-    line-height: 0.96;
+    font-size: 40px;
   }
 
-  .latest-list {
-    border-top: var(--line-std) solid var(--color-line-3);
+  h3 a,
+  p a,
+  .head a {
+    color: inherit;
+    text-decoration: underline;
   }
 
-  .latest-empty {
-    margin-top: 1.25rem;
-    padding: 1.25rem;
-    border: var(--line-std) solid var(--color-line-3);
-    background: var(--color-surface-1);
-    color: var(--color-text-muted);
+  .head a {
+    padding: 10px 0;
   }
 
-  @media (max-width: 1100px) {
-    .latest--loading {
-      min-height: 125rem;
+  .read {
+    margin-top: 20px;
+  }
+
+  /* About as tall as the notes, so that a reload can go back to the right place */
+  .loading {
+    min-height: 500px;
+  }
+
+  .note {
+    padding: 18px 20px 20px;
+  }
+
+  h3 {
+    font-size: 25px;
+    overflow-wrap: anywhere;
+  }
+
+  h3 a {
+    text-decoration: none;
+  }
+
+  h3 a:hover {
+    text-decoration: underline;
+  }
+
+  .take {
+    margin-top: 8px;
+    font: 400 17px/1.45 var(--his);
+    overflow-wrap: break-word;
+  }
+
+  .facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 20px;
+    margin-top: 8px;
+    font-size: 16px;
+  }
+
+  /* Notes at both sides of the chat, and one large below it */
+  @media (min-width: 1240px) {
+    #chat {
+      --side: 212px;
+      --gap: 22px;
+      padding: 0 calc(var(--side) + var(--gap));
     }
 
-    .stats {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+    .narrow {
+      display: none;
+    }
+  }
+
+  @media (max-width: 1239px) {
+    .wide {
+      display: none;
     }
 
-    .stat-item:nth-child(2n) {
-      border-right: 0;
-    }
-
-    .stat-item:nth-child(-n + 2) {
-      border-bottom: var(--line-thin) solid var(--color-line-2);
+    .loading {
+      min-height: 1300px;
     }
   }
 
@@ -302,28 +233,17 @@
       font-size: 31px;
     }
 
+    h2 {
+      font-size: 32px;
+    }
+
+    section {
+      margin-top: 60px;
+    }
+
     /* From edge to edge */
     #chat {
       margin-inline: calc(-1 * var(--gut));
-    }
-  }
-
-  @media (max-width: 700px) {
-    .latest--loading {
-      min-height: 172rem;
-    }
-
-    .stats {
-      grid-template-columns: 1fr;
-    }
-
-    .stat-item {
-      border-right: 0;
-      border-bottom: var(--line-thin) solid var(--color-line-2);
-    }
-
-    .stat-item:last-child {
-      border-bottom: 0;
     }
   }
 </style>

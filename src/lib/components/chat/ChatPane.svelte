@@ -2,10 +2,11 @@
   // The chat, with the newest answer on top and earlier ones folded up below it. What it shows lives
   // in conversation.svelte.ts, so every page shows the same conversation. It fits itself to the width
   // it is given.
-  import { onMount } from 'svelte';
+  import { onMount, type Snippet } from 'svelte';
+  import type { ExampleAnswer, UsedNote } from '$lib/utils/chat-components';
   import { loadAnswerParser } from './answer-parser.svelte';
   import Answer from './Answer.svelte';
-  import { conversation, type Exchange } from './conversation.svelte';
+  import { conversation, notesOf, type Exchange } from './conversation.svelte';
   import EarlierExchanges from './EarlierExchanges.svelte';
   import QuestionBox from './QuestionBox.svelte';
   import QuestionChips from './QuestionChips.svelte';
@@ -18,15 +19,51 @@
     questions?: readonly string[];
     label?: string;
     hideLabel?: boolean;
+    /** An answer to show while there is no conversation. `loading` keeps room for one. */
+    example?: ExampleAnswer | 'loading' | null;
+    /**
+     * Notes the page shows at both sides from 1240px, in place of the ones at the pane's edge. It gets
+     * the notes of the answer that is shown, and `isExample`.
+     */
+    beside?: Snippet<[used: UsedNote[], isExample: boolean]>;
   };
 
-  let { noteSlug = null, questions = SUGGESTED_QUESTIONS, label, hideLabel }: Props = $props();
+  let {
+    noteSlug = null,
+    questions = SUGGESTED_QUESTIONS,
+    label,
+    hideLabel,
+    example = null,
+    beside,
+  }: Props = $props();
+
+  const exampleExchange = $derived.by(() => {
+    if (!example || example === 'loading') return undefined;
+    const { question, answer: text, extras } = example;
+    // Its component remembers a choice, like that of any other answer.
+    const exchange: Exchange = $state({
+      id: 0,
+      question,
+      noteSlug: null,
+      state: 'done',
+      text,
+      sources: [],
+      extras,
+    });
+    return exchange;
+  });
 
   // The answer on top: the newest, unless the visitor brings an earlier one back.
   const newest = $derived(conversation.exchanges[conversation.exchanges.length - 1]);
   const picked = $derived(conversation.exchanges.find(({ id }) => id === conversation.pickedId));
   // A refused question has no answer of its own, so everything before it folds up.
-  const shown = $derived(conversation.limit ? undefined : (picked ?? newest));
+  const own = $derived(conversation.limit ? undefined : (picked ?? newest));
+  // The example waits until it is known that there is no conversation, or it would come and go.
+  const isEmpty = $derived(!conversation.limit && conversation.exchanges.length === 0);
+  const shown = $derived(own ?? (isEmpty && conversation.isLoaded ? exampleExchange : undefined));
+  const isSettling = $derived(
+    isEmpty && (example === 'loading' || (exampleExchange !== undefined && !conversation.isLoaded)),
+  );
   const earlier = $derived(conversation.exchanges.filter((exchange) => exchange !== shown).reverse());
   const isFollowUp = $derived(shown === newest && earlier.length > 0);
 
@@ -52,13 +89,16 @@
 </script>
 
 <section class="chat" aria-label="Ask the notes">
-  <div class="pane">
+  <div class={['pane', { beside: beside !== undefined }]}>
     <QuestionBox onask={ask} {label} {hideLabel} bind:this={box} />
     <StorageNotice ondelete={() => box.focus()} />
     <noscript>
       <style>
         .chat .try {
           display: none;
+        }
+        .chat .settling {
+          min-height: 0;
         }
       </style>
       <p class="no-script">The chat needs JavaScript. You can still <a href="/notes">read all notes</a>.</p>
@@ -67,24 +107,30 @@
       <QuestionChips {questions} current={shown?.question} onask={ask} inOneLine />
     </div>
 
-    {#if conversation.limit}
-      <div class="limit">
-        <h3>That’s all for now</h3>
-        <p>{conversation.limit} Your question is still in the box.</p>
-        <p><a href="/notes">See all notes</a></p>
-      </div>
-    {:else if shown}
-      <Answer
-        exchange={shown}
-        kicker={isFollowUp ? 'Follow-up' : undefined}
-        onask={ask}
-        bind:this={answer}
-      />
-    {/if}
+    <div class={['answers', { settling: isSettling }]}>
+      <div class="middle">
+        {#if conversation.limit}
+          <div class="limit">
+            <h3>That’s all for now</h3>
+            <p>{conversation.limit} Your question is still in the box.</p>
+            <p><a href="/notes">See all notes</a></p>
+          </div>
+        {:else if shown}
+          <Answer
+            exchange={shown}
+            kicker={shown === exampleExchange ? 'An example' : isFollowUp ? 'Follow-up' : undefined}
+            notesBeside={beside !== undefined}
+            onask={ask}
+            bind:this={answer}
+          />
+        {/if}
 
-    {#if earlier.length > 0}
-      <EarlierExchanges exchanges={earlier} onpick={pick} />
-    {/if}
+        {#if earlier.length > 0}
+          <EarlierExchanges exchanges={earlier} onpick={pick} />
+        {/if}
+      </div>
+      {@render beside?.(shown ? notesOf(shown) : [], shown === exampleExchange)}
+    </div>
 
     <!-- The only live region. The answer itself isn't one: it would be read out piece by piece. -->
     <p class="status" role="status">{conversation.announcement}</p>
@@ -122,6 +168,11 @@
 
   .try {
     margin-top: 18px;
+  }
+
+  /* Room for the example, so that what comes after the pane doesn't jump when it arrives */
+  .settling {
+    min-height: 100vh;
   }
 
   .limit {
@@ -186,6 +237,27 @@
     .pane {
       --out: 236px;
       --pad: 40px;
+    }
+  }
+
+  /* Between the notes of the page, which reach `--reach` into the pane. They start next to the answer,
+     and make the pane taller when they need more room than the answer does. */
+  @media (min-width: 1240px) {
+    .pane.beside {
+      --out: 0px;
+      --pad: 34px;
+      --reach: 122px;
+      padding-top: 34px;
+      padding-bottom: 38px;
+    }
+
+    .beside .answers {
+      display: grid;
+      grid-template-columns: calc(var(--reach) - 6px) minmax(0, 1fr) calc(var(--reach) - 6px);
+    }
+
+    .beside .middle {
+      grid-column: 2;
     }
   }
 </style>

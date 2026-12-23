@@ -24,6 +24,11 @@ export function dateInWords(publishedAt: string | null): string {
   return Number.isNaN(date.getTime()) ? 'No date recorded' : dateFormat.format(date);
 }
 
+/** The same for the newest note: "Latest note, June 8, 2026". */
+export function latestDateInWords(publishedAt: string | null): string {
+  return `Latest note, ${publishedAt ? dateInWords(publishedAt) : 'no date recorded'}`;
+}
+
 const NUMBER_WORDS =
   'no one two three four five six seven eight nine ten eleven twelve'.split(' ');
 

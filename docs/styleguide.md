@@ -247,9 +247,12 @@ Reasons in a reading path and point names in Compare are the model's words, so t
 ### Home (`/`)
 
 - Chat in the middle. The latest seven published notes sit in columns on both sides, ordered so neighbours link where possible. If an answer uses an older note, it takes the place of the oldest unused one.
-- Used notes slide into the chat from the sides.
-- Below: the latest note as a large pane with the notes it links to hanging off its lower edge.
-- Below 1240px the side columns are replaced by a stack of overlapping panes under the chat.
+- Used notes slide into the chat from the sides, and the part inside names the section. An answer can use up to seven, so a column can hold only used notes; the chat pane grows to fit them.
+- Each column is 212px wide with 22px to the chat, and a used note reaches 122px into it. The newest note is at the top left.
+- Before a visitor has asked anything, the pane shows an answer the chat gave earlier, labelled "An example". A visitor with a conversation sees that instead, never the example first.
+- Below: the latest note as a large pane with up to three notes it links with hanging off its lower edge.
+- Below 1240px the side columns and the large pane are replaced by a stack of overlapping panes under the chat, the takeaway on the first two only. The used notes then stick out of the chat pane as in section 4.2.
+- With no notes, or when they can't be loaded, one line says so and the chat still works.
 - Fully automatic. Publishing a note is the only step.
 
 ### Notes (`/notes`)

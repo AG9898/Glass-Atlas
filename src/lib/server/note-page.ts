@@ -74,7 +74,7 @@ export async function loadNotePage(slug: string, { drafts = false } = {}) {
 }
 
 /** The notes this one links with, its own links first, each once with the words of every link. */
-function linkedNotes(slug: string, connections: readonly NoteConnection[]) {
+export function linkedNotes(slug: string, connections: readonly NoteConnection[]) {
   const own = connections.filter(({ sourceSlug }) => sourceSlug === slug);
   const incoming = connections.filter(({ targetSlug }) => targetSlug === slug);
   const notes = new Map<string, Pick<NoteConnection, 'sourceSlug' | 'words' | 'sentence' | 'wordsStart'>[]>();

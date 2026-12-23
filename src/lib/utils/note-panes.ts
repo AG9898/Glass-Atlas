@@ -158,3 +158,19 @@ export function chain(
   }
   return [...best, ...slugs.slice(MAX_CHAIN_NOTES)];
 }
+
+/**
+ * The notes to show around an answer: the latest ones, with every note the answer used among them. An
+ * older one takes the place of the oldest that wasn't used, so the newest is the last to go.
+ */
+export function withUsedNotes<T extends { slug: string }>(latest: readonly T[], used: readonly T[]): T[] {
+  const notes = [...latest];
+  const isUsed = ({ slug }: T) => used.some((note) => note.slug === slug);
+  for (const note of used) {
+    if (notes.some(({ slug }) => slug === note.slug)) continue;
+    const oldestUnused = notes.map(isUsed).lastIndexOf(false);
+    if (oldestUnused === -1) notes.push(note);
+    else notes[oldestUnused] = note;
+  }
+  return notes;
+}

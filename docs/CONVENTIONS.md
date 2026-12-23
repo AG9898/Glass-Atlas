@@ -61,7 +61,9 @@ src/
         Input.svelte
         Select.svelte
         index.ts
-      NoteCard.svelte
+      LinkedPanes.svelte
+      NoteColumns.svelte
+      NoteHero.svelte
       NotePane.svelte
       NotePicture.svelte
       PaneMap.svelte
@@ -78,7 +80,7 @@ src/
       note-connections.ts — findNoteConnections: linking words, sentence and section (client-safe)
       markdown-preview.ts — renderPreview / renderPreviewSync (client-safe preview transform)
   routes/
-    +page.svelte                      — landing
+    +page.svelte                      — home
     notes/
       +page.svelte                    — browse/filter
       [slug]/+page.svelte             — note detail
@@ -96,7 +98,7 @@ src/
 
 | Thing | Convention | Example |
 |---|---|---|
-| Svelte components | PascalCase | `NoteCard.svelte`, `ChatPane.svelte` |
+| Svelte components | PascalCase | `NotePane.svelte`, `ChatPane.svelte` |
 | Server modules | camelCase | `notes.ts`, `embeddings.ts`, `openrouter.ts` |
 | Route files | SvelteKit conventions | `+page.svelte`, `+server.ts`, `+page.server.ts` |
 | TypeScript types | PascalCase | `Note`, `ChatMessage` |
@@ -180,7 +182,7 @@ For `POST /api/chat`, keep the request flow ordered as:
 - Link to a place in a note with `placeInNote()`, and name it with `sectionName()`. Both know about the text before the first heading.
 - Load the Markdown parser with `import()`; it is large, and most visitors never ask anything.
 
-**Chat pane sizing** — inside the chat, pieces and answer components respond to their container (`@container chat`), never the window, because the same component appears on home, `/ask` and beside a note. The pane has no fixed size; see [styleguide.md](styleguide.md) section 4.
+**Chat pane sizing** — inside the chat, pieces and answer components respond to their container (`@container chat`), never the window, because the same component appears on home, `/ask` and beside a note. The one exception is the pane's own `beside` layout, which follows the window (1240px) together with the page that draws notes next to it. The pane has no fixed size; see [styleguide.md](styleguide.md) section 4.
 
 **Shared conversation state** — home, `/ask` and note pages use one client-side conversation store. It loads from `GET /api/chat` in the browser after the page has rendered, never in a server `load`, so a cold database can't delay a page. Don't keep a second copy of messages in component state or in browser storage. The browser may store only the time of a deletion and the read marks.
 

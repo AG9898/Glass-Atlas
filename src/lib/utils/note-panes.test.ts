@@ -6,6 +6,7 @@ import {
   mapSet,
   topicColour,
   topicTint,
+  withUsedNotes,
   type NoteLink,
   type TopicColour,
 } from './note-panes';
@@ -242,5 +243,33 @@ describe('chain', () => {
     expect(order.slice(0, 2)).toEqual(['note-0', 'note-6']);
     expect(order.slice(7)).toEqual(many.slice(7));
     expect([...order].sort()).toEqual([...many].sort());
+  });
+});
+
+describe('withUsedNotes', () => {
+  const notes = (slugs: string) => [...slugs].map((slug) => ({ slug }));
+  const after = (latest: string, used: string) =>
+    withUsedNotes(notes(latest), notes(used))
+      .map(({ slug }) => slug)
+      .join('');
+
+  it('changes nothing when the used notes are among the latest', () => {
+    expect(after('abcdefg', '')).toBe('abcdefg');
+    expect(after('abcdefg', 'gb')).toBe('abcdefg');
+  });
+
+  it('puts an older note in the place of the oldest one that was not used', () => {
+    expect(after('abcdefg', 'x')).toBe('abcdefx');
+    expect(after('abcdefg', 'xgy')).toBe('abcdyxg');
+  });
+
+  it('shows every used note, and lets the newest go last', () => {
+    expect(after('abcdefg', 'tuvwxy')).toBe('ayxwvut');
+    expect(after('abcdefg', 'tuvwxyz')).toBe('zyxwvut');
+  });
+
+  it('adds them when there are no others, as when the notes could not be loaded', () => {
+    expect(after('', 'xy')).toBe('xy');
+    expect(after('a', 'xy')).toBe('xy');
   });
 });

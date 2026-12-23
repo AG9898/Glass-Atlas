@@ -42,6 +42,9 @@ export type AnswerExtras = {
   suggestions: string[];
 };
 
+/** A saved answer to show before a visitor has asked anything. */
+export type ExampleAnswer = { question: string; answer: string; extras: AnswerExtras };
+
 /** At most one per answer. */
 export type AnswerComponent =
   | {

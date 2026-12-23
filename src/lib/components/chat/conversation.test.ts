@@ -345,6 +345,34 @@ describe('a saved conversation', () => {
   });
 });
 
+describe('knowing whether there is a saved conversation', () => {
+  const sources = { sources: [], extras: null };
+  const messages = [
+    { role: 'user', content: 'Why docs?' },
+    { role: 'assistant', content: 'They last.', ...sources },
+  ];
+
+  it('waits for the server, so that no example is shown to somebody who has one', async () => {
+    let arrive!: (response: Response) => void;
+    vi.stubGlobal('fetch', () => new Promise<Response>((resolve) => (arrive = resolve)));
+    const conversation = new Conversation();
+    expect(conversation.isLoaded).toBe(false);
+    const loading = conversation.load();
+    expect(conversation.isLoaded).toBe(false);
+    arrive(Response.json({ messages }));
+    await loading;
+    expect(conversation.isLoaded).toBe(true);
+    expect(conversation.exchanges).toHaveLength(1);
+  });
+
+  it('is settled too when the server does not answer', async () => {
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('offline')));
+    const conversation = new Conversation();
+    await conversation.load();
+    expect(conversation.isLoaded).toBe(true);
+  });
+});
+
 describe('deleting', () => {
   it('stops the answer, empties the conversation and tells the other tabs', async () => {
     void chat.ask('Why?');

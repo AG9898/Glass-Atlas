@@ -3,7 +3,7 @@
   import { numberWord } from '$lib/utils/note-text';
   import AnswerComponent from './AnswerComponent.svelte';
   import AnswerText from './AnswerText.svelte';
-  import { conversation, isRunning, type Exchange } from './conversation.svelte';
+  import { conversation, isRunning, notesOf, type Exchange } from './conversation.svelte';
   import FoundPassages from './FoundPassages.svelte';
   import QuestionChips from './QuestionChips.svelte';
   import { SUGGESTED_QUESTIONS } from './suggested-questions';
@@ -12,16 +12,16 @@
   type Props = {
     exchange: Exchange;
     kicker?: string;
+    /** The page shows the notes at both sides from 1240px. */
+    notesBeside?: boolean;
     onask: (question: string) => void;
   };
 
-  let { exchange, kicker, onask }: Props = $props();
+  let { exchange, kicker, notesBeside = false, onask }: Props = $props();
 
   const running = $derived(isRunning(exchange));
-  const found = $derived(
-    exchange.sources.map((note) => ({ ...note, section: note.quote?.section ?? null })),
-  );
-  const notes = $derived(exchange.extras?.used ?? found);
+  const found = $derived(exchange.sources);
+  const notes = $derived(notesOf(exchange));
   const notesHeading = $derived(
     exchange.state === 'done' ? 'From these notes' : running ? 'Reading now' : 'Found in',
   );
@@ -65,7 +65,7 @@
   <button type="button" class="pill" onclick={() => conversation.retry(exchange)}>{label}</button>
 {/snippet}
 
-<article bind:this={article}>
+<article class={{ notesBeside }} bind:this={article}>
   <div class="main">
     {#if kicker}<p class="kicker">{kicker}</p>{/if}
     <h3 tabindex="-1" bind:this={heading}>{exchange.question}</h3>
@@ -292,6 +292,22 @@
     .notes {
       grid-row: 1 / span 2;
       grid-column: 2;
+    }
+  }
+
+  @media (min-width: 1240px) {
+    .notesBeside {
+      display: block;
+      padding-top: 30px;
+    }
+
+    .notesBeside .notes {
+      display: none;
+    }
+
+    /* The answer's component has this much room, not the whole pane */
+    .notesBeside .main {
+      container: chat / inline-size;
     }
   }
 

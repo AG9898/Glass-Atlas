@@ -95,7 +95,7 @@ State styling requirements:
 
 ## 5) Product Mapping (Bits by Surface)
 
-### Landing (`/`)
+### Home (`/`)
 
 - Use Bits where interaction exists (menus, toggles, disclosure, tooltips).
 - Preserve high-expression layout from style guide; Bits handles interaction, not layout identity.

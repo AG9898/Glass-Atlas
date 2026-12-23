@@ -1,0 +1,99 @@
+{
+  "question": "I'm new to working with coding agents. Where should I start?",
+  "answer": "I don't have a dedicated \"getting started with coding agents\" note, so this is adjacent evidence rather than a direct answer. What I've written points toward starting with the structure around the agent, not the agent itself.\n\nI'd begin with [[documentation-is-agent-infrastructure|Documentation Is Agent Infrastructure]], which treats repo-native structure as the foundation: maps, constraints, routing rules, and a place to track work. Next is [[the-loop-is-the-skill|The Loop Is the Skill]], which argues that planning should come before implementation and that the loop itself is the skill. Then [[the-agent-integration-problem|The Agent Integration Problem]] shows where the actual friction usually lives: getting the agent to reach the application, find the internal data, and call the service that owns the next step.\n\nIf you want something more concrete after that, [[building-myself-a-persistent-agent-on-paper-for-now|Building Myself a Persistent Agent (On Paper, For Now)]] walks through scoping an agent around a specific tool.",
+  "extras": {
+    "used": [
+      {
+        "slug": "the-loop-is-the-skill",
+        "title": "The Loop Is the Skill",
+        "category": "tooling",
+        "publishedAt": "2026-06-22T00:00:00.000Z",
+        "minutes": 9,
+        "section": null
+      },
+      {
+        "slug": "building-myself-a-persistent-agent-on-paper-for-now",
+        "title": "Building Myself a Persistent Agent (On Paper, For Now)",
+        "category": "devops",
+        "publishedAt": "2026-07-07T00:06:06.748Z",
+        "minutes": 7,
+        "section": {
+          "id": "section-what-i-actually-want-it-to-do",
+          "title": "What I actually want it to do"
+        }
+      },
+      {
+        "slug": "the-agent-integration-problem",
+        "title": "The Agent Integration Problem",
+        "category": "architecture",
+        "publishedAt": "2026-09-18T17:40:42.269Z",
+        "minutes": 9,
+        "section": {
+          "id": "section-three-controls-define-what-the-agent-can-actually-do",
+          "title": "Three controls define what the agent can actually do"
+        }
+      },
+      {
+        "slug": "documentation-is-agent-infrastructure",
+        "title": "Documentation Is Agent Infrastructure",
+        "category": "process",
+        "publishedAt": "2026-06-08T00:00:00.000Z",
+        "minutes": 8,
+        "section": null
+      }
+    ],
+    "component": {
+      "use": "path",
+      "stops": [
+        {
+          "note": {
+            "slug": "documentation-is-agent-infrastructure",
+            "title": "Documentation Is Agent Infrastructure",
+            "category": "process",
+            "publishedAt": "2026-06-08T00:00:00.000Z",
+            "minutes": 8
+          },
+          "why": "It establishes repo-native structure as the foundation for agents",
+          "linkWords": null
+        },
+        {
+          "note": {
+            "slug": "the-loop-is-the-skill",
+            "title": "The Loop Is the Skill",
+            "category": "tooling",
+            "publishedAt": "2026-06-22T00:00:00.000Z",
+            "minutes": 9
+          },
+          "why": "It argues planning comes before implementation and the loop is the skill",
+          "linkWords": "Documentation Is Agent Infrastructure"
+        },
+        {
+          "note": {
+            "slug": "the-agent-integration-problem",
+            "title": "The Agent Integration Problem",
+            "category": "architecture",
+            "publishedAt": "2026-09-18T17:40:42.269Z",
+            "minutes": 9
+          },
+          "why": "It maps the real hurdles: reaching apps, data, and services",
+          "linkWords": null
+        },
+        {
+          "note": {
+            "slug": "building-myself-a-persistent-agent-on-paper-for-now",
+            "title": "Building Myself a Persistent Agent (On Paper, For Now)",
+            "category": "devops",
+            "publishedAt": "2026-07-07T00:06:06.748Z",
+            "minutes": 7
+          },
+          "why": "It shows one way to scope an agent around a specific tool",
+          "linkWords": "persistent agent"
+        }
+      ]
+    },
+    "suggestions": [
+      "How does \"The Agent Integration Problem\" connect to \"Building Myself a Persistent Agent (On Paper, For Now)\"?",
+      "How does \"The Agent Integration Problem\" connect to \"Documentation Is Agent Infrastructure\"?"
+    ]
+  }
+}

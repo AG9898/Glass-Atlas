@@ -3,7 +3,7 @@
 // keeps finished answers for 24 hours, which is what a reload brings back.
 //
 // Only the browser may change it. On the server it would be shared by all visitors.
-import type { AnswerComponent, AnswerExtras, FoundNote } from '$lib/utils/chat-components';
+import type { AnswerComponent, AnswerExtras, FoundNote, UsedNote } from '$lib/utils/chat-components';
 import { formatChatLimitMessage } from '$lib/utils/chat-format';
 import { readChatStream, readExtras, readFoundNotes } from '$lib/utils/chat-stream';
 import { listInWords, minutesInWords, numberWord } from '$lib/utils/note-text';
@@ -49,9 +49,15 @@ const DELETED_KEY = 'chat-deleted';
 export const isRunning = ({ state }: Exchange): boolean =>
   state === 'waiting' || state === 'waiting-long' || state === 'writing';
 
+/** The notes to show with an answer: the ones it used, or until that is known, the ones found for it. */
+export const notesOf = ({ extras, sources }: Exchange): UsedNote[] =>
+  extras?.used ?? sources.map(({ quote, ...note }) => ({ ...note, section: quote?.section ?? null }));
+
 export class Conversation {
   /** Oldest first. */
   exchanges = $state<Exchange[]>([]);
+  /** The saved conversation has been asked for, and is in `exchanges` if there is one. */
+  isLoaded = $state(false);
   /** What is typed in the question box. Kept here so that it moves along to another page. */
   draft = $state('');
   /** Why the last question wasn't answered, when the day's messages are used up. */
@@ -76,7 +82,7 @@ export class Conversation {
   load(): Promise<void> {
     if (!this.#loaded) {
       this.readMarks.load();
-      this.#loaded = this.#fetchSaved();
+      this.#loaded = this.#fetchSaved().then(() => void (this.isLoaded = true));
       addEventListener('storage', ({ key }) => {
         if (key === READ_KEY) this.readMarks.load();
         if (key !== DELETED_KEY) return;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countWords, dateInWords, listInWords, minutesInWords, numberWord, readingMinutes, splitMatches } from './note-text';
+import { countWords, dateInWords, latestDateInWords, listInWords, minutesInWords, numberWord, readingMinutes, splitMatches } from './note-text';
 
 describe('countWords', () => {
   it('counts words across lines and ignores outer space', () => {
@@ -19,6 +19,13 @@ describe('dateInWords', () => {
     expect(dateInWords('2026-06-08T00:00:00.000Z')).toBe('June 8, 2026');
     expect(dateInWords('2026-06-08T23:59:59.000Z')).toBe('June 8, 2026');
     expect([null, 'soon'].map(dateInWords)).toEqual(['No date recorded', 'No date recorded']);
+  });
+});
+
+describe('latestDateInWords', () => {
+  it('says so of a note with a date and of one without', () => {
+    expect(latestDateInWords('2026-06-08T00:00:00.000Z')).toBe('Latest note, June 8, 2026');
+    expect(latestDateInWords(null)).toBe('Latest note, no date recorded');
   });
 });
 

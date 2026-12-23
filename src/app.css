@@ -286,6 +286,11 @@ select {
     text-decoration: underline;
   }
 
+  /* Its own text colour would disappear against the page */
+  .ga-btn-primary:focus-visible {
+    outline-color: var(--ink);
+  }
+
   .ga-btn-accent {
     background: var(--well);
   }

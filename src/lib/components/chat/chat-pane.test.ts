@@ -2,9 +2,10 @@
  * What the chat pane shows in each state, as HTML. Focus, layout and motion are checked in a browser
  * (docs/TESTING.md).
  */
+import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { AnswerComponent, AnswerNote, FoundNote, Quote } from '$lib/utils/chat-components';
+import type { AnswerComponent, AnswerNote, ExampleAnswer, FoundNote, Quote, UsedNote } from '$lib/utils/chat-components';
 import { loadAnswerParser } from './answer-parser.svelte';
 import ChatPane from './ChatPane.svelte';
 import { conversation, type Exchange } from './conversation.svelte';
@@ -332,5 +333,67 @@ describe('answer components', () => {
       expect(html).not.toContain('<img');
       expect(html).not.toContain('" onclick="');
     }
+  });
+});
+
+describe('an example answer', () => {
+  const EXAMPLE: ExampleAnswer = {
+    question: 'Where do I start?',
+    answer: 'With **these**.',
+    extras: { used: [{ ...SOURCES[0], section: null }], component: null, suggestions: ['And then?'] },
+  };
+  const asked: { used: string[]; isExample: boolean }[] = [];
+  const beside = createRawSnippet((used: () => UsedNote[], isExample: () => boolean) => ({
+    render: () => {
+      asked.push({ used: used().map(({ slug }) => slug), isExample: isExample() });
+      return '<i>beside</i>';
+    },
+  }));
+  function showExample(example: ExampleAnswer | 'loading' | null, ...exchanges: Exchange[]) {
+    conversation.exchanges = exchanges;
+    asked.length = 0;
+    return render(ChatPane, { props: { example, beside } }).body.replace(/<!--.*?-->/g, '');
+  }
+
+  beforeEach(() => {
+    conversation.isLoaded = true;
+    return () => (conversation.isLoaded = false);
+  });
+
+  it('is marked as one, and gives its notes to the page', () => {
+    const html = showExample(EXAMPLE);
+    expect(html).toContain('An example');
+    expect(html).toContain('Where do I start?');
+    expect(html).toContain('<strong>these</strong>');
+    expect(html).not.toContain('Delete this conversation now');
+    expect(html.match(/role="status"|aria-live/g)).toHaveLength(1);
+    expect(asked).toEqual([{ used: ['docs'], isExample: true }]);
+  });
+
+  it('never stands in for the visitor’s own conversation, or for a refused question', () => {
+    const html = showExample(EXAMPLE, answered({ sources: [], extras: { used: [{ ...SOURCES[1], section: null }], component: null, suggestions: [] } }));
+    expect(html).toContain('Why docs?');
+    expect(html).not.toContain('An example');
+    expect(html).not.toContain('Where do I start?');
+    expect(asked).toEqual([{ used: ['loop'], isExample: false }]);
+
+    conversation.limit = 'Come back tomorrow.';
+    expect(showExample(EXAMPLE)).not.toContain('Where do I start?');
+    expect(asked).toEqual([{ used: [], isExample: false }]);
+  });
+
+  it('waits, with room kept for it, until it is known that there is no conversation', () => {
+    conversation.isLoaded = false;
+    const html = showExample(EXAMPLE);
+    expect(html).not.toContain('Where do I start?');
+    expect(html).toMatch(/class="answers[^"]* settling/);
+    conversation.isLoaded = true;
+    expect(showExample('loading')).toMatch(/class="answers[^"]* settling/);
+    expect(showExample(null)).not.toMatch(/class="answers[^"]* settling/);
+  });
+
+  it('gives the page the notes that were found while an answer is being written', () => {
+    showExample(null, exchange({ state: 'waiting' }));
+    expect(asked).toEqual([{ used: ['docs', 'loop'], isExample: false }]);
   });
 });

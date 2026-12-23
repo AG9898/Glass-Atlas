@@ -34,7 +34,9 @@ The light/dark switch keeps its left-to-right wipe through the View Transitions 
 - Stop observers and animations when a component is removed.
 - Don't move a live component to another place in the page to escape a parent's `transform`. `position: fixed` works normally as long as no element around it keeps a `transform`, so don't animate a parent of the chat panel.
 
-**Still using GSAP:** the short slide of the figures on home. It goes when that page is rebuilt (`PUBLIC-09A`), and `POLISH-09A` removes what is left. Until then it only moves things a few pixels, and `createPublicGsapContext()` in `src/lib/motion/gsap.ts` loads and cleans it up. Don't add ScrollTrigger back: it resets the scroll position when it refreshes, which broke the Back button.
+**Used notes on home** are a CSS transition of `clip-path` in `NoteColumns.svelte`, with `@starting-style` for a note that wasn't in the column before. No script measures or moves anything.
+
+**GSAP is no longer used by any page.** What is left is the package and `src/lib/motion/gsap.ts`, which `POLISH-09A` removes. Don't add ScrollTrigger back: it resets the scroll position when it refreshes, which broke the Back button.
 
 ## 4) Checking It
 

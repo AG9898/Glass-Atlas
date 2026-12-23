@@ -3251,7 +3251,7 @@
       "id": "PUBLIC-09A",
       "title": "Home page",
       "description": "Rebuild / to the mock-up's index.html: chat in the middle, the latest seven notes in columns ordered by chain(), older notes swapped in when an answer uses them, then the latest note as a large pane. Keep streaming the note data so the shell and chat never wait for the database. Remove the statistics row and its GSAP. The example shown before a visitor asks anything is a real saved answer to a question the published notes cover, clearly marked as an example, and is left out if its notes are not published.",
-      "status": "todo",
+      "status": "done",
       "priority": "high",
       "group_id": "PUBLIC",
       "depends_on": [

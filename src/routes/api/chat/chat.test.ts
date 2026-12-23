@@ -1464,6 +1464,61 @@ describe('POST /api/chat in a conversation', () => {
   });
 });
 
+describe('POST /api/chat when the models send nothing to read', () => {
+  const QUESTION = 'What about pigeons?';
+  const LIMIT_MS = 60_000;
+
+  let errors: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockListPublishedNoteCatalog.mockResolvedValue(PUBLISHED);
+  });
+  afterEach(() => {
+    expect(JSON.stringify(errors.mock.calls)).not.toMatch(/pigeon|homing/i);
+    errors.mockRestore();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+    delete mockEnv.OPENROUTER_API_KEY;
+  });
+
+  /** A reply that starts with `first` and then only keeps the connection alive. */
+  const keepAlive = (first: string) => () =>
+    new Response(
+      new ReadableStream({
+        start: (controller) => controller.enqueue(new TextEncoder().encode(first)),
+        async pull(controller) {
+          await new Promise((resolve) => setTimeout(resolve, 4000));
+          controller.enqueue(new TextEncoder().encode(': OPENROUTER PROCESSING\n\n'));
+        },
+      }),
+    );
+
+  it.each([
+    ['a covered question', '', () => {}, 503, 'LLM request failed'],
+    ['a covered question, with only half a link', text('[[hom'), () => {}, 503, 'LLM request failed'],
+    ['a covered question, with only a block', text('<<<atlas\n{"used":'), () => {}, 503, 'LLM request failed'],
+    ['a question no note covers', '', () => mockHasSufficientCoverage.mockReturnValue(false), 200, 'The closest I can see is'],
+    ['a catalog question', '', () => mockDetectCatalogIntent.mockReturnValue('recent'), 200, 'My most recent note'],
+  ])('ends the wait for %s after a minute', async (_name, first, arrange, status, reply) => {
+    arrange();
+    const response = keepAlive(first && `data: ${first}\n\n`);
+    const fetchMock = await answerWith(response, response);
+    let res: Response | undefined;
+    const asked = callPost(makeEvent({ message: QUESTION })).then((answer) => (res = answer));
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled(), { interval: 1 });
+
+    await vi.advanceTimersByTimeAsync(LIMIT_MS - 1000);
+    expect(res).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1000);
+    await asked;
+
+    expect(res?.status).toBe(status);
+    expect(await res?.text()).toContain(reply);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('POST /api/chat with an answer component', () => {
   const texts = [
     {

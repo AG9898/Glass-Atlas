@@ -273,15 +273,9 @@ export function holdBackBlock(
   /** Adds text to what is held and returns the part that is safe to send. */
   const release = (text: string): string => {
     held += text;
-    let safe = 0;
-    if (!inBlock) {
-      const marker = held.search(new RegExp(OPEN, 'i'));
-      inBlock = marker >= 0;
-      safe = inBlock ? marker : held.length - possibleMarker(held);
-      safe = held.slice(0, safe).trimEnd().length;
-    }
-    const sent = held.slice(0, safe);
-    held = held.slice(safe);
+    const sent = inBlock ? '' : textBeforeBlock(held);
+    inBlock ||= new RegExp(OPEN, 'i').test(held);
+    held = held.slice(sent.length);
     if (inBlock) held = held.trimStart().slice(0, MAX_BLOCK_LENGTH + 1);
     return sent;
   };
@@ -317,6 +311,12 @@ export function holdBackBlock(
       return reader.cancel(reason);
     },
   });
+}
+
+/** The start of an answer that can be shown: up to the block, or to what could become its marker. */
+export function textBeforeBlock(answer: string): string {
+  const marker = answer.search(new RegExp(OPEN, 'i'));
+  return answer.slice(0, marker >= 0 ? marker : answer.length - possibleMarker(answer)).trimEnd();
 }
 
 /** How many characters at the end of `text` could be the start of the marker. */

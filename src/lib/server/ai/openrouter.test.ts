@@ -12,6 +12,7 @@ vi.mock('$env/dynamic/private', () => ({
 }));
 
 import {
+  DEFAULT_OPENROUTER_FIRST_TEXT_TIMEOUT_MS,
   DEFAULT_OPENROUTER_STREAM_STALL_TIMEOUT_MS,
   DEFAULT_OPENROUTER_TIMEOUT_MS,
   streamChatCompletion,
@@ -26,6 +27,24 @@ function makeHangingStream(): ReadableStream<Uint8Array> {
       });
     },
   });
+}
+
+const delta = (fields: Record<string, string>) =>
+  `data: ${JSON.stringify({ choices: [{ delta: fields, finish_reason: null, index: 0 }] })}\n\n`;
+
+/** A reply that sends one of `lines` every `everyMs`, and the last one forever. Null is silence. */
+function makeTricklingReply(everyMs: number, ...lines: (string | null)[]) {
+  const cancel = vi.fn();
+  const stream = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      await new Promise((resolve) => setTimeout(resolve, everyMs));
+      const line = lines.length > 1 ? lines.shift() : lines[0];
+      if (typeof line !== 'string') return new Promise<void>(() => {});
+      if (!cancel.mock.calls.length) controller.enqueue(new TextEncoder().encode(line));
+    },
+    cancel,
+  });
+  return { response: new Response(stream), cancel };
 }
 
 function makeSseStream(dataLines: string[]): ReadableStream<Uint8Array> {
@@ -398,5 +417,125 @@ describe('streamChatCompletion', () => {
       expect.stringContaining('OpenRouter in-band error'),
     );
     errorSpy.mockRestore();
+  });
+
+  describe('the limit on the wait for the first text', () => {
+    const LIMIT = DEFAULT_OPENROUTER_FIRST_TEXT_TIMEOUT_MS;
+    const question = [{ role: 'user' as const, content: 'private words' }];
+    const answer = () => new Response(`${delta({ content: 'fallback answer' })}data: [DONE]\n\n`);
+
+    let errors: ReturnType<typeof vi.spyOn>;
+    beforeEach(() => {
+      vi.useFakeTimers();
+      errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    });
+    afterEach(() => {
+      expect(JSON.stringify(errors.mock.calls)).not.toMatch(/private words|hidden thought/);
+      errors.mockRestore();
+    });
+
+    const stubFetch = (...replies: (() => Response | Promise<Response>)[]) => {
+      const fetchMock = vi.fn();
+      for (const reply of replies) fetchMock.mockImplementationOnce(async () => reply());
+      vi.stubGlobal('fetch', fetchMock);
+      return fetchMock;
+    };
+    const signalOf = (fetchMock: ReturnType<typeof vi.fn>, call: number) =>
+      (fetchMock.mock.calls[call][1] as RequestInit).signal!;
+
+    it.each([
+      ['keep-alive lines', ': OPENROUTER PROCESSING\n\n'],
+      ['blank data', 'data: \n\n'],
+      ['hidden reasoning', delta({ content: '', reasoning: 'hidden thought' })],
+      ['white space', delta({ content: '\n' })],
+    ])('gives up on a model that keeps sending only %s, and asks the fallback once', async (_name, line) => {
+      const primary = makeTricklingReply(4000, line);
+      const fetchMock = stubFetch(() => primary.response, answer);
+
+      const result = streamChatCompletion(question);
+      await vi.advanceTimersByTimeAsync(LIMIT - 1);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(primary.cancel).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect(primary.cancel).toHaveBeenCalledTimes(1);
+      expect(signalOf(fetchMock, 0).aborted).toBe(true);
+      expect(await readStream(await result)).toBe(await answer().text());
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(getRequestBody(fetchMock, 1)).toMatchObject({ model: 'fallback-model' });
+      expect(signalOf(fetchMock, 1).aborted).toBe(false);
+    });
+
+    it('counts the time before the response as well', async () => {
+      const primary = makeTricklingReply(4000, ': OPENROUTER PROCESSING\n\n');
+      const slowToRespond = async () => {
+        await new Promise((resolve) => setTimeout(resolve, DEFAULT_OPENROUTER_TIMEOUT_MS - 1000));
+        return primary.response;
+      };
+      const fetchMock = stubFetch(slowToRespond, answer);
+
+      const result = streamChatCompletion(question);
+      await vi.advanceTimersByTimeAsync(LIMIT - 1);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect(primary.cancel).toHaveBeenCalledTimes(1);
+      expect(await readStream(await result)).toContain('fallback answer');
+    });
+
+    it('does not wait longer for the text of an error', async () => {
+      const fetchMock = stubFetch(() => new Response(makeHangingStream(), { status: 429 }), answer);
+
+      const result = streamChatCompletion(question);
+      await vi.advanceTimersByTimeAsync(LIMIT);
+
+      expect(await readStream(await result)).toContain('fallback answer');
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('gives the fallback the same time, then fails', async () => {
+      const replies = [1, 2].map(() => makeTricklingReply(4000, delta({ reasoning: 'hidden thought' })));
+      const fetchMock = stubFetch(...replies.map(({ response }) => () => response));
+
+      let failure: unknown;
+      streamChatCompletion(question).catch((error: unknown) => (failure = error));
+      await vi.advanceTimersByTimeAsync(2 * LIMIT - 1);
+      expect(failure).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect(String(failure)).toMatch(/Primary: .*no readable text within 30000ms\. Fallback: .*within 30000ms\./);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      for (const { cancel } of replies) expect(cancel).toHaveBeenCalledTimes(1);
+    });
+
+    it('never cuts off an answer that has started, which only silence can end', async () => {
+      const onInterrupted = vi.fn();
+      const gap = DEFAULT_OPENROUTER_STREAM_STALL_TIMEOUT_MS - 1000;
+      const words = ['one', 'two', 'three', 'four', 'five', 'six'];
+      const primary = makeTricklingReply(gap, ...words.map((content) => delta({ content })), null);
+      const fetchMock = stubFetch(() => primary.response);
+
+      const raw = streamChatCompletion(question, onInterrupted).then(readStream);
+      await vi.advanceTimersByTimeAsync(words.length * gap);
+      expect(words.length * gap).toBeGreaterThan(2 * LIMIT);
+      expect(onInterrupted).not.toHaveBeenCalled();
+      expect(signalOf(fetchMock, 0).aborted).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(DEFAULT_OPENROUTER_STREAM_STALL_TIMEOUT_MS);
+      expect(onInterrupted).toHaveBeenCalledTimes(1);
+      expect(await raw).toBe(`${words.map((content) => delta({ content })).join('')}data: [DONE]\n\n`);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('starts at the text its caller can show, and leaves nothing out', async () => {
+      const isReadable = (text: string) => text.length > 3;
+      const lines = [delta({ content: '\n' }), delta({ content: 'No' }), delta({ content: ' note' })];
+      stubFetch(() => new Response(`${lines.join('')}data: [DONE]\n\n`));
+
+      const result = await streamChatCompletion(question, () => {}, isReadable);
+
+      expect(vi.getTimerCount()).toBe(0);
+      expect(await readStream(result)).toBe(`${lines.join('')}data: [DONE]\n\n`);
+    });
   });
 });

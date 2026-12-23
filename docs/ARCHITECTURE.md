@@ -50,7 +50,7 @@ The server is a persistent Bun process. In-memory state survives between request
 - `markdown.ts` — `renderMarkdown(markdown, noteTitles, noteCategories)` for note bodies; `mermaid-render.ts` draws the diagrams, with `svg-box.ts` working out sizes that a real browser would measure
 - `embeddings.ts` — calls the OpenRouter-compatible `/embeddings` endpoint with `OPENROUTER_API_KEY` from `$env/dynamic/private`; provides note-level embeddings plus section-aware chunk generation/payload helpers for `note_chunks` indexing
 - `personality.ts` — exports the system prompt personality block as a string constant; never inlined elsewhere. The prompt keeps strict grounding while allowing fuller, more conversational answers when the retrieved notes support them.
-- `ai/openrouter.ts` — sends chat completion requests to OpenRouter using the configured primary free model and can fall back to the configured free-router model when the primary model is rate-limited, temporarily unavailable, or times out at the HTTP/connect level. The app consumes visible `delta.content` tokens only; reasoning fields from fallback providers are ignored. Beyond connect-level failures, the adapter also probes the primary model's SSE body itself before handing a stream back to the caller: an in-band `{ "error": ... }` event arriving on an HTTP 200 stream, a stream that completes with zero visible content, or a stream that goes quiet for longer than `DEFAULT_OPENROUTER_STREAM_STALL_TIMEOUT_MS` (15s) all trigger the same single fallback-model retry, since nothing has been forwarded to the client yet. Once at least one visible content chunk has been forwarded, a later in-band error or stall instead just closes the stream gracefully with `[DONE]` (no retry, since a retry would duplicate/garble an answer already in flight) and logs the provider detail. If both the primary and fallback attempts fail, the adapter logs the combined provider detail and throws — `POST /api/chat` catches this and returns a `503` JSON error, never an empty `200` SSE stream with a sources event.
+- `ai/openrouter.ts` — sends chat completion requests to OpenRouter using the configured primary free model and can fall back to the configured free-router model when the primary model is rate-limited, temporarily unavailable, or times out at the HTTP/connect level. The app consumes visible `delta.content` tokens only; reasoning fields from fallback providers are ignored. Beyond connect-level failures, the adapter also probes the primary model's SSE body itself before handing a stream back to the caller: an in-band `{ "error": ... }` event arriving on an HTTP 200 stream, a stream that completes with zero visible content, a stream that goes quiet for longer than `DEFAULT_OPENROUTER_STREAM_STALL_TIMEOUT_MS` (15s), or no readable text within `DEFAULT_OPENROUTER_FIRST_TEXT_TIMEOUT_MS` (30s) of the request all trigger the same single fallback-model retry, since nothing has been forwarded to the client yet; see [Time limits](#the-stream). Once readable text has been forwarded, a later in-band error or stall instead just closes the stream gracefully with `[DONE]` (no retry, since a retry would duplicate/garble an answer already in flight) and logs the provider detail. If both the primary and fallback attempts fail, the adapter logs the combined provider detail and throws — `POST /api/chat` catches this and returns a `503` JSON error, never an empty `200` SSE stream with a sources event.
 - `ai/review.ts` — builds the note critique prompt from `{ title, takeaway, body }`, calls a free-tier OpenRouter model, returns a `ReadableStream`; never reads from or writes to the database
 - `ai/draft-review.ts` — voice/AI-tell **scorer** for the agent-authoring flow; builds a prompt from the draft + the `docs/VOICE.md` rubric, calls a free-tier OpenRouter model, and returns a structured non-streaming score (0–100 plus per-dimension breakdown and flagged lines). Separate from `ai/review.ts` (the in-editor streaming critique) so the authoring scorer can be tuned/gated independently. Never reads from or writes to the database. The score is recorded/shown but enforced by nothing (see DECISIONS.md OPEN-01)
 
@@ -163,7 +163,7 @@ The sequence below describes the retrieval orchestration as shipped through CHAT
      + [last message: the open note's name, retrieved note evidence to paraphrase/synthesize (publication
        date, chunks with section headings, lexical-only notes with takeaway, numbered lists, and the ids of
        everything a component can show), then the question]
-9. API route calls OpenRouter with the primary free chat model (`nvidia/nemotron-3-ultra-550b-a55b:free` by default, overrideable via `OPENROUTER_MODEL`) and `stream: true`; the adapter retries once through `OPENROUTER_FALLBACK_MODEL` (`openrouter/free` by default) for rate limits, temporary provider failures, timeouts, in-band SSE `error` events, zero-visible-content stream completions, and stalled streams (no data for 15s)
+9. API route calls OpenRouter with the primary free chat model (`nvidia/nemotron-3-ultra-550b-a55b:free` by default, overrideable via `OPENROUTER_MODEL`) and `stream: true`; the adapter retries once through `OPENROUTER_FALLBACK_MODEL` (`openrouter/free` by default) for rate limits, temporary provider failures, timeouts, in-band SSE `error` events, zero-visible-content stream completions, stalled streams (no data for 15s), and no readable text within 30s of the request
 10. OpenRouter streams tokens → the adapter forwards only visible `delta.content` SSE chunks (reasoning fields are ignored) → API route holds back the model's block, checks the links, and sends the text on. It waits for the first text before it answers the request: if both models fail, or nothing readable comes, it returns a `503` JSON error instead of an empty answer. Retrieval failures return `503` too: embedding the query also calls OpenRouter, so a rejected key or an outage surfaces there first. The client shows a fixed "unavailable" message and never the response body.
 11. Frontend renders tokens as they arrive
 12. Before starting the stream, API route calls `recordCitations(citedSlugs)` to insert
@@ -198,7 +198,20 @@ An answer is a series of `data:` events, in this order:
 - **`suggestions`** are up to two questions, `How does "A" connect to "B"?`, built in code from the links between the used notes. There is one per pair, and none for a pair that the visitor already asked about, with both titles in the question, or that a comparison or map in this answer already shows.
 - Only text events have `choices`, so a client that doesn't know the others reads them as empty text.
 
-**The first text decides.** The route answers the request only once there is text to show, so `sources` arrives together with the first words. If there will be none, because both models failed or wrote only a block or white space, a retrieval answer becomes a `503`, a catalog answer becomes `buildCatalogFallbackResponse()`, and a not-covered reply becomes the fixed one. An answer that breaks off later has no final event and isn't saved.
+**The first text decides.** The route answers the request only once there is text to show, so `sources` arrives together with the first words. If there will be none, because both models failed, took too long or wrote only a block or white space, a retrieval answer becomes a `503`, a catalog answer becomes `buildCatalogFallbackResponse()`, and a not-covered reply becomes the fixed one. An answer that breaks off later has no final event and isn't saved.
+
+**Time limits.** They are constants in `openrouter.ts`, and the same for both models:
+
+| Limit | Time | Restarts when data arrives |
+|---|---|---|
+| Response headers | 20 seconds | No |
+| Silence while reading, before and after the first text | 15 seconds | Yes, on any data |
+| First text, counted from sending the request | 30 seconds | No |
+
+- **What passes for text:** only what the visitor could read. Keep-alive lines, hidden reasoning, white space, the block and an unfinished link don't count. The route says so through `isReadable`, with the same checks that the text goes through later.
+- **When a limit passes** before the first text, the request is cancelled and the fallback model is asked once. If the fallback runs out of time too, the reply is the one described above for when both models fail.
+- **Longest wait:** 60 seconds from the first model request, 30 for each model. Counting the message, loading the conversation and searching the notes come before that and have no limit of their own.
+- **After the first text** only the silence limit applies, so a long answer is never cut off for its length.
 
 **Links.** The model writes them, so `createLinkCheck()` goes over the text of every answer as it streams. A link to a published note goes through; any other keeps its words and loses the link. All other square brackets are dropped. A link waits until it is complete. If the published notes can't be loaded, the answer has no links, no component and no suggestions.
 
@@ -249,7 +262,7 @@ When retrieval fails the confidence gate, the model gets a list of the published
 
 **The fixed reply** (`buildFixedSteer()`) names up to three notes that have a tag whose every word is in the question, or says that none is close. It is used when:
 
-- both models fail, or the reply is empty, only white space or only a block
+- both models fail or take too long, or the reply is empty, only white space or only a block
 - an error or a lost connection ends the reply before its first word
 - the index can't be loaded or nothing is published, in which case the model isn't asked
 

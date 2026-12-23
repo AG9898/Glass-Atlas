@@ -12,6 +12,13 @@ export const DEFAULT_OPENROUTER_TIMEOUT_MS = 20_000;
  * trying the fallback model.
  */
 export const DEFAULT_OPENROUTER_STREAM_STALL_TIMEOUT_MS = 15_000;
+/**
+ * How long one model may take from the request to the first text a visitor can
+ * read. The stall timeout can't limit this, because keep-alive lines and hidden
+ * reasoning restart it. Normal first texts took 2.5 to 17.8 seconds. The
+ * fallback gets the same time: after it there is only an error to show.
+ */
+export const DEFAULT_OPENROUTER_FIRST_TEXT_TIMEOUT_MS = 30_000;
 
 export type ChatMessage = {
   role: 'system' | 'user' | 'assistant';
@@ -164,15 +171,27 @@ function raceWithStallTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   });
 }
 
+/** Settles as `promise` does, or rejects with the signal's reason if that aborts first. */
+function orAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise
+      .then(resolve, reject)
+      .finally(() => signal.removeEventListener('abort', onAbort));
+  });
+}
+
 /**
  * Reads raw SSE bytes off `reader` and yields each `data:` payload (with the
  * prefix stripped), applying an inactivity timeout to every individual read
  * so a stalled upstream connection surfaces as a `StreamStallError` instead
- * of hanging indefinitely.
+ * of hanging indefinitely. Aborting `signal` ends a waiting read as well.
  */
 async function* iterateSseDataPayloads(
   reader: ReadableStreamDefaultReader<Uint8Array>,
   stallTimeoutMs: number,
+  signal: AbortSignal,
 ): AsyncGenerator<string, void, void> {
   const decoder = new TextDecoder();
   let buffered = '';
@@ -190,9 +209,10 @@ async function* iterateSseDataPayloads(
   while (true) {
     let result: ReadableStreamReadResult<Uint8Array>;
     try {
-      result = await raceWithStallTimeout(reader.read(), stallTimeoutMs);
+      result = await orAborted(raceWithStallTimeout(reader.read(), stallTimeoutMs), signal);
     } catch (error) {
-      await reader.cancel(describeError(error)).catch(() => {});
+      // Not awaited: a slow cancel would add to the wait that has just ended.
+      void reader.cancel(describeError(error)).catch(() => {});
       throw error;
     }
 
@@ -216,10 +236,10 @@ async function* iterateSseDataPayloads(
 }
 
 /**
- * Builds the live pass-through stream once a model attempt has produced at
- * least one visible content chunk. `primedChunks` are the already-encoded
- * SSE bytes discovered while probing for the first content chunk; `events`
- * is the still-open async generator of remaining upstream payloads.
+ * Builds the live pass-through stream once a model attempt has produced
+ * readable text. `primedChunks` are the already-encoded SSE bytes up to and
+ * including it; `events` is the still-open async generator of remaining
+ * upstream payloads.
  *
  * Any failure encountered from this point on (in-band error, upstream
  * closing early, or a stall) is logged and closes the stream gracefully with
@@ -304,13 +324,22 @@ function makeLiveStream(
   });
 }
 
-async function performHttpFetch({ apiKey, baseUrl, model, messages }: ChatCompletionRequest): Promise<Response> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), DEFAULT_OPENROUTER_TIMEOUT_MS);
+/** Sends the request. Aborting `controller` cancels it, up to the end of the answer. */
+async function performHttpFetch(
+  { apiKey, baseUrl, model, messages }: ChatCompletionRequest,
+  controller: AbortController,
+): Promise<Response> {
+  const timeout = setTimeout(() => {
+    controller.abort(
+      new RetryableOpenRouterError(
+        `OpenRouter chat request timed out after ${DEFAULT_OPENROUTER_TIMEOUT_MS}ms.`,
+      ),
+    );
+  }, DEFAULT_OPENROUTER_TIMEOUT_MS);
 
   let response: Response;
   try {
-    response = await fetch(`${baseUrl}/chat/completions`, {
+    const request = fetch(`${baseUrl}/chat/completions`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${apiKey}`,
@@ -323,19 +352,16 @@ async function performHttpFetch({ apiKey, baseUrl, model, messages }: ChatComple
       }),
       signal: controller.signal,
     });
+    response = await orAborted(request, controller.signal);
   } catch (error: unknown) {
-    if (controller.signal.aborted) {
-      throw new RetryableOpenRouterError(
-        `OpenRouter chat request timed out after ${DEFAULT_OPENROUTER_TIMEOUT_MS}ms.`,
-      );
-    }
+    if (error instanceof RetryableOpenRouterError) throw error;
     throw new RetryableOpenRouterError(`OpenRouter chat request failed: ${describeError(error)}`);
   } finally {
     clearTimeout(timeout);
   }
 
   if (!response.ok) {
-    const detail = await readProviderError(response);
+    const detail = await orAborted(readProviderError(response), controller.signal);
     const message = `OpenRouter chat request failed with ${response.status}: ${detail}`;
     if (isRetryableStatus(response.status)) {
       throw new RetryableOpenRouterError(message);
@@ -353,13 +379,14 @@ async function performHttpFetch({ apiKey, baseUrl, model, messages }: ChatComple
 /**
  * Attempts a single model's chat completion stream and classifies the
  * outcome:
- *  - `ok: true` once at least one visible content chunk has been seen (the
- *    returned stream continues live from there).
+ *  - `ok: true` once `isReadable` accepts the text so far (the returned
+ *    stream starts with that text and continues live from there).
  *  - `ok: false` for HTTP-level retryable failures (network error, timeout,
  *    429/502/503/504), an in-band SSE `error` event arriving before any
- *    content, a stream that completes with zero visible content, or a stall
- *    — all of these are safe to retry with a different model, since nothing
- *    has been forwarded to the client yet.
+ *    readable text, a stream that completes without any, a stall, or no
+ *    readable text within DEFAULT_OPENROUTER_FIRST_TEXT_TIMEOUT_MS of the
+ *    request, whatever else has arrived — all of these are safe to retry with
+ *    a different model, since nothing has been forwarded to the client yet.
  *
  * Non-retryable HTTP failures (bad request, missing response body) are
  * thrown directly and propagate without a fallback attempt, matching the
@@ -372,13 +399,17 @@ async function attemptModelStream({
   messages,
   stallTimeoutMs,
   onInterrupted,
+  isReadable,
+  controller,
 }: ChatCompletionRequest & {
   stallTimeoutMs: number;
   onInterrupted: () => void;
+  isReadable: (text: string) => boolean;
+  controller: AbortController;
 }): Promise<ModelAttemptOutcome> {
   let response: Response;
   try {
-    response = await performHttpFetch({ apiKey, baseUrl, model, messages });
+    response = await performHttpFetch({ apiKey, baseUrl, model, messages }, controller);
   } catch (error) {
     if (error instanceof RetryableOpenRouterError) {
       return { ok: false, detail: error.message };
@@ -387,8 +418,9 @@ async function attemptModelStream({
   }
 
   const reader = response.body!.getReader();
-  const events = iterateSseDataPayloads(reader, stallTimeoutMs);
+  const events = iterateSseDataPayloads(reader, stallTimeoutMs, controller.signal);
   const primedChunks: Uint8Array[] = [];
+  let text = '';
 
   while (true) {
     let next: IteratorResult<string, void>;
@@ -396,7 +428,7 @@ async function attemptModelStream({
       next = await events.next();
     } catch (error) {
       const detail =
-        error instanceof StreamStallError
+        error instanceof StreamStallError || error instanceof RetryableOpenRouterError
           ? error.message
           : `OpenRouter stream read failed: ${describeError(error)}`;
       return { ok: false, detail };
@@ -418,10 +450,33 @@ async function attemptModelStream({
 
     if (parsed.type === 'content') {
       primedChunks.push(encodeDataLine(makeVisibleContentChunk(parsed.content, parsed.index)));
-      return { ok: true, stream: makeLiveStream(primedChunks, events, onInterrupted) };
+      text += parsed.content;
+      if (isReadable(text)) {
+        return { ok: true, stream: makeLiveStream(primedChunks, events, onInterrupted) };
+      }
     }
 
-    // 'other' (e.g. reasoning-only delta or role announcement) — keep reading.
+    // Nothing to read yet, or 'other' (e.g. reasoning-only delta or role
+    // announcement) — keep reading.
+  }
+}
+
+/** Runs `attempt`, aborting its controller if it takes too long to find readable text. */
+async function withFirstTextLimit(
+  attempt: (controller: AbortController) => Promise<ModelAttemptOutcome>,
+): Promise<ModelAttemptOutcome> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    controller.abort(
+      new RetryableOpenRouterError(
+        `OpenRouter sent no readable text within ${DEFAULT_OPENROUTER_FIRST_TEXT_TIMEOUT_MS}ms.`,
+      ),
+    );
+  }, DEFAULT_OPENROUTER_FIRST_TEXT_TIMEOUT_MS);
+  try {
+    return await attempt(controller);
+  } finally {
+    clearTimeout(timer); // From here only the stall timeout may end the answer.
   }
 }
 
@@ -434,16 +489,20 @@ async function attemptModelStream({
  *
  * Retries once with the fallback model when the primary model: fails at the
  * HTTP/network level with a retryable status, times out, returns an in-band
- * SSE error event before any visible content, completes with zero visible
- * content, or stalls. If both models fail, throws an Error carrying both
- * failure details so the caller's existing error handling (never an empty
- * 200 SSE stream) takes over.
+ * SSE error event before any readable text, completes without any, stalls, or
+ * has sent none when its time is up. If both models fail, throws an Error
+ * carrying both failure details so the caller's existing error handling (never
+ * an empty 200 SSE stream) takes over. Either way that takes at most twice
+ * DEFAULT_OPENROUTER_FIRST_TEXT_TIMEOUT_MS.
  *
  * `onInterrupted` is called if the answer is cut short after it has started.
+ * `isReadable` says whether an answer that begins with `text` has anything to
+ * show yet, for a caller that holds some of the model's text back.
  */
 export async function streamChatCompletion(
   messages: ChatMessage[],
   onInterrupted: () => void = () => {},
+  isReadable: (text: string) => boolean = (text) => text.trim() !== '',
 ): Promise<ReadableStream<Uint8Array>> {
   const apiKey = env.OPENROUTER_API_KEY;
   if (!apiKey) {
@@ -454,14 +513,21 @@ export async function streamChatCompletion(
   const primaryModel = env.OPENROUTER_MODEL || DEFAULT_OPENROUTER_MODEL;
   const fallbackModel = env.OPENROUTER_FALLBACK_MODEL || DEFAULT_OPENROUTER_FALLBACK_MODEL;
 
-  const primaryOutcome = await attemptModelStream({
-    apiKey,
-    baseUrl,
-    model: primaryModel,
-    messages,
-    stallTimeoutMs: DEFAULT_OPENROUTER_STREAM_STALL_TIMEOUT_MS,
-    onInterrupted,
-  });
+  const attempt = (model: string) =>
+    withFirstTextLimit((controller) =>
+      attemptModelStream({
+        apiKey,
+        baseUrl,
+        model,
+        messages,
+        stallTimeoutMs: DEFAULT_OPENROUTER_STREAM_STALL_TIMEOUT_MS,
+        onInterrupted,
+        isReadable,
+        controller,
+      }),
+    );
+
+  const primaryOutcome = await attempt(primaryModel);
   if (primaryOutcome.ok) return primaryOutcome.stream;
 
   if (fallbackModel === primaryModel) {
@@ -469,14 +535,7 @@ export async function streamChatCompletion(
     throw new Error(primaryOutcome.detail);
   }
 
-  const fallbackOutcome = await attemptModelStream({
-    apiKey,
-    baseUrl,
-    model: fallbackModel,
-    messages,
-    stallTimeoutMs: DEFAULT_OPENROUTER_STREAM_STALL_TIMEOUT_MS,
-    onInterrupted,
-  });
+  const fallbackOutcome = await attempt(fallbackModel);
   if (fallbackOutcome.ok) return fallbackOutcome.stream;
 
   const message = `OpenRouter chat request failed after fallback. Primary: ${primaryOutcome.detail} Fallback: ${fallbackOutcome.detail}`;

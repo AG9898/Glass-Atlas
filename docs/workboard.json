@@ -1,7 +1,7 @@
 {
   "$schema": "./workboard.schema.json",
   "schema_version": "1.0.0",
-  "last_updated": "2026-12-22",
+  "last_updated": "2026-12-23",
   "tasks": [
     {
       "id": "SCAFFOLD-01",
@@ -3515,6 +3515,42 @@
         "src/lib/server/chat.test.ts",
         "src/routes/api/chat/chat.test.ts",
         "src/lib/server/db/notes.ts"
+      ],
+      "commands": [
+        "npm run test:run",
+        "npm run lint",
+        "npm run check",
+        "npm run build"
+      ]
+    },
+    {
+      "id": "CHAT-09G",
+      "title": "Limit the total wait for the first words of a chat answer",
+      "description": "The switch to the fallback model waits for 15 seconds of silence, but the timer restarts on every read from OpenRouter, so keep-alive lines or hidden reasoning can hold a visitor for minutes: one audit question got nothing in 120 seconds during a Nemotron outage. Keep the 15 second silence limit and add an overall limit of about 30 seconds, measured from the start of the model attempt until the first visible text. When it passes, stop that request and use the fallback model once, as the other failures do.",
+      "status": "done",
+      "priority": "high",
+      "group_id": "CHAT",
+      "depends_on": [
+        "CHAT-09F"
+      ],
+      "blocked_by": [],
+      "acceptance_criteria": [
+        "A default model that sends only keep-alive lines, blank data or hidden reasoning is abandoned once the overall limit passes, its request is cancelled, and the fallback model is tried once",
+        "The overall limit counts the time taken to get the response as well as the time spent reading it, and does not restart when data arrives",
+        "An answer that has shown its first text is never cut off by the overall limit; the 15 second silence limit still applies to it",
+        "The fallback attempt has a limit too, so the longest wait before text or the existing error handling is known and written in the docs",
+        "Every way of calling the model for a chat answer is covered, each visitor message still makes at most one request plus one fallback retry, and logs never contain visitor, note or model text",
+        "Tests use fake timers and a stream that keeps sending non-visible data, and fail when the overall limit is removed",
+        "Docs match what shipped"
+      ],
+      "docs": [
+        "docs/ARCHITECTURE.md",
+        "docs/CONVENTIONS.md",
+        "docs/TESTING.md"
+      ],
+      "files": [
+        "src/lib/server/ai/openrouter.ts",
+        "src/lib/server/ai/openrouter.test.ts"
       ],
       "commands": [
         "npm run test:run",

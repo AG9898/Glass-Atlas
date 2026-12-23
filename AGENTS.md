@@ -558,3 +558,6 @@ This replaces the 2026-05-01 rule that the confidence gate must skip the model. 
 
 ### 2026-12-22 — The free model allowance is 50 requests a day, shared by the live site and every audit
 OpenRouter answers `429 free-models-per-day` once the account's 50 free requests are used, and the fallback model shares the same allowance, so the live chat stops answering too. A full `npm run chat:audit` takes at least 28 of them. Run it late in the allowance's day, and use `--only` and `--max-model-requests` for repeats.
+
+### 2026-12-23 — A silence limit doesn't limit the wait for an answer
+OpenRouter sends keep-alive lines and hidden reasoning while a model is stuck, and each one restarts a timer that waits for silence. Any wait on a model needs a second limit, counted from the request, that only readable text can end. The chat's limits are in `docs/ARCHITECTURE.md` under "The stream"; the embedding request before a search still has none.

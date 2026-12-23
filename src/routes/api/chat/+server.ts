@@ -10,7 +10,7 @@ import {
   type AssembledContext,
   type ChatSource,
 } from '$lib/server/chat';
-import { buildExtras, holdBackBlock } from '$lib/server/chat-components';
+import { buildExtras, holdBackBlock, textBeforeBlock } from '$lib/server/chat-components';
 import { buildFixedSteer, buildNoteIndex, createLinkCheck } from '$lib/server/chat-steer';
 import { streamChatCompletion, type ChatMessage } from '$lib/server/ai/openrouter';
 import { COMPONENT_PROMPT, COMPONENT_REMINDER, SYSTEM_PROMPT } from '$lib/server/personality';
@@ -516,8 +516,12 @@ export const POST: RequestHandler = async ({ request, cookies, url, platform }) 
     onBlock: (block: string) => void = () => {},
   ): Promise<ReadableStream<Uint8Array> | null> => {
     let reason = 'it wrote no text';
+    // The model's time runs until there is text that gets past both checks below.
+    const isReadable = (soFar: string) =>
+      createLinkCheck(linkable)(textBeforeBlock(soFar)).trim() !== '';
     try {
-      const answer = holdBackBlock(await streamChatCompletion(messages, onInterrupted), onBlock);
+      const written = await streamChatCompletion(messages, onInterrupted, isReadable);
+      const answer = holdBackBlock(written, onBlock);
       const text = await waitForText(checkAnswerLinks(answer, createLinkCheck(linkable)));
       if (text) return text;
     } catch (err: unknown) {

@@ -6,7 +6,6 @@ import {
   watchReducedMotionPreference,
   type MotionPreferenceWindow,
 } from './preferences';
-import { loadPublicGsap } from './gsap';
 
 function createMotionWindow(matches: boolean): MotionPreferenceWindow {
   return {
@@ -46,15 +45,26 @@ describe('motion preferences', () => {
     cleanup();
   });
 
+  test('passes on a change while the page is open, until it is cleaned up', () => {
+    const query = Object.assign(new EventTarget(), { matches: false });
+    const change = (matches: boolean) => query.dispatchEvent(Object.assign(new Event('change'), { matches }));
+    const onChange = vi.fn();
+    const cleanup = watchReducedMotionPreference(onChange, {
+      matchMedia: () => query as unknown as MediaQueryList,
+    });
+
+    change(true);
+    expect(onChange.mock.calls).toEqual([[false], [true]]);
+    cleanup();
+    change(false);
+    expect(onChange).toHaveBeenCalledTimes(2);
+  });
+
   test('uses the canonical reduced-motion media query', () => {
     const targetWindow = createMotionWindow(false);
 
     prefersReducedMotion(targetWindow);
 
     expect(targetWindow.matchMedia(REDUCED_MOTION_QUERY).media).toBe(REDUCED_MOTION_QUERY);
-  });
-
-  test('does not import or register GSAP during SSR', async () => {
-    await expect(loadPublicGsap()).resolves.toBeNull();
   });
 });

@@ -33,7 +33,7 @@ The project is designed for deploy-on-push hosting (Railway), Neon Postgres + pg
 |---|---|
 | Framework | SvelteKit 2 + Svelte 5 (runes) |
 | Language | TypeScript (strict mode) |
-| Styling/UI | Tailwind CSS v4, Bits UI, GSAP |
+| Styling/UI | Tailwind CSS v4, Bits UI |
 | Database | Neon PostgreSQL (`glass_atlas` schema) |
 | Vector search | `pgvector` cosine similarity |
 | ORM / Migrations | Drizzle ORM + drizzle-kit |

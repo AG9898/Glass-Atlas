@@ -93,7 +93,7 @@ The free service was slow that evening, at about 7 tokens a second. On a fast da
 **Decision:** Adopt the design in `reference/UI/redesign-2026-12/combined/`: flat tinted panes for notes, overlaps that mean links, an always-inverted chat pane, Wittgenstein and Radio Canada Big as the two voices, and graphite as the one dark colour. Remove the splash, page wipe, smooth scrolling and wave grid in favour of three small animations that explain something. Admin takes the tokens and fonts only.
 **Why:** The author chose it from several directions and asked for clean rectangular panes with the chat as the special part of the site. The 1.5-second loading screen existed only so the wave animation would not flash past (author request, 2026-07-06); without that animation it has no purpose.
 **Alternatives rejected:** Midnight, plum and green dark colours were rejected by the author in favour of graphite. Redesigning admin at the same time was rejected to keep the scope on what visitors see.
-**Affects:** docs/styleguide.md (rewritten), docs/GSAP.md (rewritten as the motion guide), docs/PRD.md, docs/CONVENTIONS.md, docs/TESTING.md, all public components
+**Affects:** docs/styleguide.md (rewritten), docs/MOTION.md (the motion guide; it was docs/GSAP.md until 2026-12-23, when the `gsap` package was removed), docs/PRD.md, docs/CONVENTIONS.md, docs/TESTING.md, all public components
 
 ### RESOLVED-28 — Corpus Index Steer on the Low-Confidence Chat Path
 

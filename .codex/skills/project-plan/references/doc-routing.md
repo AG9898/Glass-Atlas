@@ -11,7 +11,7 @@ Open only the docs implied by the proposal.
 - Environment variables and configuration behavior: `docs/ENV_VARS.md`
 - Test strategy and required verification depth: `docs/TESTING.md`
 - UI direction, layout, motion, visual language: `docs/styleguide.md`
-- Animation guidance and GSAP usage: `docs/GSAP.md`
+- Animation guidance: `docs/MOTION.md`
 - Bits UI usage patterns: `docs/bits-ui.md`
 - Docs map and where canonical sources live: `docs/INDEX.md`
 - Workboard usage contract and edit rules: `docs/workboard.md`
@@ -29,5 +29,5 @@ Common combinations:
 - New product feature: `docs/PRD.md` + `docs/ARCHITECTURE.md` + `docs/CONVENTIONS.md`
 - Data or migration change: `docs/ARCHITECTURE.md` + `docs/DECISIONS.md` + `docs/workboard.md`
 - Auth/session or env behavior change: `docs/ARCHITECTURE.md` + `docs/ENV_VARS.md` + `docs/DECISIONS.md`
-- UI redesign/component behavior: `docs/styleguide.md` + `docs/bits-ui.md` + `docs/GSAP.md`
+- UI redesign/component behavior: `docs/styleguide.md` + `docs/bits-ui.md` + `docs/MOTION.md`
 - Work planning and sequencing: `docs/workboard.md` + `docs/workboard.schema.json` + targeted `docs/workboard.json` queries

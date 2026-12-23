@@ -15,7 +15,7 @@ Keep this file current: add, remove, or rename a row in the same commit as the d
 | [VOICE.md](VOICE.md) | Canonical blog writing voice/style guide and AI-tell ban list — source of truth for `/write-post` and the draft-review scorer |
 | [styleguide.md](styleguide.md) | Canonical visual system: glass panes, graphite tokens, type, chat pane, page layouts, and accessibility rules. The approved mock-up is in `reference/UI/redesign-2026-12/combined/` |
 | [bits-ui.md](bits-ui.md) | Default component primitive policy and implementation rules for using Bits UI across product surfaces |
-| [GSAP.md](GSAP.md) | Motion guide: the three approved animations, how to build them, and reduced-motion rules |
+| [MOTION.md](MOTION.md) | Motion guide: the three approved animations, how to build them, and reduced-motion rules |
 | [DECISIONS.md](DECISIONS.md) | Architectural decision log — open questions and resolved decisions |
 | [ENV_VARS.md](ENV_VARS.md) | Environment variable and secret matrix — names, required/optional, and where used |
 | [TESTING.md](TESTING.md) | Test strategy, Vitest configuration, how to run tests, patterns for writing new tests |

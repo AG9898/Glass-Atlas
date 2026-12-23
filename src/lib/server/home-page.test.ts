@@ -128,7 +128,7 @@ describe('the notes at both sides of the chat', () => {
         latest: [...latest].map(shown),
         connections: links.map(([sourceSlug, targetSlug]) => ({ sourceSlug, targetSlug, words: `${sourceSlug} to ${targetSlug}` })),
         used: [...used].map((slug) => ({ ...shown(slug), section: { id: 'why', title: 'Why' } })),
-        isExample: false,
+        still: false,
       },
     }).body.replace(/<!--.*?-->/g, '');
   const columns = (html: string) =>

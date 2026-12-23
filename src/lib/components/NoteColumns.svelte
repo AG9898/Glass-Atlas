@@ -1,7 +1,7 @@
 <script lang="ts">
   // The latest notes in a column on each side of the home page's chat. The ones an answer used slide
   // into the chat, and the part inside names the section. ChatPane gives this its place and `--reach`,
-  // how far they go in; the page sets `--side`, how wide a column is, and `--gap`.
+  // how far they go in, and `--wait`; the page sets `--side`, how wide a column is, and `--gap`.
   import type { AnswerNote, UsedNote } from '$lib/utils/chat-components';
   import { placeInNote, sectionName } from '$lib/utils/chat-format';
   import { chain, withUsedNotes } from '$lib/utils/note-panes';
@@ -14,11 +14,11 @@
     connections: { sourceSlug: string; targetSlug: string; words: string }[];
     /** The notes of the answer that is shown. Older ones take the place of notes it didn't use. */
     used: UsedNote[];
-    /** Lets the columns be seen at rest before the notes slide in. */
-    isExample: boolean;
+    /** The answer was already there, so nothing slides in. */
+    still: boolean;
   };
 
-  let { latest, connections, used, isExample }: Props = $props();
+  let { latest, connections, used, still }: Props = $props();
 
   const notes = $derived(withUsedNotes<AnswerNote>(latest, used));
   const onLeft = $derived(notes.length > 1 ? Math.floor(notes.length / 2) : notes.length);
@@ -33,7 +33,7 @@
 </script>
 
 {#snippet column(side: 'left' | 'right', label: string, notes: AnswerNote[])}
-  <div class={['column', side]} style:--wait={isExample ? '400ms' : null}>
+  <div class={['column', side, { still }]}>
     <LinkedPanes {notes} {connections} {label} paneClass={({ slug }) => ['side-pane', { used: usedAs(slug) }]}>
       {#snippet pane({ slug, title, publishedAt })}
         {@const use = usedAs(slug)}
@@ -100,19 +100,26 @@
 
     .column :global(.side-pane) {
       clip-path: var(--rest);
-      transition: clip-path 0.55s cubic-bezier(0.2, 0.8, 0.2, 1);
+      transition: clip-path var(--move);
     }
 
+    /* An animation, because while a page loads Chrome sometimes skips a transition */
     .column :global(.side-pane.used) {
       clip-path: inset(0);
-      transition-delay: var(--wait, 0s);
+      transition: none;
+      animation: slide var(--move) var(--wait, 0s) backwards;
     }
 
-    /* For a note that wasn't in the column before */
-    @starting-style {
-      .column :global(.side-pane.used) {
-        clip-path: var(--rest);
-      }
+    /* Over at once. `none` would only put it off until the next answer. */
+    .still :global(.side-pane.used) {
+      animation-duration: 0s;
+      animation-delay: 0s;
+    }
+  }
+
+  @keyframes slide {
+    from {
+      clip-path: var(--rest);
     }
   }
 
@@ -183,6 +190,11 @@
   @media (prefers-reduced-motion: reduce) {
     .column :global(.side-pane) {
       transition: none;
+    }
+
+    .column :global(.side-pane.used) {
+      animation-duration: 0s;
+      animation-delay: 0s;
     }
   }
 </style>

@@ -340,16 +340,23 @@ describe('answer components', () => {
   });
 });
 
+describe('used notes', () => {
+  it('slide in as empty glass, so their words can be read and pressed from the start', () => {
+    const html = show(answered());
+    expect(html).toMatch(/<div class="note-pane glass[^>]*><\/div> <div[^>]*><a class="out/);
+  });
+});
+
 describe('an example answer', () => {
   const EXAMPLE: ExampleAnswer = {
     question: 'Where do I start?',
     answer: 'With **these**.',
     extras: { used: [{ ...SOURCES[0], section: null }], component: null, suggestions: ['And then?'] },
   };
-  const asked: { used: string[]; isExample: boolean }[] = [];
-  const beside = createRawSnippet((used: () => UsedNote[], isExample: () => boolean) => ({
+  const asked: string[][] = [];
+  const beside = createRawSnippet((used: () => UsedNote[]) => ({
     render: () => {
-      asked.push({ used: used().map(({ slug }) => slug), isExample: isExample() });
+      asked.push(used().map(({ slug }) => slug));
       return '<i>beside</i>';
     },
   }));
@@ -371,7 +378,8 @@ describe('an example answer', () => {
     expect(html).toContain('<strong>these</strong>');
     expect(html).not.toContain('Delete this conversation now');
     expect(html.match(/role="status"|aria-live/g)).toHaveLength(1);
-    expect(asked).toEqual([{ used: ['docs'], isExample: true }]);
+    expect(asked).toEqual([['docs']]);
+    expect(html).toContain('--wait: 400ms'); // seen at rest before its notes slide in
   });
 
   it('never stands in for the visitor’s own conversation, or for a refused question', () => {
@@ -379,11 +387,12 @@ describe('an example answer', () => {
     expect(html).toContain('Why docs?');
     expect(html).not.toContain('An example');
     expect(html).not.toContain('Where do I start?');
-    expect(asked).toEqual([{ used: ['loop'], isExample: false }]);
+    expect(asked).toEqual([['loop']]);
+    expect(html).not.toContain('--wait');
 
     conversation.limit = 'Come back tomorrow.';
     expect(showExample(EXAMPLE)).not.toContain('Where do I start?');
-    expect(asked).toEqual([{ used: [], isExample: false }]);
+    expect(asked).toEqual([[]]);
   });
 
   it('waits, with room kept for it, until it is known that there is no conversation', () => {
@@ -398,6 +407,6 @@ describe('an example answer', () => {
 
   it('gives the page the notes that were found while an answer is being written', () => {
     showExample(null, exchange({ state: 'waiting' }));
-    expect(asked).toEqual([{ used: ['docs', 'loop'], isExample: false }]);
+    expect(asked).toEqual([['docs', 'loop']]);
   });
 });

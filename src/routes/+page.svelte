@@ -66,8 +66,8 @@
 
   <div id="chat">
     <ChatPane hideLabel example={home ? home.example : failed ? null : 'loading'}>
-      {#snippet beside(used, isExample)}
-        <NoteColumns {latest} {connections} {used} {isExample} />
+      {#snippet beside(used, still)}
+        <NoteColumns {latest} {connections} {used} {still} />
       {/snippet}
     </ChatPane>
   </div>

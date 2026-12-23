@@ -120,7 +120,7 @@
         <h2 class="sr">Your conversation</h2>
         <div class="thread" bind:this={thread}>
           {#each conversation.exchanges as exchange (exchange.id)}
-            <div class="turn"><Answer {exchange} inThread onask={ask} /></div>
+            <div class="turn"><Answer {exchange} inThread still onask={ask} /></div>
           {/each}
           {#if conversation.limit}
             <div class="turn"><LimitReached /></div>

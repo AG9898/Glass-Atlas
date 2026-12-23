@@ -1,7 +1,7 @@
 <script lang="ts">
   // The notes behind an answer, as panes of glass that start inside the chat and stick out past its
   // edge: the part inside names the section, the part outside names the note. ChatPane sets how far
-  // they stick out (`--out`).
+  // they stick out (`--out`). Only the glass slides in, so the words can be read and pressed at once.
   import NotePane from '$lib/components/NotePane.svelte';
   import type { AnswerNote, AnswerSection } from '$lib/utils/chat-components';
   import { placeInNote, sectionName } from '$lib/utils/chat-format';
@@ -22,10 +22,11 @@
   <ul class={{ many: notes.length > 5, still }}>
     {#each notes as { slug, title, category, publishedAt, section }, i (slug)}
       <li style:--i={i}>
-        <NotePane {category} class="glass">
+        <NotePane {category} class="glass" />
+        <div>
           <a class="out" href="/notes/{slug}">{title}<span>{dateInWords(publishedAt)}</span></a>
           <a class="in" href={placeInNote(slug, section)}>{sectionName(section)}</a>
-        </NotePane>
+        </div>
       </li>
     {/each}
   </ul>
@@ -45,12 +46,19 @@
   }
 
   li {
+    position: relative;
     margin-top: 10px;
-    animation: slide 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
-    animation-delay: min(var(--i) * 0.06s, 0.18s);
   }
 
   li > :global(.glass) {
+    position: absolute;
+    inset: 0;
+    animation: slide var(--move) backwards;
+    animation-delay: calc(var(--wait, 0s) + min(var(--i) * 0.06s, 0.18s));
+  }
+
+  li > div {
+    position: relative;
     display: flex;
     flex-direction: column;
   }
@@ -86,9 +94,10 @@
     line-height: 1.35;
   }
 
+  /* From the part outside the chat, as on home */
   @keyframes slide {
     from {
-      clip-path: inset(0 0 0 100%);
+      clip-path: inset(0 0 0 calc(100% - var(--out)));
     }
     to {
       clip-path: inset(0);
@@ -113,7 +122,7 @@
       margin: 0 0 14px;
     }
 
-    li > :global(.glass) {
+    li > div {
       flex-direction: row;
       min-height: 96px;
     }
@@ -143,7 +152,7 @@
       margin-bottom: 8px;
     }
 
-    .many li > :global(.glass) {
+    .many li > div {
       min-height: 0;
     }
 
@@ -161,13 +170,16 @@
     }
   }
 
-  .still li {
-    animation: none;
+  /* Over at once. After `none` it would start when the visitor allows motion again. */
+  .still li > :global(.glass) {
+    animation-duration: 0s;
+    animation-delay: 0s;
   }
 
   @media (prefers-reduced-motion: reduce) {
-    li {
-      animation: none;
+    li > :global(.glass) {
+      animation-duration: 0s;
+      animation-delay: 0s;
     }
   }
 </style>

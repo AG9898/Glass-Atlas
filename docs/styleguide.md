@@ -6,7 +6,7 @@ The canonical visual system for Glass Atlas. It replaces the sage/taupe "Soft Ed
 
 **One part of it has been replaced:** the light chat pane in dark mode. Aden chose a graphite one on 2026-12-23. The mock-up's files still show the light one; its layout and type still count.
 
-Related: [GSAP.md](GSAP.md) (motion), [bits-ui.md](bits-ui.md) (interactive primitives), [CONVENTIONS.md](CONVENTIONS.md).
+Related: [MOTION.md](MOTION.md) (motion), [bits-ui.md](bits-ui.md) (interactive primitives), [CONVENTIONS.md](CONVENTIONS.md).
 
 ---
 

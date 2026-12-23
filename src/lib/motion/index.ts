@@ -5,10 +5,3 @@ export {
   watchReducedMotionPreference,
   type MotionPreferenceWindow,
 } from './preferences';
-export {
-  createPublicGsapContext,
-  loadPublicGsap,
-  type PublicGsap,
-  type PublicGsapContextScope,
-  type PublicGsapContextSetup,
-} from './gsap';

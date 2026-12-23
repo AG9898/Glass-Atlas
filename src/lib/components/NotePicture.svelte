@@ -1,7 +1,7 @@
 <script lang="ts">
   // A small picture of a note: its pane, as tall as the note is long, with the panes of up to four
   // notes it links with laid over the edges. The lengths are in --u, so the picture can be scaled.
-  import { onMount, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import NotePane from './NotePane.svelte';
   import { canUseSpatialMotion } from '$lib/motion';
 
@@ -30,20 +30,26 @@
   const box = ({ x, y, w, h }: { x: number; y: number; w: number; h: number }) =>
     `--x:${x};--y:${y};--w:${w};--h:${h}`;
 
-  let picture: HTMLElement;
-  const still = untrack(() => !moves);
+  let picture: HTMLElement | undefined;
+  let still = $state(untrack(() => !moves));
   let apart = $state(false);
 
   // Panes on screen at first paint move by CSS alone. The rest are held apart until they are seen.
   onMount(() => {
-    if (still || linkedCategories.length === 0 || !canUseSpatialMotion()) return;
+    if (still || !picture) return;
+    if (linkedCategories.length === 0 || !canUseSpatialMotion()) {
+      still = true;
+      return;
+    }
 
     const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (!apart && entry.intersectionRatio === 0) apart = true;
-        else if (!apart || entry.intersectionRatio >= 0.6) {
+      (entries) => {
+        const ratio = entries[entries.length - 1].intersectionRatio;
+        if (!apart && ratio === 0) apart = true;
+        else if (!apart || ratio >= 0.6) {
           apart = false;
           observer.disconnect();
+          void settle();
         }
       },
       { threshold: [0, 0.6] },
@@ -51,6 +57,14 @@
     observer.observe(picture);
     return () => observer.disconnect();
   });
+
+  /** After they have met, or going to the map and back to the list would make them meet again. */
+  async function settle() {
+    await tick();
+    const moving = picture?.getAnimations({ subtree: true }) ?? [];
+    await Promise.allSettled(moving.map(({ finished }) => finished));
+    still = true;
+  }
 </script>
 
 <span class="picture" class:still class:apart bind:this={picture}>
@@ -81,9 +95,9 @@
     height: calc(var(--h) * var(--u, 1px));
   }
 
-  @media (prefers-reduced-motion: no-preference) {
+  @media screen and (prefers-reduced-motion: no-preference) {
     .picture :global(.picture-linked) {
-      animation: meet 550ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+      animation: meet var(--move) backwards;
     }
 
     .still :global(.picture-linked) {

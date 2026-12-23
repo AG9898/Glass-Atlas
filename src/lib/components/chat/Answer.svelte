@@ -12,6 +12,8 @@
   type Props = {
     exchange: Exchange;
     kicker?: string;
+    /** It was already there, so its notes don't slide in. */
+    still?: boolean;
     /** The page shows the notes at both sides from 1240px. */
     notesBeside?: boolean;
     /** One of many on the page, so it looks like a message. */
@@ -19,7 +21,7 @@
     onask: (question: string) => void;
   };
 
-  let { exchange, kicker, notesBeside = false, inThread = false, onask }: Props = $props();
+  let { exchange, kicker, still = false, notesBeside = false, inThread = false, onask }: Props = $props();
 
   const running = $derived(isRunning(exchange));
   const found = $derived(exchange.sources);
@@ -140,7 +142,7 @@
 
   {#if notes.length > 0}
     <div class="notes">
-      {#key exchange.id}<UsedNotes heading={notesHeading} {notes} still={inThread && arrivedId !== exchange.id} />{/key}
+      {#key exchange.id}<UsedNotes heading={notesHeading} {notes} still={still && arrivedId !== exchange.id} />{/key}
     </div>
   {/if}
 

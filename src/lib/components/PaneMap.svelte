@@ -5,7 +5,7 @@
   import { untrack } from 'svelte';
   import type { ClassValue, HTMLAnchorAttributes } from 'svelte/elements';
   import NotePane from '$lib/components/NotePane.svelte';
-  import { canUseSpatialMotion } from '$lib/motion';
+  import { canUseSpatialMotion, watchReducedMotionPreference } from '$lib/motion';
   import { moveWithArrows } from '$lib/utils/arrow-keys';
   import { MAP_COLUMNS, MAP_ROW_HEIGHT, type LayoutBox } from '$lib/utils/map-layouts';
   import type { NoteConnection } from '$lib/utils/note-connections';
@@ -155,7 +155,10 @@
 
   // --- Moving to another set of notes: panes that stay glide to their new place, the rest fade in ---
 
-  const GLIDE = { duration: 520, easing: 'cubic-bezier(.2, .8, .2, 1)', fill: 'backwards' } as const;
+  // As `--move` in app.css. What fades in waits for the panes, and is there when they are.
+  const TIME = 550;
+  const GLIDE = { duration: TIME, easing: 'cubic-bezier(.2, .8, .2, 1)', fill: 'backwards' } as const;
+  const FADE = { ...GLIDE, duration: TIME - 180, delay: 180 } as const;
 
   const places = new Map<string, DOMRect>();
 
@@ -170,14 +173,18 @@
     }
   }
 
+  function stop() {
+    for (const animation of field?.getAnimations({ subtree: true }) ?? []) animation.cancel();
+  }
+
   function glide() {
+    stop();
     if (places.size === 0 || !field?.offsetWidth || !canUseSpatialMotion()) return;
 
     for (const part of movingParts()) {
-      for (const old of part.getAnimations()) old.cancel();
       const from = places.get(part.dataset.part!);
       if (!from) {
-        part.animate({ opacity: [0, 1] }, { ...GLIDE, delay: 180 });
+        part.animate({ opacity: [0, 1] }, FADE);
         continue;
       }
       const to = part.getBoundingClientRect();
@@ -189,7 +196,7 @@
       part.animate({ transform: [start, 'none'], transformOrigin: ['0 0', '0 0'] }, GLIDE);
     }
     for (const words of field.querySelectorAll('.words')) {
-      words.animate({ opacity: [0, 0, 1], offset: [0, 0.6, 1] }, 650);
+      words.animate({ opacity: [0, 0, 1], offset: [0, 0.6, 1] }, TIME);
     }
   }
 
@@ -202,6 +209,17 @@
   $effect(() => {
     void map;
     untrack(glide);
+  });
+
+  // Also when the visitor turns motion off halfway, or leaves
+  $effect(() => {
+    const unwatch = watchReducedMotionPreference((isReduced) => {
+      if (isReduced) untrack(stop);
+    });
+    return () => {
+      unwatch();
+      stop();
+    };
   });
 </script>
 

@@ -6,7 +6,7 @@ Related docs:
 
 - [styleguide.md](styleguide.md)
 - [CONVENTIONS.md](CONVENTIONS.md)
-- [GSAP.md](GSAP.md)
+- [MOTION.md](MOTION.md)
 
 ---
 

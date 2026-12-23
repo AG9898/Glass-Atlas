@@ -3369,7 +3369,7 @@
       "id": "POLISH-09A",
       "title": "The three animations",
       "description": "Add the three moments in the motion guide and nothing else: used notes sliding into the chat, linked panes meeting as a list row comes into view, and map panes gliding when the note changes. Follow the mock-up for feel. Remove any remaining GSAP page reveals, and the gsap package and helpers if nothing uses them.",
-      "status": "todo",
+      "status": "done",
       "priority": "medium",
       "group_id": "POLISH",
       "depends_on": [
@@ -3386,7 +3386,7 @@
         "Docs match what shipped, and any part of ARCHITECTURE.md 'Phase 8 Target' that this task ships is moved into the current sections"
       ],
       "docs": [
-        "docs/GSAP.md",
+        "docs/MOTION.md",
         "docs/CONVENTIONS.md",
         "docs/TESTING.md"
       ],
@@ -3466,7 +3466,7 @@
         "docs/ARCHITECTURE.md",
         "docs/CONVENTIONS.md",
         "docs/styleguide.md",
-        "docs/GSAP.md",
+        "docs/MOTION.md",
         "docs/TESTING.md",
         "docs/INDEX.md"
       ],

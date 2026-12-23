@@ -594,3 +594,6 @@ Svelte scopes a class, but Tailwind still sees the word in the file and creates 
 
 ### 2026-12-23 — Draw both layouts on the server, then keep one in the browser
 The server can't know the window's width, so a note page sends the chat's column and its bar, and CSS shows one. `new MediaQuery('min-width: 1240px', true)` from `svelte/reactivity` then removes the other as the page comes alive, without a warning or a jump; hiding it with CSS alone would leave a second live region. Lock page scroll with `scrollbar-gutter: stable` only when there was a scrollbar (`innerWidth > clientWidth`), or a page without one becomes 15px narrower. "Phase 8 Target" is gone from `docs/ARCHITECTURE.md`: all of it is built and described in the current sections.
+
+### 2026-12-23 — Chrome can skip a CSS transition while a page is loading
+Home's used notes were a transition, and in about a third of fast loads they jumped into place without moving, with or without `@starting-style`; a keyframe animation started every time. For a slide that must happen, use a keyframe animation, and skip it with a `0s` duration, because taking `animation: none` away again replays it. `docs/GSAP.md` is now `docs/MOTION.md`; older entries here still use the old name.

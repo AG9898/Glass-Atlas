@@ -11,7 +11,7 @@ This document is the authoritative style and architecture guide for the Glass At
 - Run `vitest` before marking any task done.
 - Update `docs/` when you change behavior, a public interface, or an invariant.
 - Use `bits-ui` as the default source of interactive UI primitives. Build custom interaction widgets only when no suitable Bits primitive exists.
-- Use CSS transitions and the Web Animations API for motion. Add an animation library only for something they can't do (see [GSAP.md](GSAP.md)).
+- Use CSS transitions and the Web Animations API for motion. Add an animation library only for something they can't do (see [MOTION.md](MOTION.md)).
 - Prefer explicit over clever. Readable code beats compact code.
 - One concern per file. Keep files short and focused.
 
@@ -22,7 +22,7 @@ This document is the authoritative style and architecture guide for the Glass At
 See also:
 
 - [bits-ui.md](bits-ui.md)
-- [GSAP.md](GSAP.md)
+- [MOTION.md](MOTION.md)
 - [styleguide.md](styleguide.md)
 
 ### Language & Types
@@ -302,10 +302,11 @@ function wikiLinkCompletions(notes: { slug: string; title: string }[]): Completi
 - If a Bits primitive exists for the interaction pattern (dialog, select, menu, tabs, tooltip, etc.), use it by default. A panel from the bottom of a public page is the exception: use `ui/Sheet.svelte`, a native `<dialog>`, because the browser does the same work without adding code to the pages people read.
 - Only use custom interaction implementations when a concrete limitation is documented.
 - For animation:
-  - Follow [GSAP.md](GSAP.md), the motion guide: three named moments, CSS and the Web Animations API first.
+  - Follow [MOTION.md](MOTION.md), the motion guide: three named moments, CSS and the Web Animations API first.
   - Set the final state in CSS and animate from the start state, so the page is right if a script fails.
   - Scrolling belongs to the browser. Don't add a plugin or script that sets the scroll position on load, navigation or resize.
-  - Check reduced motion through `src/lib/motion/preferences.ts`; don't write a new media query check per component.
+  - In scripts, check reduced motion through `src/lib/motion/preferences.ts`. Styles use the media query, with a `0s` duration rather than `animation: none`.
+  - Animate only `transform`, `clip-path` and `opacity`, at the shared speed `--move`. `moments.test.ts` lists every place that has an animation.
   - Stop observers and animations when a component is removed. Admin has no motion beyond hover and focus.
 
 **Dropdown/Select design system**

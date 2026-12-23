@@ -56,7 +56,7 @@
   }
 
   .isNew {
-    animation: open 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+    animation: open var(--move) backwards;
   }
 
   @keyframes open {
@@ -70,7 +70,7 @@
 
   @media (prefers-reduced-motion: reduce) {
     .isNew {
-      animation: none;
+      animation-duration: 0s;
     }
   }
 </style>

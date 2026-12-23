@@ -1,3 +1,9 @@
+<script module lang="ts">
+  // The notes of the example slide in once in a visit, not again on every return to the page. Set in
+  // the browser only: on the server every visitor would share it.
+  let exampleHasMoved = false;
+</script>
+
 <script lang="ts">
   // The chat, with the newest answer on top and earlier ones folded up below it. What it shows lives
   // in conversation.svelte.ts, so every page shows the same conversation. It fits itself to the width
@@ -7,7 +13,7 @@
   import { phoneKeyboard } from '$lib/utils/phone-keyboard.svelte';
   import { loadAnswerParser } from './answer-parser.svelte';
   import Answer from './Answer.svelte';
-  import { conversation, notesOf, type Exchange } from './conversation.svelte';
+  import { conversation, isRunning, notesOf, type Exchange } from './conversation.svelte';
   import EarlierExchanges from './EarlierExchanges.svelte';
   import LimitReached from './LimitReached.svelte';
   import QuestionBox from './QuestionBox.svelte';
@@ -27,9 +33,9 @@
     example?: ExampleAnswer | 'loading' | null;
     /**
      * Notes the page shows at both sides from 1240px, in place of the ones at the pane's edge. It gets
-     * the notes of the answer that is shown, and `isExample`.
+     * the notes of the answer that is shown, and whether they are `still`.
      */
-    beside?: Snippet<[used: UsedNote[], isExample: boolean]>;
+    beside?: Snippet<[used: UsedNote[], still: boolean]>;
   };
 
   let {
@@ -66,6 +72,7 @@
   // The example waits until it is known that there is no conversation, or it would come and go.
   const isEmpty = $derived(!conversation.limit && conversation.exchanges.length === 0);
   const shown = $derived(own ?? (isEmpty && conversation.isLoaded ? exampleExchange : undefined));
+  const isExample = $derived(shown !== undefined && shown === exampleExchange);
   const isSettling = $derived(
     isEmpty && (example === 'loading' || (exampleExchange !== undefined && !conversation.isLoaded)),
   );
@@ -73,9 +80,22 @@
   /** "This note" in it is not the one on screen. */
   const isFromOtherNote = $derived(noteSlug !== null && Boolean(shown?.noteSlug) && shown?.noteSlug !== noteSlug);
   const kicker = $derived.by(() => {
-    if (shown === exampleExchange) return 'An example';
+    if (isExample) return 'An example';
     if (isFromOtherNote) return 'Asked on another note';
     return shown === newest && earlier.length > 0 ? 'Follow-up' : undefined;
+  });
+
+  // The notes of an answer slide in when it comes up while the page is open. An answer that was there
+  // from the start is still.
+  let still = $state(true);
+  let lastId: number | undefined;
+  $effect.pre(() => {
+    if (!shown) return;
+    if (isExample) {
+      if (!exampleHasMoved) still = false;
+      exampleHasMoved = true;
+    } else if (isRunning(shown) || (lastId !== undefined && lastId !== shown.id)) still = false;
+    lastId = shown.id;
   });
 
   let answer = $state<Answer>();
@@ -142,7 +162,12 @@
       />
     </div>
 
-    <div class={['answers', { settling: isSettling }]} bind:this={answers}>
+    <!-- The example is seen at rest first -->
+    <div
+      class={['answers', { settling: isSettling }]}
+      style:--wait={isExample ? '400ms' : null}
+      bind:this={answers}
+    >
       <div class="middle">
         {#if conversation.limit}
           <LimitReached />
@@ -150,6 +175,7 @@
           <Answer
             exchange={shown}
             {kicker}
+            {still}
             notesBeside={beside !== undefined}
             onask={ask}
             bind:this={answer}
@@ -160,7 +186,7 @@
           <EarlierExchanges exchanges={earlier} onpick={pick} />
         {/if}
       </div>
-      {@render beside?.(shown ? notesOf(shown) : [], shown === exampleExchange)}
+      {@render beside?.(shown ? notesOf(shown) : [], still)}
     </div>
     <p class="full"><a href="/ask">Open the full chat</a></p>
 

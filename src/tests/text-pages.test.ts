@@ -50,6 +50,14 @@ describe('error page', () => {
     expect(errorPage()).toContain('Note not found');
   });
 
+  it('has a question box, with what is saved, only where the chat may still work', () => {
+    setPage('/nowhere', 404);
+    expect(errorPage()).toContain('Ask the notes about it');
+    expect(errorPage()).toContain('saved for 24 hours');
+    setPage('/notes', 500, '/notes');
+    expect(errorPage()).not.toContain('<form');
+  });
+
   it('offers another try at the same address after a failure, and Notes', () => {
     setPage('/notes?topic=tooling', 500, '/notes');
     const body = errorPage();

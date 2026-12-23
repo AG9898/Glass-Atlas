@@ -1,4 +1,4 @@
-import type { ChatSource } from '$lib/utils/chat-format';
+import type { AnswerNote } from '$lib/utils/chat-components';
 import type { ChatMessage } from './ai/openrouter';
 import type { SavedChatMessage } from './db/chat-messages';
 
@@ -9,7 +9,7 @@ const MAX_ANSWER_CHARACTERS = 800;
 /** A question with the notes its answer used. */
 export type PreviousQuestion = {
   question: string;
-  notes: Pick<ChatSource, 'slug' | 'title'>[];
+  notes: Pick<AnswerNote, 'slug' | 'title'>[];
 };
 
 export type Exchange = PreviousQuestion & { answer: string };

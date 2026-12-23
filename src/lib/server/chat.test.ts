@@ -17,7 +17,6 @@ import { searchChunksBySimilarity, searchNotesByLexical } from './db/notes';
 import {
   assembleContext,
   hasSufficientCoverage,
-  buildChatSources,
   buildSemanticSearchQuery,
   detectCatalogIntent,
   buildCatalogContext,
@@ -558,7 +557,7 @@ describe('assembleContext in a conversation', () => {
       const result = await assembleContext('What is this note about?', situation);
       expect(hasSufficientCoverage(result)).toBe(true);
       expect(result.confidence.tier).toBe('high');
-      expect(result.citedNotes).toEqual([{ ...DOCS, snippet: 'Passage from docs.' }]);
+      expect(result.citedNotes).toEqual([DOCS]);
       expect(result.context).toBe(
         'Open note: "Documentation Is Agent Infrastructure" (slug: docs). The visitor is reading it now.\n\n' +
           'Retrieved notes:\n\nSlug: docs\nTitle: Documentation Is Agent Infrastructure\n' +
@@ -636,7 +635,7 @@ describe('hasSufficientCoverage', () => {
     expect(hasSufficientCoverage({
       context: 'Retrieved notes:\n\nSlug: foo',
       citedSlugs: ['foo'],
-      citedNotes: [{ slug: 'foo', title: 'Foo', snippet: 'A foo excerpt.' }],
+      citedNotes: [{ slug: 'foo', title: 'Foo' }],
       confidence: { tier: 'high', bestSemanticDistance: 0.1, lexicalMatchCount: 0 },
     })).toBe(true);
   });
@@ -655,7 +654,7 @@ describe('hasSufficientCoverage', () => {
     expect(hasSufficientCoverage({
       context: '',
       citedSlugs: ['foo'],
-      citedNotes: [{ slug: 'foo', title: 'Foo', snippet: 'A foo excerpt.' }],
+      citedNotes: [{ slug: 'foo', title: 'Foo' }],
       confidence: { tier: 'high', bestSemanticDistance: 0.1, lexicalMatchCount: 0 },
     })).toBe(false);
   });
@@ -673,16 +672,16 @@ describe('hasSufficientCoverage', () => {
     expect(hasSufficientCoverage({
       context: 'x',
       citedSlugs: ['any-slug'],
-      citedNotes: [{ slug: 'any-slug', title: 'Any Slug', snippet: 'An excerpt.' }],
+      citedNotes: [{ slug: 'any-slug', title: 'Any Slug' }],
       confidence: { tier: 'borderline', bestSemanticDistance: 0.4, lexicalMatchCount: 0 },
     })).toBe(true);
   });
 
-  it('returns false for low confidence even when snippets and citations exist', () => {
+  it('returns false for low confidence even when passages and citations exist', () => {
     expect(hasSufficientCoverage({
       context: 'Retrieved notes:\n\nSlug: maybe-related',
       citedSlugs: ['maybe-related'],
-      citedNotes: [{ slug: 'maybe-related', title: 'Maybe Related', snippet: 'An excerpt.' }],
+      citedNotes: [{ slug: 'maybe-related', title: 'Maybe Related' }],
       confidence: { tier: 'low', bestSemanticDistance: 0.9, lexicalMatchCount: 0 },
     })).toBe(false);
   });
@@ -849,26 +848,10 @@ describe('assembleContext — citedNotes', () => {
       {
         slug: 'vector-search',
         title: 'Vector Search',
-        snippet: 'Use pgvector cosine search for RAG retrieval.',
       },
       {
         slug: 'rag-pipeline',
         title: 'RAG Pipeline',
-        snippet: 'Retrieval-augmented generation combines search with LLMs.',
-      },
-    ]);
-  });
-
-  it('derives semantic citedNotes snippet from the best (first) chunk only', async () => {
-    mockSearchChunks.mockResolvedValue([chunkA1, chunkA2]);
-
-    const result = await assembleContext('vector indexing');
-
-    expect(result.citedNotes).toEqual([
-      {
-        slug: 'vector-search',
-        title: 'Vector Search',
-        snippet: 'Use pgvector cosine search for RAG retrieval.',
       },
     ]);
   });
@@ -891,20 +874,7 @@ describe('assembleContext — citedNotes', () => {
       {
         slug: 'llm-basics',
         title: 'LLM Basics',
-        snippet: 'Language models predict the next token.',
       },
-    ]);
-  });
-
-  it('falls back to the note title for lexical-only citedNotes snippet when takeaway is missing', async () => {
-    const noTakeaway = { ...lexicalNoteC, takeaway: null };
-    mockSearchChunks.mockResolvedValue([]);
-    mockSearchLexical.mockResolvedValue([noTakeaway]);
-
-    const result = await assembleContext('language models');
-
-    expect(result.citedNotes).toEqual([
-      { slug: 'llm-basics', title: 'LLM Basics', snippet: 'LLM Basics' },
     ]);
   });
 
@@ -916,37 +886,6 @@ describe('assembleContext — citedNotes', () => {
 
     expect(result.citedNotes).toEqual([]);
     expect(result.confidence.tier).toBe('low');
-  });
-});
-
-describe('buildChatSources', () => {
-  it('returns slug, title, and snippet for each safe cited note', () => {
-    const result = buildChatSources([
-      { slug: 'vector-search', title: 'Vector Search', snippet: 'A safe excerpt.' },
-    ]);
-
-    expect(result).toEqual([
-      { slug: 'vector-search', title: 'Vector Search', snippet: 'A safe excerpt.' },
-    ]);
-  });
-
-  it('drops notes with an unsafe slug', () => {
-    const result = buildChatSources([
-      { slug: 'valid-note', title: 'Valid Note', snippet: 'Safe excerpt.' },
-      { slug: 'BAD_SLUG!', title: 'Bad Slug', snippet: 'Unsafe slug excerpt.' },
-    ]);
-
-    expect(result).toEqual([{ slug: 'valid-note', title: 'Valid Note', snippet: 'Safe excerpt.' }]);
-  });
-
-  it('drops notes with an empty snippet', () => {
-    const result = buildChatSources([{ slug: 'valid-note', title: 'Valid Note', snippet: '' }]);
-
-    expect(result).toEqual([]);
-  });
-
-  it('returns an empty array when no cited notes are provided', () => {
-    expect(buildChatSources([])).toEqual([]);
   });
 });
 
@@ -1042,12 +981,12 @@ describe('buildCatalogContext', () => {
     expect(catalog!.context).not.toContain('body');
   });
 
-  it('exposes cited notes for the source-popup contract', () => {
+  it('names the notes that count as found', () => {
     const catalog = buildCatalogContext('recent', notes);
 
     expect(catalog!.citedNotes).toEqual([
-      { slug: 'newest-note', title: 'The Newest Note', snippet: 'Agents need real interfaces.' },
-      { slug: 'older-note', title: 'An Older Note', snippet: 'Loops beat one-shot prompts.' },
+      { slug: 'newest-note', title: 'The Newest Note' },
+      { slug: 'older-note', title: 'An Older Note' },
     ]);
   });
 
@@ -1094,7 +1033,6 @@ describe('buildCatalogContext', () => {
     ]);
 
     expect(catalog!.context).toContain('Published: unpublished date');
-    expect(catalog!.citedNotes[0].snippet).toBe('Bare Note');
   });
 });
 

@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import type { AnswerNote } from '$lib/utils/chat-components';
+import type { UsedNote } from '$lib/utils/chat-components';
 import type { SavedChatMessage } from './db/chat-messages';
 import { readQuestion, recentExchanges, toEarlierTurns } from './chat-follow-up';
 
-const SOURCES = [{ slug: 'note-a', title: 'Note A', snippet: 'An excerpt.' }];
+const SOURCES = [{ slug: 'note-a', title: 'Note A', category: null, publishedAt: null, minutes: 1, quote: null }];
 
 function message(
   role: 'user' | 'assistant',
   content: string,
   sources = SOURCES,
-  used: AnswerNote[] = [],
+  used: UsedNote[] = [],
 ): SavedChatMessage {
   const extras =
     role === 'assistant' && sources.length > 0
@@ -87,7 +87,9 @@ describe('recentExchanges', () => {
   });
 
   it('gives the notes an answer used, or the ones found for it when that is not known', () => {
-    const used = [{ slug: 'note-b', title: 'Note B', category: null, publishedAt: null, minutes: 1 }];
+    const used = [
+      { slug: 'note-b', title: 'Note B', category: null, publishedAt: null, minutes: 1, section: null },
+    ];
     const exchanges = recentExchanges([
       message('user', 'One?'), message('assistant', 'One.', SOURCES, used),
       message('user', 'Two?'), message('assistant', 'Two.', SOURCES),

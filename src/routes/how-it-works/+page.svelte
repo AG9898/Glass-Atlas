@@ -36,8 +36,8 @@
     model along with it. The model is told to answer from those parts and nothing else it knows.
   </p>
   <p>
-    An answer based on my notes has a Sources button, which shows the notes the model was given and a few lines from
-    each. If no note covers your question, the chat says so and points you to the closest ones, if there are any. You
+    An answer based on my notes shows which ones it used, each with a link to the note and to the section that came
+    closest. If no note covers your question, the chat says so and points you to the closest ones, if there are any. You
     can also ask a follow-up, because the last few messages go to the model too.
   </p>
   <p>It can still get things wrong. If an answer and a note disagree, go with the note.</p>

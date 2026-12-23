@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { layoutFor } from '$lib/utils/note-panes';
-import { buildExtras, holdBackBlock, labelEvidence, readBlock } from './chat-components';
+import { buildExtras, describeFound, holdBackBlock, labelEvidence, readBlock } from './chat-components';
 import type { PublishedNoteText } from './db/notes';
 import { chunkBodyBySectionAndParagraph } from './embeddings';
 import { renderMarkdown } from './markdown';
@@ -771,5 +771,34 @@ describe('buildExtras', () => {
       suggestions('{"use":"compare","notes":["start","docs"],"points":[{"about":"A","passages":["P1","P2"]}]}'),
     ).toEqual(['How does "Docs?" connect to "The Loop"?', 'How does "The Loop" connect to "The Start"?']);
     expect(suggestions('{"use":"path","notes":[{"note":"docs","why":"A"},{"note":"loop","why":"B"}]}')).toHaveLength(2);
+  });
+});
+
+describe('the section of a found or used note', () => {
+  const docs = note('docs', '## One\n\nFirst.\n\n## Two\n\nSecond.', { takeaway: 'About docs.' });
+  const loop = note('loop', 'Third.\n\n## Four\n\n1. A\n2. B', { takeaway: 'About loops.' });
+  const evidence = label([docs, loop]);
+  const sections = (component: string) =>
+    buildExtras(`<<<atlas {"used":["docs","loop"],"component":${component}} atlas>>>`, evidence, [], []).used.map(
+      ({ section }) => section?.title ?? null,
+    );
+
+  it('comes with the best passage, or the takeaway for a note found without one', () => {
+    expect(describeFound(evidence, ['loop', 'docs'])).toEqual([
+      { ...evidence.notes.get('docs'), quote: { text: 'First.', section: { id: 'section-one', title: 'One' } } },
+      { ...evidence.notes.get('loop'), quote: { text: 'Third.', section: null } },
+    ]);
+    const unread = labelEvidence([{ slug: 'loop', chunks: [] }], [loop]);
+    expect(describeFound(unread, ['loop'])[0].quote).toEqual({ text: 'About loops.', section: null });
+    expect(describeFound(evidence, [])).toEqual([]);
+  });
+
+  it('is the one the component shows, and otherwise that of the best passage', () => {
+    expect(sections('null')).toEqual(['One', null]);
+    expect(sections('{"use":"passage","passage":"P2"}')).toEqual(['Two', null]);
+    expect(sections('{"use":"steps","list":"L1"}')).toEqual(['One', 'Four']);
+    expect(
+      sections('{"use":"compare","notes":["docs","loop"],"points":[{"about":"A","passages":["P2","P3"]}]}'),
+    ).toEqual(['Two', null]);
   });
 });

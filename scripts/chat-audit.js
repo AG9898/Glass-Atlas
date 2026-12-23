@@ -187,7 +187,7 @@ export function longestSharedWordRun(answer, evidence) {
  */
 export function parseChatSse(sseText) {
   let answer = '';
-  /** @type {Array<{ slug: string; title: string; snippet: string }> | null} */
+  /** @type {Array<{ slug: string; title: string; quote: { text: string } | null }> | null} */
   let sources = null;
   /** @type {{ used: Array<{ slug: string }>; component: { use: string } | null; suggestions: string[] } | null} */
   let extras = null;
@@ -410,7 +410,7 @@ function toErrorMessage(error) {
  * @param {Awaited<ReturnType<typeof startModelProxy>>['state']['requests']} requests
  */
 function reportTurn({ question, covered, expect }, reply, requests) {
-  const { answer, sources, extras, order, status, failure, firstTextMs, totalMs } = reply;
+  const { answer, sources, extras, error, order, status, failure, firstTextMs, totalMs } = reply;
   const model = requests[requests.length - 1];
   const received = extras?.component?.use ?? null;
   const written = readModelBlock(model?.written ?? '');
@@ -419,7 +419,7 @@ function reportTurn({ question, covered, expect }, reply, requests) {
     .split('\n\nUser question: ')[0]
     .replace(/^\s*(\d+\. )?(Title|Slug|Open note)\b.*$/gm, '');
   const copied = longestSharedWordRun(answer, evidence);
-  const isCovered = extras !== null;
+  const isCovered = sources !== null || extras !== null;
 
   return {
     question,
@@ -441,7 +441,7 @@ function reportTurn({ question, covered, expect }, reply, requests) {
     componentShown: extras?.component ?? null,
     models: requests.map(({ model, status, error }) => ({ model, status, error })),
     checks: {
-      answered: status === 200 && failure === null && answer.trim() !== '',
+      answered: status === 200 && failure === null && error === null && answer.trim() !== '',
       coverage: covered === null || covered === isCovered,
       order: order.join(' ') === (isCovered ? 'sources text extras done' : 'text done'),
       // The marker, a code fence around it, or an id that means nothing to a visitor.

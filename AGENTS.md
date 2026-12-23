@@ -71,7 +71,7 @@ src/
       personality.ts     — personality block (edit here, never inline in chat.ts)
     components/
       NoteCard.svelte
-      Chat.svelte
+      chat/              — chat pane, its pieces, shared conversation store
       NoteDetail.svelte  — the note page, shared by /notes/[slug] and the draft preview
       NotePane.svelte    — a note's tinted glass surface
       NotePicture.svelte — a note's pane with the panes it links to, for list rows
@@ -570,3 +570,6 @@ SvelteKit decodes the path before matching a route, but `event.url.pathname` sta
 
 ### 2026-12-23 — The built server loads a different `@auth/core` from the tests
 Vitest uses the copy inside `@auth/sveltekit` (0.41), but `build/index.js` loads the top-level one (0.37), so a sign-in can pass every test and still fail live. That happened when GitHub began sending `iss`: only 0.41 knew the value, so `src/auth.ts` sets `issuer` itself. After any auth change, try a whole sign-in against the built server under Bun, with GitHub's replies faked by a `--preload` script.
+
+### 2026-12-23 — The chat's stream starts before the model answers
+`POST /api/chat` sends the found notes at once, so a model failure is an `error` event on a `200`, not a `503`; a client or script that only looks at the status misses it. On Bun, `watchVisitor()` in the route polls the socket's remote address to end the OpenRouter request when a visitor leaves, because `request.signal` never fires there or on Node once the body is read. Test changes to either with the built server under Bun, as described in `docs/TESTING.md`.

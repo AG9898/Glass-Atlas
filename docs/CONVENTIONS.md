@@ -58,7 +58,6 @@ src/
     components/
       ui/
         Button.svelte
-        Dialog.svelte
         Input.svelte
         Select.svelte
         index.ts
@@ -66,13 +65,15 @@ src/
       NotePane.svelte
       NotePicture.svelte
       PaneMap.svelte
-      Chat.svelte
+      chat/            — the chat pane, its pieces and the shared conversation
     utils/
       slugify.ts
       note-taxonomy.ts    — canonical category list
       wiki-links.ts       — parseWikiLinks, renderWikiLinks, remarkWikiLinks, stripWikiLinks (client-safe, server-safe)
       note-markdown.ts    — shared Markdown steps and section ids (client-safe)
       chat-components.ts  — types for the components in an answer (client-safe)
+      chat-stream.ts      — reads the chat's events in the browser
+      chat-markdown.ts    — an answer's Markdown as a tree, for AnswerText.svelte
       note-connections.ts — findNoteConnections: linking words, sentence and section (client-safe)
       markdown-preview.ts — renderPreview / renderPreviewSync (client-safe preview transform)
   routes/
@@ -94,7 +95,7 @@ src/
 
 | Thing | Convention | Example |
 |---|---|---|
-| Svelte components | PascalCase | `NoteCard.svelte`, `Chat.svelte` |
+| Svelte components | PascalCase | `NoteCard.svelte`, `ChatPane.svelte` |
 | Server modules | camelCase | `notes.ts`, `embeddings.ts`, `openrouter.ts` |
 | Route files | SvelteKit conventions | `+page.svelte`, `+server.ts`, `+page.server.ts` |
 | TypeScript types | PascalCase | `Note`, `ChatMessage` |
@@ -150,7 +151,7 @@ For `POST /api/chat`, keep the request flow ordered as:
 
 **Chat retrieval confidence** — `assembleContext()` must expose confidence metadata with a high/borderline/low tier. Base the tier primarily on the best semantic chunk cosine distance using centralized named thresholds in `src/lib/server/chat.ts`; lexical/topic matches are supporting evidence and must not make a clearly distant semantic match high confidence. Before embedding, semantic search may expand local aliases such as "creator", "Aden", "RAG", and "LLM" through `buildSemanticSearchQuery()`; keep that expansion narrow and site-specific so unrelated questions still fall through the low-confidence gate. Low-confidence and empty retrieval must follow the index-steer contract below and never use what was retrieved. Borderline retrieval must call the LLM with an explicit limited-coverage instruction, remain distinguishable from high confidence in route logic and tests, and never present adjacent evidence as a direct answer.
 
-**Chat source transparency** — source UI must be driven by retrieval metadata returned by the server, not by model-written citations. Assistant messages may show a subtle source button when sources exist. The popup content is limited to note title, slug link, and brief retrieved snippets from the chunks/takeaways already used for prompt assembly. Do not fetch or expose full note bodies just to populate chat source popups. Coverage/confidence labels, if displayed, should be subtle and mapped from server confidence metadata rather than inferred on the client.
+**Chat source transparency** — the notes shown with an answer come from the server's `sources` and `used`, never from links or names in the model's text. Show title, date, section and the quoted words only, and don't fetch note bodies for it.
 
 **Chat index-steer contract (low-confidence path, server side)** — When retrieval fails the confidence gate, the model points to nearby notes and never answers the question. How it works is in [ARCHITECTURE.md](ARCHITECTURE.md#questions-no-note-covers). Keep these rules:
 
@@ -163,32 +164,19 @@ For `POST /api/chat`, keep the request flow ordered as:
 
 **Chat catalog lane contract (server side)** — Questions about the *collection* of notes rather than their contents (most recent note, how many notes, what topics are covered) are answered by `detectCatalogIntent()` + `buildCatalogContext()` in `src/lib/server/chat.ts`, reading `listPublishedNoteCatalog()` from `src/lib/server/db/notes.ts`. Keep the intent patterns a conservative allowlist: every pattern requires an explicit corpus noun (note/post/article/writing) or an anchored bare phrasing, so a topical question that merely contains a word like "recent" stays on the retrieval path. A false negative is cheap (the query falls through to normal RAG); a false positive answers a content question with a table of contents. The prompt block carries metadata only — title, slug, category, takeaway, publication date — never note bodies or chunk prose, and it is not filtered by semantic-index freshness (see ARCHITECTURE.md). The lane answers through the LLM so the reply explains the notes conversationally rather than dumping titles; `buildCatalogFallbackResponse()` is a deterministic safety net used only when the LLM call fails, because the point of the lane is that this question class becomes reliably answerable. The fixed reply also replaces an answer with nothing to read in it. The lane emits source metadata but records no citations — enumerating an index is not the same as citing evidence.
 
-**Chat source metadata contract (server side)** — `buildChatSources(citedNotes)` in `src/lib/server/chat.ts` is the only place that decides which `citedNotes` entries become client-facing source metadata; it filters to safe slugs (`isSafeNoteSlug`) with a non-empty `snippet`. `POST /api/chat` calls it for high, borderline and catalog answers, never for the curated, social or not-covered replies. The events and their order are defined in [ARCHITECTURE.md](ARCHITECTURE.md#the-stream). Only text events may have OpenAI's `choices`, so that a client that doesn't know the others reads them as empty text. Each `CitedNote`/`ChatSource` `snippet` is built via `buildSourceSnippet()` in `src/lib/utils/chat-format.ts`, which collapses whitespace, truncates, and HTML-escapes the chunk excerpt or takeaway — never the full note body and never LLM output.
+**Chat source metadata contract (server side)** — only `describeFound()` and `buildExtras()` in `src/lib/server/chat-components.ts` decide what the browser gets about a note. They are called for high, borderline and catalog answers, never for the curated, social or not-covered replies. The events and their order are defined in [ARCHITECTURE.md](ARCHITECTURE.md#the-stream). Only text events may have OpenAI's `choices`.
 
 **Model text in the chat** — every answer the model writes goes through `askModel()` in `src/routes/api/chat/+server.ts`, which holds back the block with `holdBackBlock()`, checks the links with `createLinkCheck()`, and waits for the first text. Never send a model stream to the visitor any other way: the chat turns any well-formed slug into a link, so an invented one would lead to a 404.
 
-**Chat source popup UI (client side, shipped CHAT-06B)** — `Chat.svelte` defines a local `ChatMessage.sources?: ChatSource[]` field (`ChatSource` type lives in `src/lib/utils/chat-format.ts`, not imported from `$lib/server/**`). While reading the SSE stream, every parsed `data:` line is checked with `parseChatSourcesEvent()` before falling back to `extractToken()`; a non-null result calls `setLastAssistantSources()` to attach the array to the in-flight assistant message without touching its streamed text. The template renders a compact `Dialog` (`src/lib/components/ui/Dialog.svelte`) trigger only when `message.sources` is non-empty — no control renders for messages without sources, and the popup lists each source's title (linking to `/notes/[slug]`) plus its snippet. `source.title` is raw and rendered via normal Svelte text interpolation (auto-escaped); `source.snippet` already arrives HTML-escaped from `buildSourceSnippet()` on the server, so it is rendered via `{@html source.snippet}` — do not re-wrap it in `escapeHtml()` or it will double-escape. `parseChatSourcesEvent()` re-validates every entry against `isSafeNoteSlug` plus non-empty title/snippet, even though the server already filters with the same rules, because the wire payload is untrusted from the client's perspective.
+**Chat pane** — how it is built is in [ARCHITECTURE.md](ARCHITECTURE.md#the-chat-pane). Keep these rules:
 
-**Client-side streaming** — consume SSE in a Svelte component using `fetch` + `ReadableStream`, not `EventSource` (POST body required):
+- Read the stream only through `readChatStream()`, and talk to `/api/chat` only from `conversation.svelte.ts`. The body needs a `POST`, so `EventSource` can't be used.
+- Never use `{@html}` for anything a visitor, the model or a note wrote. Text goes through `parseAnswer()`, whose links can only go to `/notes/{slug}`.
+- A question box always comes with `StorageNotice.svelte`.
+- Put words for screen readers in `conversation.announcement`. Don't add a second live region, and don't put one around the answer.
+- Load the Markdown parser with `import()`; it is large, and most visitors never ask anything.
 
-```svelte
-<script lang="ts">
-  let reply = $state('');
-
-  async function send(message: string) {
-    const res = await fetch('/api/chat', { method: 'POST', body: JSON.stringify({ message }) });
-    const reader = res.body!.getReader();
-    const decoder = new TextDecoder();
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      reply += decoder.decode(value);
-    }
-  }
-</script>
-```
-
-**Chat pane sizing** — inside the chat, answer components respond to their container (`container-type: inline-size`), never the window, because the same component appears on home, `/ask` and beside a note. The new pane has no fixed frame size; see [styleguide.md](styleguide.md) section 4.
+**Chat pane sizing** — inside the chat, pieces and answer components respond to their container (`@container chat`), never the window, because the same component appears on home, `/ask` and beside a note. The pane has no fixed size; see [styleguide.md](styleguide.md) section 4.
 
 **Shared conversation state** — home, `/ask` and note pages use one client-side conversation store. It loads from `GET /api/chat` in the browser after the page has rendered, never in a server `load`, so a cold database can't delay a page. Don't keep a second copy of messages in component state or in browser storage.
 
@@ -454,7 +442,7 @@ export async function findSimilarNotes(embedding: number[], limit = 5) {
 - Treat retrieved excerpts as evidence to synthesize, not text to copy. The system prompt should explicitly ask for conversational paraphrase, allow fuller/talkative answers when the evidence supports them, and reserve verbatim quotation for cases where the user asks for a quote.
 - Give the paraphrase instruction a concrete, checkable ceiling rather than a purely qualitative rule (`personality.ts`: "never carry over more than about 8 consecutive words from any excerpt or takeaway"), stated there once, set below the `chat:audit` quote-copy flag threshold (12 shared words) with margin. Reinforce the same instruction inline in `chat.ts`'s per-chunk context label (`Evidence to paraphrase (rewrite in your own words, do not copy wording):`) so the reminder sits next to the excerpt text itself, not only in the system prompt. This applies to every retrieved excerpt regardless of confidence tier — a stronger match is not a license to quote it more closely.
 - Apply confidence gating before answer generation. High confidence uses the normal grounded LLM answer path; borderline confidence uses a stricter limited-coverage LLM instruction and may cite genuinely adjacent notes; low confidence only points to nearby notes from the note index (see the chat index-steer contract), without sources or anything that was retrieved.
-- Keep chat source-popup metadata deterministic from retrieved note slugs and excerpts; do not rely on model-invented snippets, slugs, URLs, or confidence labels.
+- Notes shown with an answer come from what was retrieved; do not rely on model-invented quotes, slugs, URLs, or confidence labels.
 - Not-covered replies never use the nearest notes the search found, because they are too far away to be related.
 - `isSafeNoteSlug` is exported from `src/lib/utils/chat-format.ts` and is the canonical slug-safety predicate for chat links and source metadata. Import it from that module in both client and server contexts.
 
@@ -464,6 +452,7 @@ export async function findSimilarNotes(embedding: number[], limit = 5) {
 - The adapter exposes an OpenAI-compatible streaming chat-completions interface.
 - Chat uses `OPENROUTER_MODEL` (`nvidia/nemotron-3-ultra-550b-a55b:free` by default) as the primary free model and `OPENROUTER_FALLBACK_MODEL` (`openrouter/free` by default) as a last-resort free-router fallback for rate limits, temporary provider failures, timeouts, and answers without readable text. The fallback may emit `reasoning` fields; clients and stream parsers must keep ignoring anything except visible `delta.content` tokens and must not surface reasoning text.
 - Every wait before the first text needs a limit that data can't restart. Keep-alive lines and reasoning restart the silence limit, so on its own it can hold a visitor for minutes. The limits and the longest wait are in [ARCHITECTURE.md](ARCHITECTURE.md#the-stream).
+- Once an answer has started, only readable text restarts the limit on the next text. A caller that ends early passes an `AbortSignal` or cancels the stream, and treats `StoppedError` as normal: not logged, no fallback.
 - A caller that holds back some of the model's text passes `isReadable` to `streamChatCompletion()`, built from the same checks. Otherwise the limit ends at text the visitor never sees.
 
 ### Note Critique (`src/lib/server/ai/review.ts`)

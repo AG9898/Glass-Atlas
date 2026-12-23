@@ -22,12 +22,21 @@ export type AnswerSection = { id: string; title: string } | null;
 export type Quote = { text: string; section: AnswerSection };
 
 /**
+ * A note that was found for a question: what the `sources` event holds. `quote` is its best passage in
+ * the prompt, or else its takeaway, and null when it has neither.
+ */
+export type FoundNote = AnswerNote & { quote: Quote | null };
+
+/** A note an answer used, and the section it used, or the best match when it used several. */
+export type UsedNote = AnswerNote & { section: AnswerSection };
+
+/**
  * What comes after an answer's text: the last event of its stream, also saved with it. Answers that
  * aren't based on notes have none.
  */
 export type AnswerExtras = {
   /** The notes the answer used. When the model didn't say, the ones that were found for it. */
-  used: AnswerNote[];
+  used: UsedNote[];
   component: AnswerComponent | null;
   /** Up to two questions to ask next, as the visitor would send them. */
   suggestions: string[];

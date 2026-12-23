@@ -359,64 +359,6 @@ select {
     color: var(--color-error);
   }
 
-  .ga-dialog-overlay {
-    position: fixed;
-    inset: 0;
-    background: color-mix(in srgb, var(--night) 72%, transparent);
-    z-index: 60;
-  }
-
-  .ga-dialog-content {
-    position: fixed;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    width: min(92vw, 40rem);
-    max-height: 85vh;
-    overflow: auto;
-    border: 1px solid var(--ink);
-    border-radius: 0;
-    background: var(--page);
-    color: var(--ink);
-    padding: 1.5rem;
-    z-index: 70;
-  }
-
-  .ga-dialog-header {
-    border-bottom: 1px solid var(--line);
-    margin-bottom: 1rem;
-    padding-bottom: 0.75rem;
-  }
-
-  .ga-dialog-title {
-    margin: 0;
-    font-family: var(--site);
-    font-size: clamp(1.45rem, 2vw, 2rem);
-    font-weight: 700;
-    letter-spacing: -0.01em;
-    line-height: 1.1;
-  }
-
-  .ga-dialog-description {
-    margin-top: 0.5rem;
-    color: var(--soft);
-    font-size: 16px;
-    line-height: 1.5;
-  }
-
-  .ga-dialog-body {
-    display: grid;
-    gap: 1rem;
-  }
-
-  .ga-dialog-footer {
-    border-top: 1px solid var(--line);
-    margin-top: 1rem;
-    padding-top: 0.75rem;
-    display: flex;
-    justify-content: flex-end;
-  }
-
   /* --- Bits-UI Select / ga-select ---
      Borderless with a 3px ink underline, like .ga-input. Never relies on
      browser-default popup surfaces. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countWords, numberWord, readingMinutes, splitMatches } from './note-text';
+import { countWords, listInWords, numberWord, readingMinutes, splitMatches } from './note-text';
 
 describe('countWords', () => {
   it('counts words across lines and ignores outer space', () => {
@@ -41,4 +41,13 @@ describe('splitMatches', () => {
     expect(splitMatches('Title', 'x')).toEqual([{ text: 'Title', hit: false }]);
     expect(splitMatches('Title', '')).toEqual([{ text: 'Title', hit: false }]);
   });
+});
+
+it.each([
+  [[], ''],
+  [['A'], 'A'],
+  [['A', 'B'], 'A and B'],
+  [['A', 'B', 'C'], 'A, B and C'],
+])('lists %j in words', (items, words) => {
+  expect(listInWords(items)).toBe(words);
 });

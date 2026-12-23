@@ -19,6 +19,12 @@ export function numberWord(count: number): string {
   return NUMBER_WORDS[count] ?? String(count);
 }
 
+/** "A", "A and B", or "A, B and C". */
+export function listInWords(items: readonly string[]): string {
+  if (items.length < 2) return items.join('');
+  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+}
+
 /** Splits text so that every place `term` appears, in any letter case, can be marked. */
 export function splitMatches(text: string, term: string): { text: string; hit: boolean }[] {
   if (!term) return [{ text, hit: false }];

@@ -31,6 +31,12 @@ vi.mock('./index', () => ({
       table.rows = table.rows.filter((row) => row.at > p[0]);
       return { rows: [] };
     }
+    if (
+      sql === `delete from ${T} where (${T}."session_hash" = $1 and ${T}."created_at" <= $2)`
+    ) {
+      table.rows = table.rows.filter((row) => row.hash !== p[0] || row.at > p[1]);
+      return { rows: [] };
+    }
     if (sql === `delete from ${T} where ${T}."session_hash" = $1`) {
       table.rows = table.rows.filter((row) => row.hash !== p[0]);
       return { rows: [] };
@@ -73,8 +79,8 @@ const HOUR = 60 * 60 * 1000;
 const START = new Date('2026-12-22T10:00:00.000Z');
 const NOTE = { slug: 'note-a', title: 'Note A', category: null, publishedAt: null, minutes: 1 };
 const EXTRAS: ChatMessageExtras = {
-  sources: [{ slug: 'note-a', title: 'Note A', snippet: 'An excerpt.' }],
-  used: [NOTE],
+  sources: [{ ...NOTE, quote: { text: 'An excerpt.', section: null } }],
+  used: [{ ...NOTE, section: null }],
   component: {
     use: 'passage',
     note: NOTE,
@@ -94,6 +100,7 @@ function save(
   question = 'A question',
   extras: ChatMessageExtras | null = EXTRAS,
   noteSlug: string | null = null,
+  askedAt = new Date(),
 ) {
   return chat.saveChatExchange({
     sessionHash,
@@ -101,7 +108,7 @@ function save(
     answer: `Answer to: ${question}`,
     extras,
     noteSlug,
-    askedAt: new Date(),
+    askedAt,
   });
 }
 
@@ -179,6 +186,56 @@ describe('reading and deleting a conversation', () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(table.rows).toHaveLength(2);
     expect(await chat.listChatMessages('visitor-1')).toEqual([]);
+  });
+});
+
+describe('starting over while another tab waits for an answer', () => {
+  const contents = async () => (await chat.listChatMessages('visitor-1')).map((m) => m.content);
+
+  it('does not save that answer, and does save the next one', async () => {
+    const askedAt = new Date();
+    await vi.advanceTimersByTimeAsync(2000);
+    await chat.deleteChatMessages('visitor-1');
+    await vi.advanceTimersByTimeAsync(2000);
+
+    await save('visitor-1', 'From before', null, null, askedAt);
+    await save('visitor-2', 'Someone else', null, null, askedAt);
+    await save('visitor-1', 'From after', null);
+
+    expect(await contents()).toEqual(['From after', 'Answer to: From after']);
+    expect(await chat.listChatMessages('visitor-2')).toHaveLength(2);
+  });
+
+  it.each(['insert', 'delete'])('removes an answer whose save overlaps with the %s', async (query) => {
+    const askedAt = new Date();
+    await vi.advanceTimersByTimeAsync(2000);
+    // Whichever query comes first is still on its way when the other one starts.
+    let other: Promise<void> | undefined;
+    table.before = async (sql) => {
+      if (other || !sql.startsWith(query)) return;
+      other =
+        query === 'insert'
+          ? chat.deleteChatMessages('visitor-1')
+          : save('visitor-1', 'From before', null, null, askedAt);
+      await other;
+    };
+
+    if (query === 'insert') await save('visitor-1', 'From before', null, null, askedAt);
+    else await chat.deleteChatMessages('visitor-1');
+
+    expect(other).toBeDefined();
+    expect(await contents()).toEqual([]);
+  });
+
+  it('still counts after an hour of other visitors starting over', async () => {
+    await chat.deleteChatMessages('visitor-1');
+    const askedAt = new Date();
+    await vi.advanceTimersByTimeAsync(59 * 60 * 1000);
+    await chat.deleteChatMessages('visitor-2');
+
+    await save('visitor-1', 'From before', null, null, askedAt);
+
+    expect(await contents()).toEqual([]);
   });
 });
 

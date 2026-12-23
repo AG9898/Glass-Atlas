@@ -15,6 +15,7 @@ import type {
   AnswerExtras,
   AnswerNote,
   AnswerSection,
+  FoundNote,
   Quote,
 } from '$lib/utils/chat-components';
 import { isSafeNoteSlug } from '$lib/utils/chat-format';
@@ -466,7 +467,7 @@ function buildComponent(value: unknown, evidence: LabelledEvidence): AnswerCompo
   }
 }
 
-/** What a note says on a timeline: its first passage in the prompt, or else its takeaway. */
+/** What a note says, on a timeline or as a source: its first passage in the prompt, or else its takeaway. */
 function quoteFrom(note: AnswerNote, { passages, published }: LabelledEvidence): Quote | null {
   for (const passage of passages.values()) if (passage.note === note) return passage.quote;
   const takeaway = published.find(({ slug }) => slug === note.slug)?.takeaway?.trim() ?? '';
@@ -487,8 +488,15 @@ function connectionsAmong(
 }
 
 // ---------------------------------------------------------------------------
-// What is shown after an answer
+// What is shown with an answer
 // ---------------------------------------------------------------------------
+
+/** The notes that were found for a question, for the `sources` event. In the order of the prompt. */
+export function describeFound(evidence: LabelledEvidence, found: readonly string[]): FoundNote[] {
+  return [...evidence.notes.values()]
+    .filter(({ slug }) => found.includes(slug))
+    .map((note) => ({ ...note, quote: quoteFrom(note, evidence) }));
+}
 
 /**
  * `block` is null when the model wrote none. `found` is the slugs of the notes that were found for the
@@ -504,13 +512,35 @@ export function buildExtras(
   const read = block === null ? null : readBlock(block, evidence);
   const slugs = read?.used ?? found;
   const component = read?.component ?? null;
+  const sections = sectionsShown(component);
   // In the order of the prompt, which is best match first.
-  const used = [...evidence.notes.values()].filter(({ slug }) => slugs.includes(slug));
+  const used = [...evidence.notes.values()]
+    .filter(({ slug }) => slugs.includes(slug))
+    .map((note) => ({
+      ...note,
+      section: sections.get(note.slug) ?? quoteFrom(note, evidence)?.section ?? null,
+    }));
   return {
     used,
     component,
     suggestions: suggestQuestions(used, asked, evidence.published, slugsShownTogether(component)),
   };
+}
+
+/** The sections a component takes its text from, by note, so that the note's pane names the same one. */
+function sectionsShown(component: AnswerComponent | null): Map<string, AnswerSection> {
+  switch (component?.use) {
+    case 'compare':
+      return new Map(
+        component.notes.map(({ slug }, i) => [slug, component.points[0].quotes[i].section]),
+      );
+    case 'passage':
+      return new Map([[component.note.slug, component.quote.section]]);
+    case 'steps':
+      return new Map([[component.note.slug, component.section]]);
+    default:
+      return new Map();
+  }
 }
 
 /** A comparison or a map already shows how its notes connect. */

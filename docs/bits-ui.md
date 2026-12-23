@@ -114,7 +114,7 @@ State styling requirements:
 ### Admin
 
 - Default to Bits form controls for all major input types.
-- Use `Dialog`/`AlertDialog` for destructive confirmations and metadata actions.
+- Use Bits' `Dialog`/`AlertDialog` for destructive confirmations and metadata actions.
 - Favor predictable keyboard and focus behavior over custom animated interactions.
 
 ---

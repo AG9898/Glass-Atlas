@@ -3,7 +3,6 @@ import { searchChunksBySimilarity, searchNotesByLexical } from './db/notes';
 import type { OpenNote, PublishedNoteText, RetrievedNoteChunk, RetrievedLexicalNote } from './db/notes';
 import { labelEvidence, type LabelledEvidence, type NumberedList } from './chat-components';
 import { readQuestion, type PreviousQuestion } from './chat-follow-up';
-import { isSafeNoteSlug, buildSourceSnippet } from '$lib/utils/chat-format';
 import { findNoteConnections } from '$lib/utils/note-connections';
 
 /** Maximum number of chunk candidates to retrieve from pgvector. */
@@ -45,21 +44,7 @@ export type CitedNote = {
   slug: string;
   /** Human-readable note title. */
   title: string;
-  /**
-   * Brief, HTML-escaped excerpt derived from the retrieved chunk/takeaway
-   * already selected for prompt assembly. Never LLM output. Powers the chat
-   * source-popup contract; see `buildChatSources`.
-   */
-  snippet: string;
 };
-
-/**
- * Source metadata exposed to the client for the chat source-popup contract.
- * Structurally identical to `CitedNote` today; kept as a distinct alias so
- * call sites read clearly as "what gets sent over the wire" rather than the
- * internal retrieval-fusion bookkeeping type.
- */
-export type ChatSource = CitedNote;
 
 export type CoverageTier = 'high' | 'borderline' | 'low';
 
@@ -96,31 +81,11 @@ export type AssembledContext = {
  * grounded answer. Otherwise the reply only points to nearby notes; see `chat-steer.ts`.
  *
  * This intentionally does more than check for non-empty context: irrelevant
- * nearest-neighbor chunks can still produce snippets, so semantic distance is
+ * nearest-neighbor chunks can still produce evidence, so semantic distance is
  * the primary gate and lexical matches are supporting evidence only.
  */
 export function hasSufficientCoverage(ctx: Omit<AssembledContext, 'evidence'>): boolean {
   return ctx.context.length > 0 && ctx.citedSlugs.length > 0 && ctx.confidence.tier !== 'low';
-}
-
-/**
- * Selects deterministic source metadata for the chat source-popup contract.
- *
- * Source metadata is derived entirely from retrieval candidates already
- * assembled into the prompt context — never from LLM output. Notes with an
- * unsafe slug or an empty snippet are dropped, using the same slug-safety
- * rule as chat link rendering, so the caller
- * never has to re-validate slugs before emitting metadata to the client.
- *
- * The caller is responsible for only invoking this when retrieval confidence
- * is sufficient (see `hasSufficientCoverage`) — low-confidence, no-source,
- * and social-intent responses should omit source metadata entirely rather
- * than calling this with an empty or irrelevant candidate list.
- *
- * @param citedNotes - Notes retrieved by the context assembly step.
- */
-export function buildChatSources(citedNotes: CitedNote[]): ChatSource[] {
-  return citedNotes.filter((note) => isSafeNoteSlug(note.slug) && note.snippet.length > 0);
 }
 
 /** A note as evidence: its best passages, its takeaway, or both. */
@@ -393,11 +358,7 @@ function buildContext(
   const opening = openNote
     ? `Open note: "${openNote.title}" (slug: ${openNote.slug}). The visitor is reading it now.${areLinked ? ' The other notes below are linked with it.' : ''}\n\n`
     : '';
-  const citedNotes = notes.map(({ slug, title, takeaway, chunks }) => ({
-    slug,
-    title,
-    snippet: buildSourceSnippet(chunks[0]?.chunkText ?? takeaway ?? title),
-  }));
+  const citedNotes = notes.map(({ slug, title }) => ({ slug, title }));
 
   return {
     context: `${opening}Retrieved notes:\n\n${entries.join('\n\n---\n\n')}`,
@@ -599,7 +560,7 @@ export type CatalogContext = {
   context: string;
   /** Per-intent instruction telling the LLM how to use the block. */
   instruction: string;
-  /** Notes named in the block, for the source-popup contract. */
+  /** The notes in the block that count as found for the question. */
   citedNotes: CitedNote[];
   /** Every note in the block. A component can use them, but there are no passages to quote. */
   evidence: LabelledEvidence;
@@ -688,11 +649,9 @@ export function buildCatalogContext(
     intent,
     context: `${header}\n\n${entries.join('\n\n')}`,
     instruction: CATALOG_INSTRUCTIONS[intent],
-    citedNotes: enumerated.slice(0, CATALOG_SOURCE_LIMITS[intent]).map((note) => ({
-      slug: note.slug,
-      title: note.title,
-      snippet: buildSourceSnippet(note.takeaway ?? note.title),
-    })),
+    citedNotes: enumerated
+      .slice(0, CATALOG_SOURCE_LIMITS[intent])
+      .map(({ slug, title }) => ({ slug, title })),
     evidence: labelEvidence(
       enumerated.map(({ slug }) => ({ slug, chunks: [] })),
       texts,

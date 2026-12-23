@@ -1,0 +1,387 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Conversation, isRunning } from './conversation.svelte';
+
+const NOTE = { slug: 'docs', title: 'Docs', category: null, publishedAt: null, minutes: 1 };
+const SOURCES = { sources: [{ ...NOTE, quote: { text: 'Plain text.', section: null } }] };
+const EXTRAS = { used: [{ ...NOTE, section: null }], component: null, suggestions: ['What next?'] };
+const FAILURE = { error: { message: 'The model did not answer' } };
+const text = (content: string) => ({ choices: [{ delta: { content } }] });
+const DONE = '[DONE]';
+
+/** The server: the test decides when each part of a reply arrives. */
+function makeServer() {
+  const questions: { message: string; noteSlug: string | null }[] = [];
+  const replies: { send: (...events: unknown[]) => void; end: () => void; signal: AbortSignal }[] = [];
+  let refusal: (() => Response) | undefined;
+  let saved: () => Promise<Response> = async () => Response.json({ messages: [] });
+  let remove: () => Promise<Response> = async () => new Response(null, { status: 204 });
+
+  vi.stubGlobal('fetch', (_url: string, { method, body, signal }: RequestInit = {}): Promise<Response> => {
+    if (method === 'DELETE') return remove();
+    if (method !== 'POST') return saved();
+    questions.push(JSON.parse(String(body)));
+    if (refusal) return Promise.resolve(refusal());
+    return new Promise((resolve) => {
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          signal!.addEventListener('abort', () => controller.error(signal!.reason));
+          replies.push({
+            signal: signal!,
+            send: (...events) => {
+              for (const event of events) {
+                const data = event === DONE ? event : JSON.stringify(event);
+                controller.enqueue(new TextEncoder().encode(`data: ${data}\n\n`));
+              }
+            },
+            end: () => controller.close(),
+          });
+        },
+      });
+      resolve(new Response(stream));
+    });
+  });
+  return {
+    questions,
+    replies,
+    refuse: (response?: () => Response) => (refusal = response),
+    onLoad: (handler: typeof saved) => (saved = handler),
+    onDelete: (handler: typeof remove) => (remove = handler),
+  };
+}
+
+const settle = () => vi.advanceTimersByTimeAsync(0);
+/** The conversation as the visitor sees it. */
+const view = ({ exchanges }: Conversation) => exchanges.map(({ question, state, text }) => [question, state, text]);
+const saved = (...pairs: [string, string][]) => async () =>
+  Response.json({
+    messages: pairs.flatMap(([question, answer]) => [
+      { role: 'user', content: question, noteSlug: null, extras: null },
+      { role: 'assistant', content: answer, noteSlug: null, extras: { ...SOURCES, ...EXTRAS } },
+    ]),
+  });
+
+let server: ReturnType<typeof makeServer>;
+let chat: Conversation;
+let listeners: Record<string, (event: unknown) => void>;
+const setItem = vi.fn();
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  listeners = {};
+  vi.stubGlobal('addEventListener', (name: string, listener: (event: unknown) => void) => (listeners[name] = listener));
+  vi.stubGlobal('localStorage', { setItem });
+  setItem.mockReset();
+  server = makeServer();
+  chat = new Conversation();
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('asking', () => {
+  it('goes through the states, and says one thing when it starts and one when it is done', async () => {
+    const said: string[] = [];
+    const listen = () => {
+      if (chat.announcement !== said[said.length - 1]) said.push(chat.announcement);
+    };
+    void chat.ask('  Why docs? ', 'docs');
+    await settle();
+    listen();
+    expect(server.questions).toEqual([{ message: 'Why docs?', noteSlug: 'docs' }]);
+    expect(view(chat)).toEqual([['Why docs?', 'waiting', '']]);
+
+    const [reply] = server.replies;
+    reply.send(SOURCES);
+    await settle();
+    listen();
+    expect(chat.exchanges[0].sources).toEqual(SOURCES.sources);
+    for (const part of ['Because ', 'they last.']) {
+      reply.send(text(part));
+      await settle();
+      listen();
+    }
+    expect(view(chat)).toEqual([['Why docs?', 'writing', 'Because they last.']]);
+    reply.send(EXTRAS, DONE);
+    await settle();
+    listen();
+    reply.end();
+    await settle();
+    listen();
+
+    expect(view(chat)).toEqual([['Why docs?', 'done', 'Because they last.']]);
+    expect(chat.exchanges[0].extras).toEqual(EXTRAS);
+    expect(said).toEqual(['Looking through the notes.', 'Answer ready. From Docs.']);
+  });
+
+  it('says so when an answer takes long, but only while there is no text', async () => {
+    void chat.ask('Slow?');
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(chat.exchanges[0].state).toBe('waiting-long');
+    server.replies[0].send(text('Yes.'), DONE);
+    await settle();
+    void chat.ask('Quick?');
+    server.replies[0].end();
+    await settle();
+    server.replies[1].send(text('Yes'));
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(view(chat)).toEqual([
+      ['Slow?', 'done', 'Yes.'],
+      ['Quick?', 'writing', 'Yes'],
+    ]);
+  });
+
+  it('sends nothing for an empty question', async () => {
+    await chat.ask('  \n');
+    expect(chat.exchanges).toEqual([]);
+    expect(server.questions).toEqual([]);
+  });
+
+  it('sends a follow-up only once the answer before it is saved', async () => {
+    void chat.ask('One?');
+    await settle();
+    server.replies[0].send(text('One.'), DONE);
+    await settle();
+    void chat.ask('Two?');
+    await settle();
+    expect(chat.exchanges[1].state).toBe('waiting');
+    expect(server.questions).toHaveLength(1);
+
+    server.replies[0].end();
+    await settle();
+    expect(server.questions).toHaveLength(2);
+  });
+});
+
+describe('when there is no answer', () => {
+  it.each([
+    ['no-answer', [SOURCES, FAILURE], 'The model didn’t answer.'],
+    ['no-answer', [SOURCES, DONE], 'The model didn’t answer.'],
+    ['no-answer', [], 'The model didn’t answer.'],
+    ['cut-short', [SOURCES, text('They'), FAILURE], 'The answer was cut short.'],
+    ['cut-short', [SOURCES, text('They')], 'The answer was cut short.'],
+  ])('ends as %s after %j', async (state, events, said) => {
+    void chat.ask('Why?');
+    await settle();
+    server.replies[0].send(...events);
+    server.replies[0].end();
+    await settle();
+
+    expect(chat.exchanges[0].state).toBe(state);
+    expect(chat.announcement).toBe(said);
+  });
+
+  it('knows a search that is down from a site that cannot be reached', async () => {
+    server.refuse(() => Response.json({ error: 'Retrieval failed' }, { status: 503 }));
+    await chat.ask('Why?');
+    expect(chat.exchanges[0].state).toBe('search-down');
+
+    vi.stubGlobal('fetch', async () => Promise.reject(new TypeError('Failed to fetch')));
+    await chat.retry(chat.exchanges[0]);
+    expect(view(chat)).toEqual([['Why?', 'unreachable', '']]);
+  });
+
+  it('puts the question back in the box when the limit is reached, and clears that when asked again', async () => {
+    const resetAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    server.refuse(() => Response.json({ error: 'Rate limit exceeded', limit: 50, resetAt }, { status: 429 }));
+    await chat.ask('Why?');
+
+    expect(chat.exchanges).toEqual([]);
+    expect(chat.draft).toBe('Why?');
+    expect(chat.limit).toMatch(/^You've used today's 50 messages\. You can send more (today|tomorrow) at /);
+    expect(chat.announcement).toBe(chat.limit);
+
+    chat.draft = 'Something typed meanwhile';
+    await chat.ask('Again?');
+    expect(chat.draft).toBe('Something typed meanwhile');
+    server.refuse();
+    void chat.ask('And now?');
+    await settle();
+    expect(chat.limit).toBeNull();
+  });
+
+  it('asks again in the same place, and leaves out what got no text once there is a new question', async () => {
+    void chat.ask('One?');
+    await settle();
+    server.replies[0].send(text('On'), FAILURE);
+    server.replies[0].end();
+    await settle();
+    void chat.ask('Two?');
+    await settle();
+    server.replies[1].end();
+    await settle();
+    void chat.retry(chat.exchanges[1]);
+    await settle();
+    expect(server.questions.map(({ message }) => message)).toEqual(['One?', 'Two?', 'Two?']);
+    server.replies[2].end();
+    await settle();
+
+    void chat.ask('Three?');
+    expect(view(chat)).toEqual([
+      ['One?', 'cut-short', 'On'],
+      ['Three?', 'waiting', ''],
+    ]);
+  });
+});
+
+describe('stopping', () => {
+  it('ends the request at once, keeps the text, and can go on', async () => {
+    void chat.ask('Why?');
+    await settle();
+    const [reply] = server.replies;
+    reply.send(SOURCES, text('They'));
+    await settle();
+    chat.stop();
+
+    expect(reply.signal.aborted).toBe(true);
+    await settle();
+    expect(view(chat)).toEqual([['Why?', 'stopped', 'They']]);
+    expect(chat.announcement).toBe('Stopped.');
+    expect(chat.exchanges.some(isRunning)).toBe(false);
+
+    void chat.ask('And?');
+    await settle();
+    server.replies[1].send(text('So.'), DONE);
+    await settle();
+    expect(view(chat)[1]).toEqual(['And?', 'done', 'So.']);
+  });
+
+  it('happens by itself when there is another question, whose answer stays apart', async () => {
+    void chat.ask('One?');
+    await settle();
+    server.replies[0].send(text('On'));
+    await settle();
+    void chat.ask('Two?');
+    await settle();
+    server.replies[1].send(text('Two.'), DONE);
+    await settle();
+
+    expect(server.replies[0].signal.aborted).toBe(true);
+    expect(view(chat)).toEqual([
+      ['One?', 'stopped', 'On'],
+      ['Two?', 'done', 'Two.'],
+    ]);
+  });
+
+  it('never sends a question that is stopped before it was sent', async () => {
+    void chat.ask('One?');
+    await settle();
+    server.replies[0].send(text('One.'), DONE); // still being saved
+    await settle();
+    void chat.ask('Two?');
+    chat.stop();
+    server.replies[0].end();
+    await settle();
+    expect(server.questions).toHaveLength(1);
+  });
+});
+
+describe('a saved conversation', () => {
+  it('comes back once, in order, before anything asked meanwhile, and nothing twice', async () => {
+    let load = () => {};
+    server.onLoad(() => new Promise((resolve) => (load = () => void saved(['Old?', 'Old.'], ['New?', 'New.'])().then(resolve))));
+    void chat.load();
+    void chat.ask('New?');
+    await settle();
+    server.replies[0].send(text('New.'), DONE);
+    await settle();
+    load();
+    await settle();
+    void chat.load();
+    await settle();
+
+    expect(view(chat)).toEqual([
+      ['Old?', 'done', 'Old.'],
+      ['New?', 'done', 'New.'],
+    ]);
+    expect(new Set(chat.exchanges.map(({ id }) => id)).size).toBe(2);
+    expect(chat.exchanges[0]).toMatchObject({ ...SOURCES, extras: EXTRAS });
+    expect(chat.announcement).not.toContain('Old'); // it isn't news
+  });
+
+  it('keeps receiving an answer while the saved ones arrive', async () => {
+    let load = () => {};
+    server.onLoad(() => new Promise((resolve) => (load = () => void saved(['Old?', 'Old.'])().then(resolve))));
+    void chat.load();
+    void chat.ask('New?');
+    await settle();
+    server.replies[0].send(text('Ne'));
+    await settle();
+    load();
+    await settle();
+    server.replies[0].send(text('w.'), DONE);
+    await settle();
+    expect(view(chat)[1]).toEqual(['New?', 'done', 'New.']);
+  });
+
+  it.each([
+    ['fails', async () => Response.json({ error: 'x' }, { status: 503 })],
+    ['cannot be reached', async () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['makes no sense', async () => Response.json({ messages: [null, 3, { role: 'user' }, { role: 'assistant' }] })],
+  ])('is left out quietly when it %s', async (_name, reply) => {
+    server.onLoad(reply);
+    await chat.load();
+    expect(chat.exchanges).toEqual([]);
+    expect(chat.announcement).toBe('');
+  });
+
+  it('is read again when the browser brings back a page it had put away', async () => {
+    server.onLoad(saved(['Old?', 'Old.']));
+    await chat.load();
+    server.onLoad(saved());
+    listeners.pageshow({ persisted: false });
+    await settle();
+    expect(chat.exchanges).toHaveLength(1);
+    listeners.pageshow({ persisted: true });
+    await settle();
+    expect(chat.exchanges).toEqual([]);
+  });
+});
+
+describe('deleting', () => {
+  it('stops the answer, empties the conversation and tells the other tabs', async () => {
+    void chat.ask('Why?');
+    await settle();
+    expect(await chat.delete()).toBe(true);
+
+    expect(server.replies[0].signal.aborted).toBe(true);
+    expect(chat.exchanges).toEqual([]);
+    expect(setItem).toHaveBeenCalledWith('chat-deleted', expect.stringMatching(/^\d+$/));
+  });
+
+  it('changes nothing when it fails, and says so', async () => {
+    server.onLoad(saved(['Old?', 'Old.']));
+    await chat.load();
+    server.onDelete(async () => Response.json({ error: 'x' }, { status: 503 }));
+
+    expect(await chat.delete()).toBe(false);
+    expect(chat.exchanges).toHaveLength(1);
+    expect(setItem).not.toHaveBeenCalled();
+    expect(chat.announcement).toContain('couldn’t be deleted');
+  });
+
+  it('is done before the next question is sent', async () => {
+    let finish = () => {};
+    server.onDelete(() => new Promise((resolve) => (finish = () => resolve(new Response(null, { status: 204 })))));
+    void chat.delete();
+    void chat.ask('New?');
+    await settle();
+    expect(server.questions).toEqual([]);
+    finish();
+    await settle();
+    expect(server.questions).toHaveLength(1);
+    expect(view(chat)).toEqual([['New?', 'waiting', '']]);
+  });
+
+  it('in another tab stops the answer here and empties this one', async () => {
+    await chat.load();
+    void chat.ask('Why?');
+    await settle();
+    listeners.storage({ key: 'theme' });
+    expect(chat.exchanges).toHaveLength(1);
+    listeners.storage({ key: 'chat-deleted' });
+
+    expect(chat.exchanges).toEqual([]);
+    expect(server.replies[0].signal.aborted).toBe(true);
+  });
+});

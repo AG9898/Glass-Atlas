@@ -1,5 +1,9 @@
 <script lang="ts">
+  import { goto } from '$app/navigation';
   import { page } from '$app/stores';
+  import { conversation } from '$lib/components/chat/conversation.svelte';
+  import QuestionBox from '$lib/components/chat/QuestionBox.svelte';
+  import StorageNotice from '$lib/components/chat/StorageNotice.svelte';
 
   // Written out here instead of showing `$page.error.message`, which is meant for the logs.
   const missing = $derived($page.status === 404);
@@ -7,6 +11,14 @@
   const title = $derived(
     missing ? `${isNote ? 'Note' : 'Page'} not found` : 'Something went wrong',
   );
+
+  let box = $state<QuestionBox>();
+
+  /** The answer arrives on the home page. It is on its way before that page is. */
+  function ask(question: string) {
+    void conversation.ask(question);
+    void goto('/#chat');
+  }
 </script>
 
 <svelte:head>
@@ -17,6 +29,10 @@
   <h1>{title}</h1>
   {#if missing}
     <p>There’s nothing at this address. The link may be wrong, or the {isNote ? 'note' : 'page'} is gone.</p>
+    <div class="ask">
+      <QuestionBox onask={ask} label="Ask the notes about it" bind:this={box} />
+      <StorageNotice ondelete={() => box?.focus()} />
+    </div>
   {:else}
     <p>This page couldn’t be loaded. Try again in a minute.</p>
   {/if}
@@ -31,8 +47,14 @@
       >
     {/if}
     <a class={['ga-btn ga-btn-md', missing ? 'ga-btn-primary' : 'ga-btn-ghost']} href="/notes">See all notes</a>
-    {#if missing}
-      <a class="ga-btn ga-btn-md ga-btn-ghost" href="/">Ask the chat</a>
-    {/if}
   </div>
 </main>
+
+<style>
+  .ask {
+    margin-top: 28px;
+    padding: 22px 24px 24px;
+    background: var(--chat);
+    color: var(--on);
+  }
+</style>

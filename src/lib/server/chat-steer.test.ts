@@ -3,7 +3,14 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('./db', () => ({ db: {} }));
 
 import { buildFixedSteer, buildNoteIndex, createLinkCheck } from './chat-steer';
-import { renderChatMessageHtml } from '$lib/utils/chat-format';
+import { parseAnswer, type AnswerNode } from '$lib/utils/chat-markdown';
+
+/** Where the links go that a visitor gets to see. */
+const linksIn = (nodes: AnswerNode[]): string[] =>
+  nodes.flatMap((node) => [
+    ...(node.type === 'link' ? [node.href] : []),
+    ...('children' in node ? linksIn(node.children) : []),
+  ]);
 
 const note = (slug: string, title: string, tags: string[] | null, rest = {}) => ({
   slug,
@@ -65,8 +72,9 @@ describe('buildFixedSteer', () => {
   });
 
   it('writes a title with brackets as a link that still works', () => {
-    const html = renderChatMessageHtml(buildFixedSteer('documentation', NOTES));
-    expect(html).toContain('<a href="/notes/docs" class="ga-chat__note-link">Documentation 2026 Agents</a>.');
+    const reply = buildFixedSteer('documentation', NOTES);
+    expect(linksIn(parseAnswer(reply))).toEqual(['/notes/docs']);
+    expect(reply).toContain('|Documentation 2026 Agents]].');
   });
 
   it.each([
@@ -124,8 +132,8 @@ describe('createLinkCheck', () => {
     ];
     for (const trick of tricks) {
       for (const size of [1, 2, 7, trick.length]) {
-        const hrefs = [...renderChatMessageHtml(check(trick, size)).matchAll(/href="([^"]*)"/g)];
-        expect(hrefs.filter(([, href]) => href !== '/notes/terminal'), trick).toEqual([]);
+        const hrefs = linksIn(parseAnswer(check(trick, size)));
+        expect(hrefs.filter((href) => href !== '/notes/terminal'), trick).toEqual([]);
       }
     }
   });

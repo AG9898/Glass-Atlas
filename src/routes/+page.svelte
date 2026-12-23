@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Chat from '$lib/components/Chat.svelte';
+  import ChatPane from '$lib/components/chat/ChatPane.svelte';
   import NoteCard from '$lib/components/NoteCard.svelte';
   import { createPublicGsapContext } from '$lib/motion';
   import type { PageData } from './$types';
@@ -24,35 +24,10 @@
     ];
   }
 
-  // The hero never depends on `data.landing`, so its entrance runs as soon as the shell
-  // mounts. The chat panel is left out: a transform kept on its parent would break the
-  // expanded panel's `position: fixed`.
-  //
-  // Reveals on this site only move things. The server-rendered text is already on screen
-  // when they start, so fading or hiding it would make it vanish and come back.
-  $effect(() => {
-    const shell = landingShell;
-    if (!shell) return;
-
-    const setup = createPublicGsapContext(shell, ({ gsap, canUseSpatialMotion }) => {
-      if (!canUseSpatialMotion) return;
-
-      gsap.set('[data-motion="hero-rule"]', { transformOrigin: 'left center' });
-
-      gsap
-        .timeline({ defaults: { duration: 0.42, ease: 'power3.out' } })
-        .from('[data-motion="hero-rule"]', { scaleX: 0, duration: 0.56 }, 0)
-        .from('[data-motion="hero-copy"]', { y: 12, stagger: 0.07 }, 0.08);
-    });
-
-    return () => {
-      void setup.then((cleanup) => cleanup());
-    };
-  });
-
   // Stats stream in via `data.landing` (see +page.server.ts) instead of blocking the
   // page shell, so their entrance can only run once they exist in the DOM: track
-  // resolution rather than firing on mount.
+  // resolution rather than firing on mount. The reveal only moves them: the text is
+  // already on screen, so fading it in would make it vanish and come back.
   let landingResolved = $state(false);
 
   $effect(() => {
@@ -91,22 +66,8 @@
 </svelte:head>
 
 <main id="main" tabindex="-1" class="landing-shell" aria-labelledby="landing-title" bind:this={landingShell}>
-  <section class="hero" aria-label="Landing hero" data-motion-section="hero">
-    <span class="motion-rule motion-rule--top" data-motion="hero-rule" aria-hidden="true"></span>
-    <span class="motion-rule motion-rule--bottom" data-motion="hero-rule" aria-hidden="true"></span>
-
-    <aside id="chat" class="hero-chat" aria-label="Grounded chat panel">
-      <Chat />
-    </aside>
-
-    <div class="hero-copy">
-      <p class="hero-eyebrow" data-motion="hero-copy">Glass Atlas</p>
-      <h1 id="landing-title" data-motion="hero-copy">Notes from a developer who would rather show his work.</h1>
-      <a class="ga-btn ga-btn-primary ga-btn-lg hero-cta ga-focus-ring" href="/notes" data-motion="hero-copy"
-        >Read The Latest</a
-      >
-    </div>
-  </section>
+  <h1 id="landing-title">Notes from a developer who would rather show his work.</h1>
+  <div id="chat"><ChatPane hideLabel /></div>
 
   {#await data.landing}
     <section class="stats stats--loading" aria-label="Site statistics" aria-busy="true">
@@ -167,18 +128,13 @@
 
 <style>
   .landing-shell {
-    width: min(100%, 1440px);
+    max-width: 1520px;
     margin: 0 auto;
-    padding: 3rem 3rem 6rem;
+    padding: 24px var(--gut) 6rem;
   }
 
-  .hero {
-    position: relative;
-    display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-    gap: 2rem;
-    align-items: stretch;
-    padding: 2.25rem 0;
+  #chat {
+    margin-bottom: 3rem;
   }
 
   .motion-rule {
@@ -191,73 +147,19 @@
     background: var(--color-line-3);
   }
 
-  .motion-rule--top {
-    top: 0;
-    height: var(--line-strong);
-  }
-
-  .motion-rule--bottom,
   .motion-rule--latest {
     bottom: 0;
     height: var(--line-std);
   }
 
-  .hero-copy {
-    display: grid;
-    align-content: start;
-    gap: 1.5rem;
-    padding-right: 1.25rem;
-    /*
-     * Markup order puts the chat panel first so mobile (single-column)
-     * stacking keeps the chat-first hierarchy without scrolling past the
-     * headline. Desktop keeps copy on the left visually via explicit
-     * grid-column/grid-row placement, independent of DOM order (grid-row
-     * is required too — without it, auto-placement pushes the
-     * out-of-DOM-order item to a second row instead of sharing row 1).
-     */
-    grid-column: 1 / 2;
-    grid-row: 1;
-  }
-
-  .hero-eyebrow {
-    margin: 0;
-    color: var(--color-text-muted);
-    font-family: var(--site);
-    font-size: 0.72rem;
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-  }
-
-  h1,
   h2,
   p {
     margin: 0;
   }
 
   h1 {
-    color: var(--color-text-strong);
-    font-family: var(--his);
-    font-size: clamp(2.2rem, 5.2vw, 4.6rem);
-    font-weight: 500;
-    letter-spacing: -0.02em;
-    line-height: 0.98;
-    max-width: 14ch;
-  }
-
-  .hero-cta {
-    justify-self: start;
-    text-decoration: none;
-    min-width: 14rem;
-  }
-
-  .hero-chat {
-    grid-column: 2 / 3;
-    grid-row: 1;
-    inline-size: min(100%, 790px);
-    min-width: 0;
-    background: var(--color-surface-1);
-    justify-self: end;
+    margin: 4px 0 22px;
+    font-size: 38px;
   }
 
   .stats {
@@ -377,29 +279,6 @@
   }
 
   @media (max-width: 1100px) {
-    .hero {
-      grid-template-columns: 1fr;
-    }
-
-    .hero-copy {
-      padding-right: 0;
-      /* Single column now: fall back to DOM order (chat, then copy) so the
-         chat panel stays first in the mobile viewport. */
-      grid-column: auto;
-      grid-row: auto;
-    }
-
-    h1 {
-      max-width: 100%;
-    }
-
-    .hero-chat {
-      grid-column: auto;
-      grid-row: auto;
-      inline-size: 100%;
-      justify-self: stretch;
-    }
-
     .latest--loading {
       min-height: 125rem;
     }
@@ -417,16 +296,19 @@
     }
   }
 
-  @media (max-width: 700px) {
-    .landing-shell {
-      padding: 2.5rem 1.25rem 5rem;
-    }
-
+  @media (max-width: 899px) {
     h1 {
-      font-size: clamp(2rem, 10vw, 3rem);
-      line-height: 1;
+      margin: 10px 0 20px;
+      font-size: 31px;
     }
 
+    /* From edge to edge */
+    #chat {
+      margin-inline: calc(-1 * var(--gut));
+    }
+  }
+
+  @media (max-width: 700px) {
     .latest--loading {
       min-height: 172rem;
     }

@@ -13,6 +13,7 @@ vi.mock('$env/dynamic/private', () => ({
 
 import {
   DEFAULT_OPENROUTER_FIRST_TEXT_TIMEOUT_MS,
+  DEFAULT_OPENROUTER_NEXT_TEXT_TIMEOUT_MS,
   DEFAULT_OPENROUTER_STREAM_STALL_TIMEOUT_MS,
   DEFAULT_OPENROUTER_TIMEOUT_MS,
   streamChatCompletion,
@@ -536,6 +537,97 @@ describe('streamChatCompletion', () => {
 
       expect(vi.getTimerCount()).toBe(0);
       expect(await readStream(result)).toBe(`${lines.join('')}data: [DONE]\n\n`);
+    });
+
+    it.each([
+      ['keep-alive lines', ': OPENROUTER PROCESSING\n\n'],
+      ['hidden reasoning', delta({ content: '', reasoning: 'hidden thought' })],
+      ['white space', delta({ content: '\n' })],
+    ])('ends an answer that has started when only %s follow', async (_name, line) => {
+      const onInterrupted = vi.fn();
+      const primary = makeTricklingReply(4000, delta({ content: 'Pigeons' }), line);
+      const fetchMock = stubFetch(() => primary.response);
+
+      const raw = streamChatCompletion(question, onInterrupted).then(readStream);
+      await vi.advanceTimersByTimeAsync(4000 + DEFAULT_OPENROUTER_NEXT_TEXT_TIMEOUT_MS - 1);
+      expect(onInterrupted).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect(onInterrupted).toHaveBeenCalledTimes(1);
+      expect(await raw).toContain('Pigeons');
+      expect(primary.cancel).toHaveBeenCalledTimes(1);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBeLessThanOrEqual(1); // the made-up model's own
+    });
+
+    it('does not count the time a visitor takes to read', async () => {
+      const lines = ['one', 'two', 'three'].map((content) => delta({ content }));
+      stubFetch(() => new Response(`${lines.join('')}data: [DONE]\n\n`));
+
+      const reader = (await streamChatCompletion(question)).getReader();
+      let raw = '';
+      for (let read = await reader.read(); !read.done; read = await reader.read()) {
+        raw += new TextDecoder().decode(read.value);
+        await vi.advanceTimersByTimeAsync(2 * DEFAULT_OPENROUTER_NEXT_TEXT_TIMEOUT_MS);
+      }
+
+      expect(raw).toBe(`${lines.join('')}data: [DONE]\n\n`);
+    });
+  });
+
+  describe('stopping', () => {
+    const question = [{ role: 'user' as const, content: 'Hi' }];
+    let errors: ReturnType<typeof vi.spyOn>;
+    beforeEach(() => {
+      errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    });
+    afterEach(() => {
+      expect(errors).not.toHaveBeenCalled(); // it is not a failure
+      errors.mockRestore();
+    });
+    /** A model that sends `lines` and then goes quiet. */
+    const quietModel = (...lines: string[]) => {
+      const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(
+        async () =>
+          new Response(
+            new ReadableStream({
+              start: (controller) => {
+                for (const line of lines) controller.enqueue(new TextEncoder().encode(line));
+              },
+            }),
+          ),
+      );
+      vi.stubGlobal('fetch', fetchMock);
+      return fetchMock;
+    };
+
+    it('ends the request before the first text, without asking the fallback', async () => {
+      const fetchMock = quietModel();
+      const stop = new AbortController();
+      const result = streamChatCompletion(question, undefined, undefined, stop.signal);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      stop.abort();
+
+      await expect(result).rejects.toThrow('stopped');
+      expect(fetchMock.mock.calls[0][1].signal?.aborted).toBe(true);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['the signal', 'cancelling the stream'])('ends the request between two words, by %s', async (way) => {
+      const fetchMock = quietModel(delta({ content: 'Pigeons' }));
+      const onInterrupted = vi.fn();
+      const stop = new AbortController();
+      const reader = (await streamChatCompletion(question, onInterrupted, undefined, stop.signal)).getReader();
+      await reader.read();
+      const waiting = reader.read();
+      await new Promise((resolve) => setTimeout(resolve, 5));
+
+      if (way === 'the signal') stop.abort();
+      else await reader.cancel();
+      await waiting;
+
+      expect(fetchMock.mock.calls[0][1].signal?.aborted).toBe(true);
+      expect(onInterrupted).toHaveBeenCalled(); // so that it is never saved
     });
   });
 });

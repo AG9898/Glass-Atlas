@@ -3133,7 +3133,7 @@
       "id": "CHAT-10A",
       "title": "New chat pane and shared conversation",
       "description": "Build the chat pane in styleguide section 4 with all seven states and the used notes running into its edge, plus one client-side conversation store that every page shares. It loads history in the browser after render, sends noteSlug when a note is open, and supports stopping an answer and starting over. Split it into small components with a layout option for home, Ask and note pages. Replace the current chat on home with it. Components in an answer are ignored here and added by CHAT-10B and CHAT-10C.",
-      "status": "todo",
+      "status": "done",
       "priority": "high",
       "group_id": "CHAT",
       "depends_on": [

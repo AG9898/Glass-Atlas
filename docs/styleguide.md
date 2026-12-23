@@ -158,7 +158,7 @@ A thin rule, then **How it works** and any small links, underlined and 44px tall
 - Filled button: `--ink` background, `--page` text, 600 weight. Hover underlines.
 - Outline button: 1px border. Hover inverts inside the chat and thickens elsewhere.
 - Delete button: outline in `--color-error`. Hover fills it, with `--page` text.
-- Shared classes: `.ga-btn` with `-primary`, `-ghost`, `-accent` (outline on `--well`) and `-danger`; `.ga-input`; `.ga-select-*`; `.ga-dialog-*`, all in `src/app.css`.
+- Shared classes: `.ga-btn` with `-primary`, `-ghost`, `-accent` (outline on `--well`) and `-danger`; `.ga-input`; `.ga-select-*`, all in `src/app.css`.
 - Focus: 3px solid outline in the current text colour, offset 3px. Never remove it.
 - Text fields and selects: borderless with a 3px ink underline. In an open select, the highlighted option is ink with `--page` text and the chosen one is bold with a check mark.
 
@@ -191,7 +191,7 @@ It is the same conversation everywhere.
 Heading, question box, suggested questions, then the answer: the question as a heading, the text, an optional component, the notes used, and follow-up suggestions. On home and note pages the newest answer is on top and earlier ones fold up below it. On `/ask` messages run in order.
 
 - The notes used stick out of the chat pane's edge. The part inside names the section; the part outside names the note.
-- The Ask page says in one line that chats are deleted after 24 hours.
+- Under every question box, one line says that questions and answers are saved for 24 hours without a name. Once there is a conversation it can be deleted there, after a second question.
 
 ### 4.3 States
 
@@ -201,7 +201,8 @@ Heading, question box, suggested questions, then the answer: the question as a h
 | Waiting | A thin moving bar; matched notes appear before the answer when known. After a few seconds: still working, with a way to stop |
 | Answered | Text, optional component, used notes |
 | Not covered | Says so plainly. No panes overlap. Suggests questions the notes can answer |
-| Unavailable | Says the model is unavailable and shows matching passages if the search worked |
+| Stopped or cut short | What there is of the answer, that it isn't saved, and a way to ask again |
+| Unavailable | Says the model didn't answer and shows matching passages if the search worked |
 | Limit reached | Says today's 50 messages are used and when more are available |
 | Follow-up | Labelled as one, with the earlier answer folded below |
 
@@ -260,7 +261,7 @@ Reasons in a reading path and point names in Compare are the model's words, so t
 - How it works, Sign in and the error page share `.ga-text-page` (`src/app.css`): one column as wide as a note's body, a heading of `clamp(40px, 5vw, 64px)`, no panes.
 - How it works: serif, because it is the author speaking. Explains notes, chat, stack and architecture. The stack is a list with 1px rules. No limits or privacy detail.
 - Sign in: one sentence on who it is for, and the GitHub button. A failed sign-in says so in `--color-error` above the button, and a refused account gets its own sentence.
-- Error page: what happened in plain words, then buttons. Not found links to Notes and the chat; the question box joins it once the new chat pane exists (`CHAT-10A`). A failure offers Try again and Notes.
+- Error page: what happened in plain words, then buttons. Not found has a question box in the chat's colours, which answers on home, and links to Notes. A failure offers Try again and Notes.
 
 ### Admin (`/admin/**`)
 

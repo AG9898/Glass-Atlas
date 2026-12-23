@@ -19,6 +19,14 @@ export const DEFAULT_OPENROUTER_STREAM_STALL_TIMEOUT_MS = 15_000;
  * fallback gets the same time: after it there is only an error to show.
  */
 export const DEFAULT_OPENROUTER_FIRST_TEXT_TIMEOUT_MS = 30_000;
+/**
+ * How long an answer that has started may go without more text. Like the limit
+ * above, it is there because keep-alive lines and hidden reasoning restart the
+ * stall timeout. It is longer than that one, so a model that stops to think
+ * halfway isn't cut off. The hidden block after an answer counts as text: a slow
+ * model can take longer than this to write one.
+ */
+export const DEFAULT_OPENROUTER_NEXT_TEXT_TIMEOUT_MS = 30_000;
 
 export type ChatMessage = {
   role: 'system' | 'user' | 'assistant';
@@ -44,6 +52,14 @@ class StreamStallError extends Error {
   constructor(ms: number) {
     super(`OpenRouter stream received no data for ${ms}ms.`);
     this.name = 'StreamStallError';
+  }
+}
+
+/** Nobody is waiting for the answer any more. Not a failure, so it isn't logged or retried. */
+class StoppedError extends Error {
+  constructor() {
+    super('The answer was stopped.');
+    this.name = 'StoppedError';
   }
 }
 
@@ -206,32 +222,30 @@ async function* iterateSseDataPayloads(
     }
   }
 
-  while (true) {
-    let result: ReadableStreamReadResult<Uint8Array>;
-    try {
-      result = await orAborted(raceWithStallTimeout(reader.read(), stallTimeoutMs), signal);
-    } catch (error) {
-      // Not awaited: a slow cancel would add to the wait that has just ended.
-      void reader.cancel(describeError(error)).catch(() => {});
-      throw error;
-    }
+  try {
+    while (true) {
+      const result = await orAborted(raceWithStallTimeout(reader.read(), stallTimeoutMs), signal);
 
-    if (result.done) {
-      const tail = buffered.trim();
-      buffered = '';
-      if (tail.startsWith('data:')) {
-        const data = tail.slice(5).trimStart();
+      if (result.done) {
+        const tail = buffered.trim();
+        buffered = '';
+        if (tail.startsWith('data:')) {
+          const data = tail.slice(5).trimStart();
+          if (data) yield data;
+        }
+        return;
+      }
+
+      buffered += decoder.decode(result.value, { stream: true });
+      for (const line of drainLines()) {
+        if (!line.startsWith('data:')) continue;
+        const data = line.slice(5).trimStart();
         if (data) yield data;
       }
-      return;
     }
-
-    buffered += decoder.decode(result.value, { stream: true });
-    for (const line of drainLines()) {
-      if (!line.startsWith('data:')) continue;
-      const data = line.slice(5).trimStart();
-      if (data) yield data;
-    }
+  } finally {
+    // Not awaited: a slow cancel would add to the wait that has just ended.
+    void reader.cancel().catch(() => {});
   }
 }
 
@@ -247,13 +261,41 @@ async function* iterateSseDataPayloads(
  * fallback retry would duplicate/garble the answer instead of fixing it.
  * `onInterrupted` is then called before the close, because nothing in the
  * stream itself says that the answer was cut short.
+ *
+ * Aborting `request` ends the stream in the same way.
  */
 function makeLiveStream(
   primedChunks: Uint8Array[],
   events: AsyncGenerator<string, void, void>,
   onInterrupted: () => void,
+  request: AbortController,
 ): ReadableStream<Uint8Array> {
   let primedIndex = 0;
+  let msWithoutText = 0;
+
+  /**
+   * The next payload with text in it, or whatever else ends the answer. Only
+   * the time spent waiting for the model counts, not the time a slow visitor
+   * takes to read.
+   */
+  async function nextPayload(): Promise<IteratorResult<string, void>> {
+    const startedAt = Date.now();
+    const timer = setTimeout(
+      () =>
+        request.abort(
+          new Error(
+            `OpenRouter sent no more text for ${DEFAULT_OPENROUTER_NEXT_TEXT_TIMEOUT_MS}ms.`,
+          ),
+        ),
+      DEFAULT_OPENROUTER_NEXT_TEXT_TIMEOUT_MS - msWithoutText,
+    );
+    try {
+      return await events.next();
+    } finally {
+      clearTimeout(timer);
+      msWithoutText += Date.now() - startedAt;
+    }
+  }
 
   return new ReadableStream<Uint8Array>({
     async pull(controller) {
@@ -266,12 +308,14 @@ function makeLiveStream(
       while (true) {
         let next: IteratorResult<string, void>;
         try {
-          next = await events.next();
+          next = await nextPayload();
         } catch (error) {
-          console.error(
-            '[openrouter] Stream interrupted after visible content had already started:',
-            describeError(error),
-          );
+          if (!(error instanceof StoppedError)) {
+            console.error(
+              '[openrouter] Stream interrupted after visible content had already started:',
+              describeError(error),
+            );
+          }
           onInterrupted();
           controller.enqueue(encodeDoneLine());
           controller.close();
@@ -306,6 +350,7 @@ function makeLiveStream(
         }
 
         if (parsed.type === 'content') {
+          if (parsed.content.trim()) msWithoutText = 0;
           controller.enqueue(encodeDataLine(makeVisibleContentChunk(parsed.content, parsed.index)));
           return;
         }
@@ -315,6 +360,9 @@ function makeLiveStream(
       }
     },
     async cancel() {
+      // Ends a read that is still waiting, and with it the request. Without this
+      // the model would go on until it next sent something.
+      request.abort(new StoppedError());
       try {
         await events.return?.(undefined);
       } catch {
@@ -452,7 +500,7 @@ async function attemptModelStream({
       primedChunks.push(encodeDataLine(makeVisibleContentChunk(parsed.content, parsed.index)));
       text += parsed.content;
       if (isReadable(text)) {
-        return { ok: true, stream: makeLiveStream(primedChunks, events, onInterrupted) };
+        return { ok: true, stream: makeLiveStream(primedChunks, events, onInterrupted, controller) };
       }
     }
 
@@ -461,11 +509,16 @@ async function attemptModelStream({
   }
 }
 
-/** Runs `attempt`, aborting its controller if it takes too long to find readable text. */
+/**
+ * Runs `attempt`, aborting its controller if it takes too long to find readable
+ * text, or if `stop` aborts at any time up to the end of the answer.
+ */
 async function withFirstTextLimit(
   attempt: (controller: AbortController) => Promise<ModelAttemptOutcome>,
+  stop: AbortSignal | undefined,
 ): Promise<ModelAttemptOutcome> {
   const controller = new AbortController();
+  stop?.addEventListener('abort', () => controller.abort(new StoppedError()), { once: true });
   const timer = setTimeout(() => {
     controller.abort(
       new RetryableOpenRouterError(
@@ -476,7 +529,7 @@ async function withFirstTextLimit(
   try {
     return await attempt(controller);
   } finally {
-    clearTimeout(timer); // From here only the stall timeout may end the answer.
+    clearTimeout(timer); // From here the limits in makeLiveStream() and the stall timeout apply.
   }
 }
 
@@ -498,11 +551,14 @@ async function withFirstTextLimit(
  * `onInterrupted` is called if the answer is cut short after it has started.
  * `isReadable` says whether an answer that begins with `text` has anything to
  * show yet, for a caller that holds some of the model's text back.
+ * Aborting `stop` cancels the request to the model, whether or not the answer
+ * has started. Before it has, that also rejects, without asking the fallback.
  */
 export async function streamChatCompletion(
   messages: ChatMessage[],
   onInterrupted: () => void = () => {},
   isReadable: (text: string) => boolean = (text) => text.trim() !== '',
+  stop?: AbortSignal,
 ): Promise<ReadableStream<Uint8Array>> {
   const apiKey = env.OPENROUTER_API_KEY;
   if (!apiKey) {
@@ -513,19 +569,25 @@ export async function streamChatCompletion(
   const primaryModel = env.OPENROUTER_MODEL || DEFAULT_OPENROUTER_MODEL;
   const fallbackModel = env.OPENROUTER_FALLBACK_MODEL || DEFAULT_OPENROUTER_FALLBACK_MODEL;
 
-  const attempt = (model: string) =>
-    withFirstTextLimit((controller) =>
-      attemptModelStream({
-        apiKey,
-        baseUrl,
-        model,
-        messages,
-        stallTimeoutMs: DEFAULT_OPENROUTER_STREAM_STALL_TIMEOUT_MS,
-        onInterrupted,
-        isReadable,
-        controller,
-      }),
+  const attempt = async (model: string) => {
+    if (stop?.aborted) throw new StoppedError();
+    const outcome = await withFirstTextLimit(
+      (controller) =>
+        attemptModelStream({
+          apiKey,
+          baseUrl,
+          model,
+          messages,
+          stallTimeoutMs: DEFAULT_OPENROUTER_STREAM_STALL_TIMEOUT_MS,
+          onInterrupted,
+          isReadable,
+          controller,
+        }),
+      stop,
     );
+    if (!outcome.ok && stop?.aborted) throw new StoppedError();
+    return outcome;
+  };
 
   const primaryOutcome = await attempt(primaryModel);
   if (primaryOutcome.ok) return primaryOutcome.stream;

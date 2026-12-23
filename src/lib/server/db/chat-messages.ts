@@ -42,16 +42,24 @@ export async function saveChatExchange(exchange: {
   askedAt: Date;
 }): Promise<void> {
   const { sessionHash, question, answer, extras, noteSlug, askedAt } = exchange;
+  if (hasStartedOver(sessionHash, askedAt)) return;
   await db.insert(chatMessages).values([
     { sessionHash, role: 'user', content: question, noteSlug, createdAt: askedAt },
     { sessionHash, role: 'assistant', content: answer, noteSlug, extras, createdAt: askedAt },
   ]);
   saves += 1;
   setTimer(askedAt.getTime() + LIFETIME_MS);
+  // The visitor may have started over while this was being saved.
+  if (hasStartedOver(sessionHash, askedAt)) {
+    await db
+      .delete(chatMessages)
+      .where(and(eq(chatMessages.sessionHash, sessionHash), lte(chatMessages.createdAt, askedAt)));
+  }
 }
 
 /** Starts a visitor over. Their message limit lives in another table and is not touched. */
 export async function deleteChatMessages(sessionHash: string): Promise<void> {
+  markStartedOver(sessionHash);
   await db.delete(chatMessages).where(eq(chatMessages.sessionHash, sessionHash));
   try {
     await followOldestMessage();
@@ -59,6 +67,32 @@ export async function deleteChatMessages(sessionHash: string): Promise<void> {
     // The messages are gone. The timer that is already set finds the rest.
     console.error('[chat] Could not re-set the expiry timer:', describeError(error));
   }
+}
+
+// ---------------------------------------------------------------------------
+// Starting over while an answer is on its way
+// ---------------------------------------------------------------------------
+// Another tab may still be waiting for an answer to a question from before.
+// That answer must not turn up in the new conversation. The server runs as one
+// process, so memory is enough; only an answer that spans a deploy can slip by.
+
+/** Far longer than any answer takes. */
+const REMEMBER_MS = 60 * 60 * 1000;
+/** When each visitor last started over, oldest first. */
+const startedOver = new Map<string, number>();
+
+function markStartedOver(sessionHash: string): void {
+  const now = Date.now();
+  startedOver.delete(sessionHash); // so that it goes to the end
+  startedOver.set(sessionHash, now);
+  for (const [hash, time] of startedOver) {
+    if (now - time < REMEMBER_MS) break;
+    startedOver.delete(hash);
+  }
+}
+
+function hasStartedOver(sessionHash: string, askedAt: Date): boolean {
+  return askedAt.getTime() <= (startedOver.get(sessionHash) ?? -Infinity);
 }
 
 // ---------------------------------------------------------------------------

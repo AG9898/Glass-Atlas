@@ -11,8 +11,7 @@ import {
   unique,
 } from 'drizzle-orm/pg-core';
 import type { AdapterAccountType } from '@auth/core/adapters';
-import type { AnswerExtras } from '../../utils/chat-components';
-import type { ChatSource } from '../../utils/chat-format';
+import type { AnswerExtras, FoundNote } from '../../utils/chat-components';
 
 // All Glass Atlas tables live in the glass_atlas Postgres schema (not public).
 // The Techy project owns the public schema on the same Neon database.
@@ -231,7 +230,7 @@ export const chatRateLimits = glassAtlas.table('chat_rate_limits', {
 // chat-messages.ts, which also deletes expired rows.
 
 /** What an answer showed besides its text, filled in, so a later edit to a note can't break it. */
-export type ChatMessageExtras = { sources: ChatSource[] } & AnswerExtras;
+export type ChatMessageExtras = { sources: FoundNote[] } & AnswerExtras;
 
 export const chatMessages = glassAtlas.table(
   'chat_messages',

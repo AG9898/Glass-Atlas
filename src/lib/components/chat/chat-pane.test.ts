@@ -64,6 +64,10 @@ describe('chat pane', () => {
     expect(show()).toMatch(/<noscript>.*The chat needs JavaScript\..*href="\/notes".*<\/noscript>/);
   });
 
+  it('leads to the full chat', () => {
+    expect(show()).toMatch(/<a href="\/ask"[^>]*>Open the full chat<\/a>/);
+  });
+
   it('has one live region, and the answer is not in it', () => {
     conversation.announcement = 'Answer ready.';
     const html = show(answered());

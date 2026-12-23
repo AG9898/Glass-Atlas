@@ -3,8 +3,13 @@
   import { tick } from 'svelte';
   import { conversation } from './conversation.svelte';
 
-  /** Called once the conversation is gone, because the button that had the focus is gone too. */
-  let { ondelete }: { ondelete: () => void } = $props();
+  type Props = {
+    /** Called once the conversation is gone, because the button that had the focus is gone too. */
+    ondelete: () => void;
+    label?: string;
+  };
+
+  let { ondelete, label = 'Delete this conversation now' }: Props = $props();
 
   const id = $props.id();
   let step = $state<'idle' | 'asking' | 'deleting' | 'failed'>('idle');
@@ -38,7 +43,7 @@
       <button type="button" onclick={() => goTo('idle')}>Keep it</button>
     </span>
   {:else if conversation.exchanges.length > 0}
-    <button type="button" onclick={() => goTo('asking')} bind:this={button}>Delete this conversation now</button>
+    <button type="button" onclick={() => goTo('asking')} bind:this={button}>{label}</button>
   {/if}
 </p>
 

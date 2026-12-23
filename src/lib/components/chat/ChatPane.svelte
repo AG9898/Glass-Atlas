@@ -8,6 +8,7 @@
   import Answer from './Answer.svelte';
   import { conversation, notesOf, type Exchange } from './conversation.svelte';
   import EarlierExchanges from './EarlierExchanges.svelte';
+  import LimitReached from './LimitReached.svelte';
   import QuestionBox from './QuestionBox.svelte';
   import QuestionChips from './QuestionChips.svelte';
   import StorageNotice from './StorageNotice.svelte';
@@ -110,11 +111,7 @@
     <div class={['answers', { settling: isSettling }]}>
       <div class="middle">
         {#if conversation.limit}
-          <div class="limit">
-            <h3>That’s all for now</h3>
-            <p>{conversation.limit} Your question is still in the box.</p>
-            <p><a href="/notes">See all notes</a></p>
-          </div>
+          <LimitReached />
         {:else if shown}
           <Answer
             exchange={shown}
@@ -131,6 +128,7 @@
       </div>
       {@render beside?.(shown ? notesOf(shown) : [], shown === exampleExchange)}
     </div>
+    <p class="full"><a href="/ask">Open the full chat</a></p>
 
     <!-- The only live region. The answer itself isn't one: it would be read out piece by piece. -->
     <p class="status" role="status">{conversation.announcement}</p>
@@ -175,17 +173,18 @@
     min-height: 100vh;
   }
 
-  .limit {
-    padding-top: 34px;
+  .full {
+    margin: 24px 0 0;
+    font-size: 16px;
   }
 
-  .limit h3 {
-    margin: 0;
-    font: 600 30px/1.18 var(--site);
-    letter-spacing: -0.018em;
+  .full a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-weight: 400;
   }
 
-  .limit p,
   .no-script {
     max-width: 36em;
     margin: 12px 0 0;
@@ -218,18 +217,6 @@
     .pane {
       --pad: 16px;
       padding-top: 22px;
-    }
-
-    .limit {
-      padding-top: 28px;
-    }
-
-    .limit h3 {
-      font-size: 25px;
-    }
-
-    .limit p {
-      font-size: 18px;
     }
   }
 

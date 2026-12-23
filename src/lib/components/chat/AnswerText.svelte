@@ -45,7 +45,7 @@
 
 {#snippet table([head, ...rows]: AnswerNode[])}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-  <div class="table" tabindex="0" role="group" aria-label="Table">
+  <div class="wide" tabindex="0" role="group" aria-label="Table">
     <table>
       <thead>
         <tr>
@@ -155,16 +155,16 @@
     background: none;
   }
 
-  .table {
+  .wide {
     overflow-x: auto;
   }
 
-  .table table {
+  .wide table {
     border-collapse: collapse;
     font-size: 16px;
   }
 
-  .table :is(th, td) {
+  .wide :is(th, td) {
     padding: 8px 14px 8px 0;
     border-bottom: 1px solid var(--on-line);
     text-align: left;
@@ -177,7 +177,7 @@
   }
 
   .text :global(:is(a, pre):focus-visible),
-  .table:focus-visible {
+  .wide:focus-visible {
     outline: 3px solid var(--on);
     outline-offset: 2px;
   }

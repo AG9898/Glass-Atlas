@@ -588,3 +588,6 @@ Playwright's `fullPage: true` starts the slide of home's used notes again, so th
 
 ### 2026-12-23 — The default chat model thinks at its highest effort unless told not to
 That is invisible to visitors except as a wait of minutes on a slow day, so `openrouter.ts` turns it off for that model only. Without it the model mostly follows what it read last: put a rule that live answers break in `ANSWER_REMINDER`, which ends the message, not only in the system prompt. When changing the default model, read `reasoning` in OpenRouter's public model list first.
+
+### 2026-12-23 — A component's own class names can collide with Tailwind's
+Svelte scopes a class, but Tailwind still sees the word in the file and creates its utility, which then applies too. `.hidden` became `display: none`, so text meant for screen readers was read to nobody, `.start` moved an element 4px, and `.table` stopped a wide table from scrolling in its own box; the last two made the page scroll sideways. Don't name a scoped class after a Tailwind utility; use `.sr` for screen reader text.

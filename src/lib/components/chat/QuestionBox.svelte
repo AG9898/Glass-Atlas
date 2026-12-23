@@ -22,6 +22,8 @@
     input.focus();
   }
 
+  export const hasFocus = () => document.activeElement === input;
+
   function submit(event: SubmitEvent) {
     event.preventDefault();
     const question = conversation.draft.trim();
@@ -32,7 +34,7 @@
 </script>
 
 <form onsubmit={submit}>
-  <label for={id} class={{ hidden: hideLabel }}>{label}</label>
+  <label for={id} class={{ sr: hideLabel }}>{label}</label>
   <div class="field">
     <!-- The server refuses anything longer -->
     <input
@@ -56,7 +58,7 @@
     font: 600 19px/1.3 var(--site);
   }
 
-  label.hidden {
+  label.sr {
     position: absolute;
     width: 1px;
     height: 1px;

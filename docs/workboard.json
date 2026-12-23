@@ -3291,7 +3291,7 @@
       "id": "PUBLIC-09B",
       "title": "Ask page",
       "description": "Add /ask, the full-page chat in styleguide section 4 and the mock-up's ask.html: oldest message first, question box docked at the bottom, used notes beside each answer, and a way to start over. Add Ask to the header, a link from home, and /ask to the sitemap with a title and description.",
-      "status": "todo",
+      "status": "done",
       "priority": "high",
       "group_id": "PUBLIC",
       "depends_on": [

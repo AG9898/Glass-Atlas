@@ -26,8 +26,8 @@ The server is a persistent Bun process. In-memory state survives between request
 
 ### SvelteKit route handlers (`src/routes/`)
 
-- Serve static protocol files: `GET /robots.txt` (allows public routes, disallows `/admin` and `/api/`, links to sitemap), `GET /sitemap.xml` (published notes index).
-- Render public pages: home (`/`), notes list and map (`/notes`), note detail (`/notes/[slug]`), and how-it-works (`/how-it-works`). There is no standalone chat route yet: the chat is on home. The former `/chat` redirect stub was removed. `/home` (`src/routes/home/+server.ts`) permanently redirects (308) to `/`, and `/node-view` to `/notes#map`; both keep the query string.
+- Serve static protocol files: `GET /robots.txt` (allows public routes, disallows `/admin` and `/api/`, links to sitemap), `GET /sitemap.xml` (home, `/ask`, `/notes` and every published note).
+- Render public pages: home (`/`), the full-page chat (`/ask`), notes list and map (`/notes`), note detail (`/notes/[slug]`), and how-it-works (`/how-it-works`). The former `/chat` redirect stub was removed. `/home` (`src/routes/home/+server.ts`) permanently redirects (308) to `/`, and `/node-view` to `/notes#map`; both keep the query string.
 - `/` is the chat with the latest seven notes around it, and the newest one large below. Publishing a note is all it takes to change it. See [Home page](#home-page).
 - `/how-it-works` (`src/routes/how-it-works/+page.svelte`) is a page of fixed text with no server load. In the author's first person it explains the notes, the chat, how a question becomes an answer, and the stack. It names OpenRouter but no model, and leaves out limits and how long messages are kept. **When the chat changes, check this text against it**, including the sentence about the notes an answer shows. Linked from the footer.
 - `src/routes/+error.svelte` is the error page for every route. A 404 says the page or note wasn't found; anything else says something went wrong and offers another try, which is a full load of the same address. Both link to `/notes`. It never shows the error's own message. It needs no database, because the root layout reads only the session cookie.
@@ -301,9 +301,10 @@ Everything is in `src/lib/components/chat/`, in layers that don't know the ones 
 | Reader | `src/lib/utils/chat-stream.ts` | Turns a response body into typed events: `sources`, `text`, `extras`, `error`, `end`. Checks every field, also of saved messages, and skips what it doesn't know. An answer component with anything wrong in it is left out whole |
 | Store | `conversation.svelte.ts` | The one conversation, shared by every page: `exchanges`, `draft`, `limit`, `announcement`, `pickedId`, `readMarks`, `isLoaded`, and `load()`, `ask()`, `retry()`, `stop()`, `delete()`, `choose()` |
 | Text | `src/lib/utils/chat-markdown.ts`, `answer-parser.svelte.ts`, `AnswerText.svelte` | Markdown as a small tree, then as elements. No HTML string is ever made from it |
-| Pieces | `QuestionBox`, `StorageNotice`, `QuestionChips`, `Answer`, `UsedNotes`, `FoundPassages`, `EarlierExchanges` | One part of the pane each |
+| Pieces | `QuestionBox`, `StorageNotice`, `QuestionChips`, `Answer`, `UsedNotes`, `FoundPassages`, `EarlierExchanges`, `LimitReached` | One part of the chat each |
 | Answer components | `AnswerComponent.svelte`, with `Compare`, `ReadingPath`, `Timeline`, `Passage`, `NoteMap` and `Steps` | The first picks the component and gives it colours and room. `NoteTitle`, `Quote`, `SectionLink` and `OneAtATime` are the parts they share. `NoteMap` is `PaneMap.svelte` in the pane's colours |
-| Pane | `ChatPane.svelte` | Puts the pieces together, newest answer on top. `example` is an answer to show while there is no conversation, `beside` draws the page's own notes at both sides. Used on home; the error page uses only the question box and notice |
+| Pane | `ChatPane.svelte` | Puts the pieces together, newest answer on top. `example` is an answer to show while there is no conversation, `beside` draws the page's own notes at both sides. Used on home, with a link to `/ask`; the error page uses only the question box and notice |
+| Full page | `FullChat.svelte` | The same pieces as a whole page, oldest question first. Used on `/ask` |
 
 - **An exchange** is a question with its answer and one `state`: `waiting`, `waiting-long` (3 seconds without text), `writing`, `done`, `stopped`, `cut-short`, `no-answer`, `search-down` (503) or `unreachable`. A `429` leaves no exchange: the question goes back in the box and `limit` holds the words from `formatChatLimitMessage()`.
 - **Loading** starts after the page is on screen, once per visit. A failed load is silent, because the chat works without it. A page that the browser brings back from its cache loads again.
@@ -315,6 +316,15 @@ Everything is in `src/lib/components/chat/`, in layers that don't know the ones 
 - **What a visitor chose** in a component (a point in Compare, a note on a timeline, a step, a link on a map, an opened passage) is `exchange.choice`, and the earlier answer they brought back is `conversation.pickedId`. Both are only in memory: they survive a visit to a note and Back, not a reload.
 - **Timeline positions** come from `placeDates()` in `src/lib/utils/timeline.ts`, for the width the line has. Days are never moved; only their buttons are, as little as needed, and into a second row when one is too short.
 - **Read marks** (`read-marks.svelte.ts`) survive a reload too. `localStorage` holds the ticked notes' slugs and an end time 24 hours ahead, under `chat-read`, and nothing goes to the server. A mark is dropped when no reading path in the conversation has the note, so deleting the conversation or its expiry clears them. A failed load keeps them.
+
+### Ask page
+
+`src/routes/ask/` shows the whole conversation with `FullChat.svelte`. It reads no notes and no messages on the server: its `load` only says whether the visitor has the chat's cookie (`mayHaveChat`). Without it the page starts with the suggested questions; with it, it says that the conversation is loading until `conversation.isLoaded`, so a returning visitor never sees the empty chat first.
+
+- **Place:** the page scrolls, not a box inside it. It opens with the newest question at the top of the window, and so does every new question. The last question's block is at least as tall as the window, so its answer grows into empty room. Nothing scrolls while text arrives, and earlier messages can be read in peace. Back from a note returns to the place the reader left.
+- **Question box:** docked with `position: sticky`. A phone's keyboard covers the bottom of the page without making it smaller, so the dock is raised by what `visualViewport` says is covered. A zoomed page is not mistaken for a keyboard.
+- **Focus:** it stays in the question box after asking. With a phone's keyboard open, or after choosing a suggested question, it moves to the new question's heading, which also closes the keyboard. `scroll-margin` keeps whatever has the focus clear of the dock.
+- **Headings:** a hidden `h1` and `h2`, then every question as an `h3`. A button before the conversation, visible when focused, skips to the question box.
 
 ### Home page
 
@@ -517,7 +527,6 @@ The second view of `/notes`: one note and the notes it links with, in `PaneMap.s
 
 | Route | Change |
 |---|---|
-| `/ask` | New. Full-page chat, same conversation. In the sitemap |
 | `/notes/[slug]` | Chat in the empty right-hand column, and a phone bar with the chat and the contents. Drafts and admin preview have no chat |
 
 ---

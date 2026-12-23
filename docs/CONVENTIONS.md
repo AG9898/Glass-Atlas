@@ -176,6 +176,7 @@ For `POST /api/chat`, keep the request flow ordered as:
 - Read the stream only through `readChatStream()`, and talk to `/api/chat` only from `conversation.svelte.ts`. The body needs a `POST`, so `EventSource` can't be used.
 - Never use `{@html}` for anything a visitor, the model or a note wrote. Text goes through `parseAnswer()`, whose links can only go to `/notes/{slug}`.
 - A question box always comes with `StorageNotice.svelte`.
+- Pieces may be on the page many times at once (`/ask` shows every answer), so make ids from the exchange's id or `$props.id()`, never fixed ones.
 - Put words for screen readers in `conversation.announcement`. Don't add a second live region, and don't put one around the answer. A button's own name is read when it gets the focus, so announce only what it doesn't say.
 - Inside an answer component, use the topic colours as usual (`topicTint()`). `AnswerComponent.svelte` gives them the values for the pane.
 - When choosing something in a component swaps its text, use `OneAtATime.svelte`. It keeps room for the longest text, so the page never moves.

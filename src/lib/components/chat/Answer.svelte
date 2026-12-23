@@ -14,10 +14,12 @@
     kicker?: string;
     /** The page shows the notes at both sides from 1240px. */
     notesBeside?: boolean;
+    /** One of many on the page, so it looks like a message. */
+    inThread?: boolean;
     onask: (question: string) => void;
   };
 
-  let { exchange, kicker, notesBeside = false, onask }: Props = $props();
+  let { exchange, kicker, notesBeside = false, inThread = false, onask }: Props = $props();
 
   const running = $derived(isRunning(exchange));
   const found = $derived(exchange.sources);
@@ -65,7 +67,7 @@
   <button type="button" class="pill" onclick={() => conversation.retry(exchange)}>{label}</button>
 {/snippet}
 
-<article class={{ notesBeside }} bind:this={article}>
+<article class={{ notesBeside, inThread }} bind:this={article}>
   <div class="main">
     {#if kicker}<p class="kicker">{kicker}</p>{/if}
     <h3 tabindex="-1" bind:this={heading}>{exchange.question}</h3>
@@ -133,7 +135,7 @@
 
   {#if notes.length > 0}
     <div class="notes">
-      {#key exchange.id}<UsedNotes heading={notesHeading} {notes} />{/key}
+      {#key exchange.id}<UsedNotes heading={notesHeading} {notes} still={inThread && arrivedId !== exchange.id} />{/key}
     </div>
   {/if}
 
@@ -167,6 +169,22 @@
   /* It gets the focus so that reading can go on from there. It isn't a control. */
   h3:focus {
     outline: none;
+  }
+
+  .inThread {
+    padding-top: 14px;
+  }
+
+  .inThread h3 {
+    width: fit-content;
+    max-width: min(100%, 30em);
+    margin: 0 0 20px auto;
+    padding: 13px 18px 14px;
+    background: var(--on);
+    color: var(--chat);
+    font-size: 20px;
+    line-height: 1.3;
+    letter-spacing: -0.005em;
   }
 
   .say {
@@ -266,6 +284,12 @@
       font-size: 25px;
     }
 
+    .inThread h3 {
+      width: auto;
+      margin-left: 36px;
+      font-size: 18px;
+    }
+
     .say {
       font-size: 18px;
     }
@@ -292,6 +316,10 @@
     .notes {
       grid-row: 1 / span 2;
       grid-column: 2;
+    }
+
+    .inThread .notes {
+      margin-top: -14px;
     }
   }
 

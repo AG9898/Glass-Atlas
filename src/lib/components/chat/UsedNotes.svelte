@@ -10,14 +10,16 @@
   type Props = {
     heading: string;
     notes: (AnswerNote & { section: AnswerSection })[];
+    /** Already there, so nothing slides in. */
+    still?: boolean;
   };
 
-  let { heading, notes }: Props = $props();
+  let { heading, notes, still = false }: Props = $props();
 </script>
 
 <div class="used">
   <p>{heading}</p>
-  <ul class={{ many: notes.length > 5 }}>
+  <ul class={{ many: notes.length > 5, still }}>
     {#each notes as { slug, title, category, publishedAt, section }, i (slug)}
       <li style:--i={i}>
         <NotePane {category} class="glass">
@@ -157,6 +159,10 @@
     .many .out span {
       margin-top: 2px;
     }
+  }
+
+  .still li {
+    animation: none;
   }
 
   @media (prefers-reduced-motion: reduce) {

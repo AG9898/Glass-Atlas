@@ -5,9 +5,9 @@
   // Auth session passed from layout data
   let { session = null }: { session?: { user?: { name?: string | null; email?: string | null; image?: string | null } | null } | null } = $props();
 
-  // PUBLIC-09B adds Ask between these two, with its page.
   const LINKS = [
     { href: '/', label: 'Home' },
+    { href: '/ask', label: 'Ask' },
     { href: '/notes', label: 'Notes' },
   ];
 
@@ -50,7 +50,7 @@
 
 <a class="ga-skip" href="#main">Skip to content</a>
 
-<header class="ga-nav">
+<header class={['ga-nav', { signedIn: session?.user }]}>
   <a href="/" class="ga-nav__brand"><i aria-hidden="true"></i>Glass Atlas</a>
 
   <nav class="ga-nav__links" aria-label="Main">
@@ -91,17 +91,20 @@
     top: 12px;
   }
 
-  /* When the row is too narrow, as on a phone when signed in, the tools move to a
-     second row. */
+  /* When the row is too narrow, the name takes two lines. */
   .ga-nav {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     column-gap: 34px;
     max-width: 1520px;
     min-height: 76px;
     margin: 0 auto;
     padding: 0 var(--gut);
+  }
+
+  /* Admin and Sign out need more than that: on a phone the tools get a second row. */
+  .ga-nav.signedIn {
+    flex-wrap: wrap;
   }
 
   .ga-nav__brand {
@@ -113,12 +116,12 @@
     font: 700 23px/1 var(--his);
     letter-spacing: -0.01em;
     text-decoration: none;
-    white-space: nowrap;
   }
 
   /* The mark: two panes that overlap */
   .ga-nav__brand i {
     position: relative;
+    flex: none;
     width: 38px;
     height: 28px;
   }
@@ -146,6 +149,7 @@
   .ga-nav__links,
   .ga-nav__tools {
     display: flex;
+    flex: none;
     gap: 26px;
   }
 
@@ -237,6 +241,12 @@
     .ga-nav__brand {
       gap: 8px;
       font-size: 19px;
+    }
+  }
+
+  @media (max-width: 339px) {
+    .ga-nav {
+      flex-wrap: wrap;
     }
   }
 </style>

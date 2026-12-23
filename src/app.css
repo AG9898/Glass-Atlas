@@ -55,16 +55,17 @@
     color-mix(in oklab, var(--pale) 7%, var(--night))
   );
 
-  /* The chat pane: always the opposite shade of the page */
-  --chat: light-dark(var(--deep), var(--pale));
-  --on: light-dark(var(--pale), var(--deep));
+  /* The chat pane: graphite in both themes, a little lighter than the page in dark. Only its question
+     box is light. */
+  --chat: light-dark(var(--deep), color-mix(in oklab, var(--pale) 13%, var(--night)));
+  --on: var(--pale);
   --on-soft: light-dark(
     color-mix(in oklab, var(--pale) 74%, var(--deep)),
-    color-mix(in oklab, var(--deep) 74%, #fff)
+    color-mix(in oklab, var(--pale) 74%, var(--night))
   );
   --on-line: light-dark(
     color-mix(in oklab, var(--pale) 28%, var(--deep)),
-    color-mix(in oklab, var(--deep) 28%, #fff)
+    color-mix(in oklab, var(--pale) 32%, var(--night))
   );
 
   /* Topics: translucent, so an overlap looks like two sheets of glass */

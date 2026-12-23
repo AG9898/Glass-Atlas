@@ -53,7 +53,7 @@ This phase keeps the site optimized for recruiters and developers evaluating the
 ### Phase 8 — Redesign and Chat Overhaul
 Where this phase differs from an earlier one, this phase wins.
 
-- **Look.** The whole public site moves to the glass-pane design in [styleguide.md](styleguide.md): notes are tinted panes, panes overlap only where notes link, and the chat pane is always the opposite shade of the page. The dark colour is graphite. Admin keeps its layout and takes the new colours and fonts.
+- **Look.** The whole public site moves to the glass-pane design in [styleguide.md](styleguide.md): notes are tinted panes, panes overlap only where notes link, and the chat is a graphite pane in both themes. The dark colour is graphite. Admin keeps its layout and takes the new colours and fonts.
 - **Pages.** `/` is home with the chat embedded. `/ask` is the full-page chat. Every published note page has the chat beside it, or behind a bottom bar on small screens. `/home` redirects to `/`. How it works moves from the header to the footer.
 - **Chat memory.** A visitor's conversation follows them between pages and survives a reload. It is saved on the server against the anonymous session and each message is deleted 24 hours after it was sent. Follow-up questions take the recent conversation into account. On a note page, the chat knows which note is open.
 - **Answer components.** An answer can include one of six interactive components (Compare, Reading path, Timeline, Passage, Map, Steps), or none. The model chooses; the site supplies every quote, title, date and link. An invalid choice is dropped and the text still shows.

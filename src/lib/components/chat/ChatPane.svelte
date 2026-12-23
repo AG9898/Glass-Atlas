@@ -1,7 +1,7 @@
 <script lang="ts">
   // The chat, with the newest answer on top and earlier ones folded up below it. What it shows lives
   // in conversation.svelte.ts, so every page shows the same conversation. It fits itself to the width
-  // it is given, and its colours are always the opposite of the page's.
+  // it is given.
   import { onMount } from 'svelte';
   import { loadAnswerParser } from './answer-parser.svelte';
   import Answer from './Answer.svelte';

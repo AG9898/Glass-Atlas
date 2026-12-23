@@ -28,6 +28,14 @@ Tracks open questions and resolved design decisions for Glass Atlas.
 
 ## Resolved Decisions
 
+### RESOLVED-34 — Graphite Chat Pane in Dark Mode
+
+**Resolved:** 2026-12-23
+**Decision:** In dark mode the chat pane is graphite, a little lighter than the page, and only its question box is light. Light mode doesn't change. This replaces the "always-inverted chat pane" of RESOLVED-29.
+**Why:** Aden found the light pane far too bright against the dark page, and picked this from several versions.
+**Consequence:** Text on the pane is light in both themes, so the topic colours for answer components have to stay dark enough where two of them overlap. The mock-up in `reference/UI/redesign-2026-12/combined/` still shows the light pane.
+**Affects:** `src/app.css`, docs/styleguide.md, docs/PRD.md
+
 ### RESOLVED-33 — One Page for Notes, One for the Full Chat; Node View Retired
 
 **Resolved:** 2026-12-22

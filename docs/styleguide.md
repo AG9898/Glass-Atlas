@@ -4,6 +4,8 @@ The canonical visual system for Glass Atlas. It replaces the sage/taupe "Soft Ed
 
 **The approved mock-up is the visual authority:** `reference/UI/redesign-2026-12/combined/`. Open `index.html` in a browser; `css/site.css` holds the exact values. When this document and the mock-up disagree about how something looks, the mock-up wins. When they disagree about behaviour or data, this document and [ARCHITECTURE.md](ARCHITECTURE.md) win, because answers in the mock-up are simulated.
 
+**One part of it has been replaced:** the light chat pane in dark mode. Aden chose a graphite one on 2026-12-23. The mock-up's files still show the light one; its layout and type still count.
+
 Related: [GSAP.md](GSAP.md) (motion), [bits-ui.md](bits-ui.md) (interactive primitives), [CONVENTIONS.md](CONVENTIONS.md).
 
 ---
@@ -12,7 +14,7 @@ Related: [GSAP.md](GSAP.md) (motion), [bits-ui.md](bits-ui.md) (interactive prim
 
 - **One material.** A note is a flat, rectangular pane of tinted glass. The tint is its topic. Nothing else on the site is tinted this way.
 - **Overlap means a link.** Two panes overlap only when one note links to the other, and the overlap carries the linking words. Notes that don't link never touch. Never overlap panes for decoration.
-- **One exception: the chat.** The chat pane is always the opposite shade of the page: dark on the light page, light on the dark page. No other surface inverts. This is what marks the chat as the special part of the site.
+- **One exception: the chat.** The chat is the only large solid surface: graphite on the light page, and a slightly lighter graphite on the dark page, where only its question box is light. This is what marks the chat as the special part of the site.
 - **Answers visibly use notes.** The notes an answer used run into the chat pane, and the overlap names the section that was used.
 - **Two voices.** Serif is the author's own words (titles, takeaways, note bodies, quotes, linking words). Sans is the site and the model (navigation, controls, chat answers, dates).
 
@@ -37,7 +39,7 @@ Everything neutral is mixed from one dark colour, graphite.
 |---|---|---|
 | `--deep` | `#1b1c1f` | Graphite: text on light, chat pane on light |
 | `--night` | `#131417` | Dark page background |
-| `--pale` | `color-mix(in oklab, var(--deep) 4%, #fff)` | Text on dark, chat pane on dark |
+| `--pale` | `color-mix(in oklab, var(--deep) 4%, #fff)` | Text on dark, the question box |
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
@@ -46,10 +48,10 @@ Everything neutral is mixed from one dark colour, graphite.
 | `--soft` | 74% deep in white | 72% pale in night | Secondary text |
 | `--line` | 18% deep in white | 20% pale in night | Rules and borders |
 | `--well` | 5% deep in white | 7% pale in night | Code, search hits, quiet fills |
-| `--chat` | `--deep` | `--pale` | Chat pane |
-| `--on` | `--pale` | `--deep` | Text on the chat pane |
-| `--on-soft` | 74% pale in deep | 74% deep in white | Secondary text on the chat pane |
-| `--on-line` | 28% pale in deep | 28% deep in white | Rules on the chat pane |
+| `--chat` | `--deep` | 13% pale in night | Chat pane |
+| `--on` | `--pale` | `--pale` | Text on the chat pane, and the question box |
+| `--on-soft` | 74% pale in deep | 74% pale in night | Secondary text on the chat pane |
+| `--on-line` | 28% pale in deep | 32% pale in night | Rules on the chat pane |
 
 ### 2.2 Topic colours
 
@@ -298,7 +300,7 @@ Layout and behaviour do not change in this redesign. Admin takes the new tokens,
 ## 8) Do Not Ship
 
 - Overlaps that don't stand for a link, or tinted panes for things that aren't notes.
-- A second inverted surface competing with the chat.
+- A second large solid surface competing with the chat, or a light pane on the dark page.
 - Rounded corners, shadows, blur, gradients or background patterns.
 - Splash screens, page-transition overlays, smooth-scroll takeover, or motion that delays reading.
 - Force-directed dot graphs.

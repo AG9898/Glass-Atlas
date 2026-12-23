@@ -259,12 +259,16 @@ Reasons in a reading path and point names in Compare are the model's words, so t
 - Ask: section 4.
 - How it works, Sign in and the error page share `.ga-text-page` (`src/app.css`): one column as wide as a note's body, a heading of `clamp(40px, 5vw, 64px)`, no panes.
 - How it works: serif, because it is the author speaking. Explains notes, chat, stack and architecture. The stack is a list with 1px rules. No limits or privacy detail.
-- Sign in: one sentence on who it is for, and the GitHub button. A failed sign-in says so in `--color-error` above the button.
+- Sign in: one sentence on who it is for, and the GitHub button. A failed sign-in says so in `--color-error` above the button, and a refused account gets its own sentence.
 - Error page: what happened in plain words, then buttons. Not found links to Notes and the chat; the question box joins it once the new chat pane exists (`CHAT-10A`). A failure offers Try again and Notes.
 
 ### Admin (`/admin/**`)
 
 Layout and behaviour do not change in this redesign. Admin takes the new tokens, fonts and focus style only. No panes, no motion beyond hover and focus. Status is always colour plus text.
+
+- The rules in 2.6 and 2.7 hold here too: sentence case, no letter-spaced labels, 14.5px at least, `--gut` at the sides, 44px targets.
+- Fields use `.ga-input` or the shared `Select`; buttons use `.ga-btn`. One filled button per page: New note, Create note or Publish. Delete is outlined in `--color-error`.
+- In the Markdown editor, CodeMirror's own colours are for white pages only. Give any part of it that you switch on (search box, completion list) token colours in `MarkdownEditor.svelte`.
 
 ---
 

@@ -69,14 +69,14 @@
   }
 </script>
 
-<section class="sidebar-card review-card" aria-label="Manual note review">
-  <p class="eyebrow">Review</p>
+<section class="review-card" aria-label="Manual note review">
+  <p class="heading">Review</p>
   <p class="hint">Run a manual critique from the current unsaved title, takeaway, and body.</p>
   <button type="button" class="ga-btn ga-btn-ghost ga-btn-lg review-button" onclick={runReview} disabled={reviewInFlight}>
     {#if reviewInFlight}
       Reviewing…
     {:else}
-      Run Review
+      Run review
     {/if}
   </button>
 
@@ -94,12 +94,24 @@
 </section>
 
 <style>
+  /* The same card as the editor pages' `.sidebar-card`, whose styles can't reach in here. */
   .review-card {
+    display: grid;
     gap: 0.75rem;
+    border: var(--line-std) solid var(--color-line-3);
+    background: var(--color-bg);
+    padding: 1.25rem;
   }
 
-  .review-button {
-    justify-content: center;
+  .heading,
+  .hint {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: 16px;
+  }
+
+  .hint {
+    font-size: 14.5px;
   }
 
   .review-state,
@@ -111,12 +123,9 @@
   .review-state,
   .review-error {
     border: var(--line-thin) solid var(--color-line-2);
-    font-family: var(--site);
-    font-size: 0.68rem;
+    font-size: 14.5px;
     font-weight: 600;
-    letter-spacing: 0.06em;
     padding: 0.65rem 0.75rem;
-    text-transform: uppercase;
   }
 
   .review-state {
@@ -134,9 +143,10 @@
     background: var(--color-surface-1);
     color: var(--color-text);
     font-family: var(--site);
-    font-size: 0.92rem;
+    font-size: 16px;
     line-height: 1.55;
     padding: 0.8rem;
     white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
 </style>

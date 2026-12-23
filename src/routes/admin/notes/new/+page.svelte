@@ -374,7 +374,7 @@
 </script>
 
 <svelte:head>
-  <title>New Note | Glass Atlas Admin</title>
+  <title>New note | Glass Atlas Admin</title>
   <meta name="robots" content="noindex" />
 </svelte:head>
 
@@ -418,7 +418,7 @@
             <strong>Title *</strong>
             <small>Headline as it appears in feeds.</small>
           </span>
-          <input bind:value={title} name="title" required placeholder="A clear, specific title" />
+          <input class="ga-input" bind:value={title} name="title" required placeholder="A clear, specific title" />
         </label>
 
         <label class="field-row">
@@ -426,7 +426,7 @@
             <strong>Takeaway</strong>
             <small>Single-sentence LLM context summary.</small>
           </span>
-          <textarea bind:value={takeaway} name="takeaway" rows="3" placeholder="What should a reader remember?" ></textarea>
+          <textarea class="ga-input" bind:value={takeaway} name="takeaway" rows="3" placeholder="What should a reader remember?" ></textarea>
         </label>
 
         <div class="field-row">
@@ -454,6 +454,7 @@
                 <button type="button" class="tag-chip" onclick={() => removeTag(tag)}>#{tag} ×</button>
               {/each}
               <input
+                class="ga-input"
                 bind:value={tagDraft}
                 onkeydown={handleTagKeydown}
                 onblur={addTag}
@@ -474,6 +475,7 @@
           <label>
             <span>Upload inline media</span>
             <input
+              class="ga-input"
               type="file"
               accept="image/jpeg,image/png,image/svg+xml,image/gif,video/mp4"
               onchange={handleInlineMediaUpload}
@@ -495,7 +497,7 @@
 
     <aside class="editor-sidebar" aria-label="Publication settings">
       <section class="sidebar-card">
-        <p class="eyebrow">Publish State</p>
+        <p class="eyebrow">Publish state</p>
         <div class="sidebar-label-group">
           <span>Status</span>
           <Select
@@ -507,19 +509,20 @@
         </div>
         <label>
           <span>Published date</span>
-          <input bind:value={publishedAt} name="publishedAt" type="date" />
+          <input class="ga-input" bind:value={publishedAt} name="publishedAt" type="date" />
         </label>
       </section>
 
       <section class="sidebar-card">
-        <p class="eyebrow">Editorial Metadata</p>
+        <p class="eyebrow">Editorial metadata</p>
         <label>
           <span>Series</span>
-          <input bind:value={series} name="series" placeholder="Optional series name" />
+          <input class="ga-input" bind:value={series} name="series" placeholder="Optional series name" />
         </label>
         <label>
           <span>Upload cover media</span>
           <input
+            class="ga-input"
             type="file"
             accept="image/jpeg,image/png,image/svg+xml,image/gif,video/mp4"
             onchange={handleCoverUpload}
@@ -537,7 +540,7 @@
           </div>
           <label>
             <span>Cover media URL</span>
-            <input bind:value={image} name="image" inputmode="url" placeholder="https://.../cover.png" oninput={handleImageInputChange} />
+            <input class="ga-input" bind:value={image} name="image" inputmode="url" placeholder="https://.../cover.png" oninput={handleImageInputChange} />
           </label>
         </div>
         <p class="hint">Supports JPEG, PNG, SVG, GIF, and MP4. New-note uploads are staged and sent to bucket on create.</p>
@@ -558,7 +561,7 @@
 
       <NoteReviewPanel {title} {takeaway} {body} />
 
-      <button class="submit-button" type="submit" disabled={createInFlight}>
+      <button class="ga-btn ga-btn-primary ga-btn-lg" type="submit" disabled={createInFlight}>
         {createInFlight ? 'Creating...' : 'Create note'}
       </button>
     </aside>
@@ -567,9 +570,9 @@
 
 <style>
   .editor-shell {
-    width: min(100%, 1440px);
+    max-width: 1520px;
     margin: 0 auto;
-    padding: 3rem 3rem 6rem;
+    padding: 36px var(--gut) 6rem;
   }
 
   .editor-header {
@@ -582,20 +585,6 @@
     padding: 1.75rem 0;
   }
 
-  .eyebrow,
-  .back-link,
-  .panel-label,
-  .field-label strong,
-  .field-label small,
-  .sidebar-card span,
-  .hint,
-  .submit-button,
-  .checklist span,
-  .section-heading p {
-    font-family: var(--site);
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-  }
 
   h1,
   p {
@@ -604,17 +593,14 @@
 
   h1 {
     color: var(--color-text-strong);
-    font-family: var(--his);
-    font-size: clamp(2.75rem, 7vw, 5.25rem);
-    letter-spacing: -0.04em;
-    line-height: 0.95;
+    font-size: 76px;
+    letter-spacing: -0.035em;
   }
 
   .eyebrow {
     margin-bottom: 0.75rem;
     color: var(--color-text-muted);
-    font-size: 0.72rem;
-    font-weight: 600;
+    font-size: 16px;
   }
 
   .lede {
@@ -624,12 +610,11 @@
   }
 
   .back-link {
-    border-bottom: var(--line-thin) solid var(--color-line-2);
-    color: var(--color-text-strong);
-    font-size: 0.72rem;
-    font-weight: 700;
-    padding-bottom: 0.35rem;
-    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    justify-self: start;
+    min-height: 44px;
+    text-decoration: underline;
   }
 
   .form-message {
@@ -674,20 +659,14 @@
     line-height: 1;
   }
 
-  .status-panel span:last-child {
-    color: var(--color-text-muted);
-    font-size: 0.78rem;
-  }
-
-  .panel-label,
+  .status-panel span,
   .field-label small,
   .sidebar-card span,
   .hint,
   .checklist span,
   .section-heading p {
     color: var(--color-text-muted);
-    font-size: 0.68rem;
-    font-weight: 600;
+    font-size: 14.5px;
   }
 
   .form-panel {
@@ -715,39 +694,23 @@
 
   .field-label strong {
     color: var(--color-text-strong);
-    font-size: 0.72rem;
-  }
-
-  input,
-  textarea {
-    width: 100%;
-    border: 0;
-    border-bottom: var(--line-std) solid var(--color-line-3);
-    border-radius: 0;
-    background: transparent;
-    color: var(--color-text-strong);
-    font: inherit;
-    padding: 0.75rem 0;
+    font-size: 16px;
+    font-weight: 600;
   }
 
   textarea {
     resize: vertical;
   }
 
-  input:focus,
-  textarea:focus,
-  .tag-chip:focus,
-  .submit-button:focus,
-  .back-link:focus {
-    outline: var(--line-std) solid var(--color-accent-700);
-    outline-offset: 3px;
-  }
-
-  .field-row > input,
-  .field-row > textarea,
+  .field-row > .ga-input,
   .tag-input {
     align-self: center;
     margin: 0.875rem 1.5rem;
+  }
+
+  /* A field doesn't stretch by itself, and 100% would leave out its margins. */
+  .field-row > .ga-input {
+    width: calc(100% - 3rem);
   }
 
   /* Position the custom Select wrapper inside a field-row */
@@ -781,11 +744,9 @@
     background: var(--color-surface-1);
     color: var(--color-text-strong);
     cursor: pointer;
-    font-family: var(--site);
-    font-size: 0.72rem;
-    letter-spacing: 0.08em;
-    padding: 0.45rem 0.65rem;
-    text-transform: uppercase;
+    font-size: 16px;
+    min-height: 44px;
+    padding: 0 12px;
   }
 
   .body-section {
@@ -808,10 +769,8 @@
   .inline-media-tools code {
     display: inline-block;
     margin-top: 0.35rem;
-    font-family: var(--site);
-    font-size: 0.64rem;
-    letter-spacing: 0;
-    text-transform: none;
+    font-size: 14.5px;
+    overflow-wrap: anywhere;
   }
 
   .section-heading {
@@ -851,7 +810,6 @@
   .hint {
     color: var(--color-text-muted);
     line-height: 1.5;
-    text-transform: none;
   }
 
   .upload-status.success {
@@ -870,29 +828,23 @@
   }
 
   .checklist span::after {
-    content: 'OPEN';
+    content: 'Open';
     color: var(--color-text-muted);
   }
 
   .checklist span.complete::after {
     content: 'OK';
     color: var(--color-success);
-  }
-
-  .submit-button {
-    border: var(--line-std) solid var(--color-accent-900);
-    border-radius: 0;
-    background: var(--color-accent-700);
-    color: var(--color-bg);
-    cursor: pointer;
-    font-size: 0.78rem;
-    font-weight: 700;
-    padding: 1rem 1.25rem;
+    font-weight: 600;
   }
 
   @media (max-width: 960px) {
     .editor-shell {
-      padding: 2rem 1.25rem 4rem;
+      padding: 28px var(--gut) 4rem;
+    }
+
+    h1 {
+      font-size: 52px;
     }
 
     .editor-header,

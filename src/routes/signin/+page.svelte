@@ -6,7 +6,7 @@
   let { data }: { data: PageData } = $props();
   let signInForm: HTMLFormElement | undefined;
 
-  const failed = $derived(Boolean($page.url.searchParams.get('error')));
+  const error = $derived($page.url.searchParams.get('error'));
 
   onMount(() => {
     // If Auth.js bounced back with an error, keep the page interactive and
@@ -28,8 +28,10 @@
 <main id="main" tabindex="-1" class="ga-text-page">
   <h1>Sign in</h1>
   <p>This is for the author, to write and edit notes. You don’t need it to read the notes or use the chat.</p>
-  {#if failed}
-    <p class="error" role="alert">Signing in didn’t work. Try again.</p>
+  {#if error}
+    <p class="error" role="alert">
+      {error === 'AccessDenied' ? 'That GitHub account can’t sign in here.' : 'Signing in didn’t work. Try again.'}
+    </p>
   {/if}
 
   <form method="POST" bind:this={signInForm}>

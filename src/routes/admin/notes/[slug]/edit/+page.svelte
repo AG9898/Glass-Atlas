@@ -288,13 +288,13 @@
       <div class="breadcrumb-block">
         <a href="/admin">All notes</a>
         <span>/</span>
-        <span>{title || data.note.title}</span>
+        <h1 id="page-title">{title || data.note.title}</h1>
         <p class:published={status === 'published'} class="status-badge">{status === 'published' ? 'Published' : 'Draft'}</p>
       </div>
 
       <div class="top-actions">
         <a class="ga-btn ga-btn-ghost ga-btn-lg" href={`/admin/notes/${data.note.slug}/preview`}>Preview</a>
-        <button class="ga-btn ga-btn-ghost ga-btn-lg" type="submit" formaction="?/update">Save Draft</button>
+        <button class="ga-btn ga-btn-ghost ga-btn-lg" type="submit" formaction="?/update">Save draft</button>
         <button class="ga-btn ga-btn-primary ga-btn-lg" type="submit" formaction="?/publish">Publish</button>
       </div>
     </header>
@@ -342,7 +342,7 @@
               <strong>Title *</strong>
               <small>Headline as it appears in the archive.</small>
             </span>
-            <input bind:value={title} name="title" required placeholder="A clear, specific title" />
+            <input class="ga-input" bind:value={title} name="title" required placeholder="A clear, specific title" />
           </label>
 
           <label class="field-row">
@@ -350,7 +350,7 @@
               <strong>Takeaway</strong>
               <small>Single-sentence context summary.</small>
             </span>
-            <textarea bind:value={takeaway} name="takeaway" rows="4" placeholder="What should a reader remember?"></textarea>
+            <textarea class="ga-input" bind:value={takeaway} name="takeaway" rows="4" placeholder="What should a reader remember?"></textarea>
           </label>
 
           <div class="field-row">
@@ -378,6 +378,7 @@
                   <button type="button" class="tag-chip" onclick={() => removeTag(tag)}>#{tag} ×</button>
                 {/each}
                 <input
+                  class="ga-input"
                   bind:value={tagDraft}
                   onkeydown={handleTagKeydown}
                   onblur={addTag}
@@ -398,6 +399,7 @@
             <label>
               <span>Upload inline media</span>
               <input
+                class="ga-input"
                 type="file"
                 accept="image/jpeg,image/png,image/svg+xml,image/gif,video/mp4"
                 onchange={handleInlineMediaUpload}
@@ -419,7 +421,7 @@
 
       <aside class="editor-sidebar" aria-label="Publication settings">
         <section class="sidebar-card">
-          <p class="eyebrow">Publish State</p>
+          <p class="eyebrow">Publish state</p>
           <div class="sidebar-label-group">
             <span>Status</span>
             <Select
@@ -431,20 +433,21 @@
           </div>
           <label>
             <span>Published date</span>
-            <input bind:value={publishedAt} name="publishedAt" type="date" />
+            <input class="ga-input" bind:value={publishedAt} name="publishedAt" type="date" />
           </label>
-          <p class="hint">Save Draft preserves the current database status. Publish saves these fields and sets status to published.</p>
+          <p class="hint">Save draft preserves the current database status. Publish saves these fields and sets status to published.</p>
         </section>
 
         <section class="sidebar-card">
-          <p class="eyebrow">Editorial Metadata</p>
+          <p class="eyebrow">Editorial metadata</p>
           <label>
             <span>Series</span>
-            <input bind:value={series} name="series" placeholder="Optional series name" />
+            <input class="ga-input" bind:value={series} name="series" placeholder="Optional series name" />
           </label>
           <label>
             <span>Upload cover media</span>
             <input
+              class="ga-input"
               type="file"
               accept="image/jpeg,image/png,image/svg+xml,image/gif,video/mp4"
               onchange={handleCoverUpload}
@@ -462,7 +465,7 @@
             </div>
             <label>
               <span>Cover media URL</span>
-              <input bind:value={image} name="image" inputmode="url" placeholder="https://.../cover.png" />
+              <input class="ga-input" bind:value={image} name="image" inputmode="url" placeholder="https://.../cover.png" />
             </label>
           </div>
           <p class="hint">Supports JPEG, PNG, SVG, GIF, and MP4. Upload sets a private-bucket access URL in this field.</p>
@@ -474,14 +477,14 @@
         </section>
 
         <section class="sidebar-card related-card">
-          <p class="eyebrow">Related Notes</p>
+          <p class="eyebrow">Related notes</p>
           <p class="related-placeholder">Backlinks and wiki-link suggestions are planned for a later editor pass.</p>
         </section>
 
         <NoteReviewPanel {title} {takeaway} {body} />
 
         <section class="sidebar-card checklist">
-          <p class="eyebrow">Pre-publish Checklist</p>
+          <p class="eyebrow">Pre-publish checklist</p>
           {#each checklist as item (item.label)}
             <span class:complete={item.complete}>{item.label}</span>
           {/each}
@@ -493,9 +496,9 @@
 
 <style>
   .editor-shell {
-    width: min(100%, 1440px);
+    max-width: 1520px;
     margin: 0 auto;
-    padding: 0 3rem 6rem;
+    padding: 0 var(--gut) 6rem;
   }
 
   .editor-form {
@@ -516,6 +519,11 @@
     padding: 1.5rem 0;
   }
 
+  /* Keeps a field reached by keyboard out from under the sticky bar. */
+  :global(html:has(.top-bar)) {
+    scroll-padding-top: 190px;
+  }
+
   .breadcrumb-block,
   .top-actions,
   .editor-meta,
@@ -532,48 +540,30 @@
     min-width: 0;
   }
 
-  .breadcrumb-block a,
-  .breadcrumb-block span,
-  .status-badge,
-  .panel-label,
-  .field-label strong,
-  .field-label small,
-  .sidebar-card span,
-  .hint,
-  .checklist span,
-  .section-heading p,
-  .related-placeholder {
-    font-family: var(--site);
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+
+  .breadcrumb-block a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    text-decoration: underline;
   }
 
-  .breadcrumb-block a,
-  .breadcrumb-block span {
+  h1 {
     overflow: hidden;
-    color: var(--color-text-muted);
-    font-size: 0.72rem;
-    font-weight: 700;
-    text-decoration: none;
+    max-width: min(38rem, 52vw);
+    margin: 0;
+    font-size: 24px;
+    line-height: 1.3;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  .breadcrumb-block span:last-of-type {
-    max-width: min(38rem, 52vw);
-    color: var(--color-text-strong);
-    font-size: clamp(1rem, 2vw, 1.35rem);
-    letter-spacing: -0.02em;
-    text-transform: none;
   }
 
   .status-badge {
     border: var(--line-thin) solid var(--color-warning);
     color: var(--color-warning);
-    font-size: 0.68rem;
-    font-weight: 700;
-    line-height: 1;
-    padding: 0.35rem 0.55rem;
+    font-size: 14.5px;
+    font-weight: 600;
+    padding: 2px 8px;
   }
 
   .status-badge.published {
@@ -619,13 +609,10 @@
   }
 
   .editor-meta strong {
-    overflow: hidden;
     color: var(--color-text-strong);
-    font-family: var(--site);
     font-size: clamp(1rem, 2vw, 1.35rem);
-    line-height: 1;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
   }
 
   .editor-meta span:last-child,
@@ -637,8 +624,7 @@
   .section-heading p,
   .related-placeholder {
     color: var(--color-text-muted);
-    font-size: 0.68rem;
-    font-weight: 600;
+    font-size: 14.5px;
   }
 
   .editor-grid {
@@ -676,38 +662,23 @@
 
   .field-label strong {
     color: var(--color-text-strong);
-    font-size: 0.72rem;
-  }
-
-  input,
-  textarea {
-    width: 100%;
-    border: 0;
-    border-bottom: var(--line-std) solid var(--color-line-3);
-    border-radius: 0;
-    background: transparent;
-    color: var(--color-text-strong);
-    font: inherit;
-    padding: 0.75rem 0;
+    font-size: 16px;
+    font-weight: 600;
   }
 
   textarea {
     resize: vertical;
   }
 
-  input:focus,
-  textarea:focus,
-  .tag-chip:focus,
-  .breadcrumb-block a:focus {
-    outline: var(--line-std) solid var(--color-accent-700);
-    outline-offset: 3px;
-  }
-
-  .field-row > input,
-  .field-row > textarea,
+  .field-row > .ga-input,
   .tag-input {
     align-self: center;
     margin: 0.875rem 1.5rem;
+  }
+
+  /* A field doesn't stretch by itself, and 100% would leave out its margins. */
+  .field-row > .ga-input {
+    width: calc(100% - 3rem);
   }
 
   /* Position the custom Select wrapper inside a field-row */
@@ -739,11 +710,9 @@
     background: var(--color-surface-1);
     color: var(--color-text-strong);
     cursor: pointer;
-    font-family: var(--site);
-    font-size: 0.72rem;
-    letter-spacing: 0.08em;
-    padding: 0.45rem 0.65rem;
-    text-transform: uppercase;
+    font-size: 16px;
+    min-height: 44px;
+    padding: 0 12px;
   }
 
   .body-section {
@@ -766,10 +735,8 @@
   .inline-media-tools code {
     display: inline-block;
     margin-top: 0.35rem;
-    font-family: var(--site);
-    font-size: 0.64rem;
-    letter-spacing: 0;
-    text-transform: none;
+    font-size: 14.5px;
+    overflow-wrap: anywhere;
   }
 
   .section-heading {
@@ -812,17 +779,12 @@
 
   .eyebrow {
     color: var(--color-text-muted);
-    font-family: var(--site);
-    font-size: 0.72rem;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    font-size: 16px;
   }
 
   .hint,
   .related-placeholder {
     line-height: 1.5;
-    text-transform: none;
   }
 
   .upload-status.success {
@@ -844,13 +806,14 @@
   }
 
   .checklist span::after {
-    content: 'OPEN';
+    content: 'Open';
     color: var(--color-text-muted);
   }
 
   .checklist span.complete::after {
     content: 'OK';
     color: var(--color-success);
+    font-weight: 600;
   }
 
   @media (max-width: 1040px) {
@@ -886,11 +849,17 @@
 
   @media (max-width: 720px) {
     .editor-shell {
-      padding: 0 1.25rem 4rem;
+      padding-bottom: 4rem;
     }
 
     .top-bar {
       position: static;
+    }
+
+    h1 {
+      max-width: 100%;
+      overflow-wrap: anywhere;
+      white-space: normal;
     }
 
     .top-actions,

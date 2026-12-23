@@ -23,12 +23,12 @@
 <main id="main" tabindex="-1" class="admin-shell" aria-labelledby="admin-title">
   <section class="admin-header">
     <div>
-      <p class="eyebrow">Control Room</p>
+      <p class="eyebrow">Control room</p>
       <h1 id="admin-title">Notes</h1>
       <p class="lede">Review drafts, published notes, and editing entry points from one linear list.</p>
     </div>
 
-    <a class="ga-btn ga-btn-primary ga-btn-md new-note" href="/admin/notes/new">New Note</a>
+    <a class="ga-btn ga-btn-primary ga-btn-md new-note" href="/admin/notes/new">New note</a>
   </section>
 
   {#if form?.message}
@@ -37,10 +37,10 @@
 
   {#if data.notes.length === 0}
     <section class="empty-state" aria-label="No notes">
-      <p class="eyebrow">No Rows</p>
+      <p class="eyebrow">No rows</p>
       <h2>No notes have been created yet.</h2>
       <p>Start with a draft, then publish once the note is ready for the public archive.</p>
-      <a class="ga-btn ga-btn-accent ga-btn-md" href="/admin/notes/new">Create First Note</a>
+      <a class="ga-btn ga-btn-accent ga-btn-md" href="/admin/notes/new">Create first note</a>
     </section>
   {:else}
     <section class="notes-table" aria-label="Admin notes list">
@@ -63,7 +63,7 @@
           </div>
 
           <p class:published={note.status === 'published'} class="status-badge">
-            {note.status === 'published' ? 'PUBLISHED' : 'DRAFT'}
+            {note.status === 'published' ? 'Published' : 'Draft'}
           </p>
 
           <div class:warning={note.semanticIndexDisplay.showWarning} class="index-state">
@@ -76,10 +76,10 @@
           <p class="published-date">{formatPublishedDate(note)}</p>
 
           <div class="row-actions">
-            <a class="ga-btn ga-btn-ghost ga-btn-sm" href={`/admin/notes/${note.slug}/edit`}>Edit</a>
+            <a class="ga-btn ga-btn-ghost ga-btn-md" href={`/admin/notes/${note.slug}/edit`}>Edit</a>
             <form method="POST" action="?/delete">
               <input type="hidden" name="slug" value={note.slug} />
-              <button class="ga-btn ga-btn-danger ga-btn-sm" type="submit">Delete</button>
+              <button class="ga-btn ga-btn-danger ga-btn-md" type="submit">Delete</button>
             </form>
           </div>
         </article>
@@ -90,9 +90,9 @@
 
 <style>
   .admin-shell {
-    width: min(100%, 1440px);
+    max-width: 1520px;
     margin: 0 auto;
-    padding: 4rem 3rem 6rem;
+    padding: 36px var(--gut) 6rem;
   }
 
   .admin-header {
@@ -105,21 +105,10 @@
     padding: 2rem 0;
   }
 
-  .eyebrow,
-  .table-head,
-  .note-number,
-  .status-badge,
-  .published-date {
-    font-family: var(--site);
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-  }
-
   .eyebrow {
     margin: 0 0 0.75rem;
     color: var(--color-text-muted);
-    font-size: 0.72rem;
-    font-weight: 600;
+    font-size: 16px;
   }
 
   h1,
@@ -130,17 +119,14 @@
 
   h1 {
     color: var(--color-text-strong);
-    font-family: var(--his);
-    font-size: clamp(2.5rem, 8vw, 5.5rem);
-    letter-spacing: -0.04em;
-    line-height: 0.95;
+    font-size: 76px;
+    letter-spacing: -0.035em;
   }
 
   .lede {
     max-width: 44rem;
     margin-top: 1rem;
     color: var(--color-text-muted);
-    font-size: 1rem;
   }
 
   .new-note {
@@ -165,9 +151,7 @@
 
   .empty-state h2 {
     color: var(--color-text-strong);
-    font-family: var(--his);
-    font-size: clamp(1.75rem, 4vw, 3rem);
-    line-height: 1;
+    font-size: clamp(32px, 4vw, 40px);
   }
 
   .notes-table {
@@ -178,7 +162,7 @@
   .table-head,
   .note-row {
     display: grid;
-    grid-template-columns: 5rem minmax(14rem, 1fr) 9rem minmax(10rem, 15rem) 12rem 14rem;
+    grid-template-columns: 2rem minmax(14rem, 1fr) 6.5rem minmax(10rem, 17rem) 8rem 10.5rem;
     gap: 1rem;
     align-items: center;
   }
@@ -186,8 +170,7 @@
   .table-head {
     border-bottom: var(--line-thin) solid var(--color-line-2);
     color: var(--color-text-muted);
-    font-size: 0.68rem;
-    font-weight: 600;
+    font-size: 14.5px;
     padding: 0.75rem 0;
   }
 
@@ -198,38 +181,36 @@
   }
 
   .note-number,
-  .index-state strong,
   .published-date {
     color: var(--color-text-muted);
-    font-size: 0.72rem;
-    font-weight: 600;
+    font-size: 16px;
   }
 
   .note-title-block {
     display: grid;
     gap: 0.35rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   .note-title-block h2 {
     color: var(--color-text-strong);
-    font-family: var(--his);
     font-size: clamp(1.35rem, 2vw, 2rem);
     line-height: 1.1;
   }
 
   .note-title-block p {
     color: var(--color-text-muted);
-    font-family: var(--site);
-    font-size: 0.8rem;
+    font-size: 14.5px;
   }
 
   .status-badge {
     width: fit-content;
     border: var(--line-thin) solid var(--color-warning);
     color: var(--color-warning);
-    font-size: 0.68rem;
-    font-weight: 700;
-    padding: 0.25rem 0.5rem;
+    font-size: 14.5px;
+    font-weight: 600;
+    padding: 2px 8px;
   }
 
   .status-badge.published {
@@ -240,42 +221,34 @@
   .index-state {
     display: grid;
     gap: 0.35rem;
-  }
-
-  .index-state strong,
-  .index-state span {
-    font-family: var(--site);
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    color: var(--color-text-muted);
+    font-size: 14.5px;
+    line-height: 1.4;
   }
 
   .index-state strong {
-    line-height: 1.2;
-  }
-
-  .index-state span {
-    color: var(--color-text-muted);
-    font-size: 0.68rem;
-    font-weight: 600;
-    letter-spacing: 0;
-    line-height: 1.4;
-    text-transform: none;
+    font-size: 16px;
+    font-weight: 400;
   }
 
   .index-state.warning strong {
     color: var(--color-warning);
+    font-weight: 600;
   }
 
   .row-actions {
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem;
-    justify-content: flex-end;
   }
 
-  @media (max-width: 900px) {
+  @media (max-width: 899px) {
     .admin-shell {
-      padding: 3rem 1.25rem 5rem;
+      padding-top: 28px;
+    }
+
+    h1 {
+      font-size: 52px;
     }
 
     .admin-header {
@@ -292,8 +265,8 @@
     }
 
     .note-row {
-      grid-template-columns: 3rem minmax(0, 1fr);
-      gap: 0.75rem 1rem;
+      grid-template-columns: 2rem minmax(0, 1fr);
+      gap: 0.75rem;
       align-items: start;
     }
 
@@ -302,10 +275,6 @@
     .published-date,
     .row-actions {
       grid-column: 2;
-    }
-
-    .row-actions {
-      justify-content: flex-start;
     }
   }
 </style>

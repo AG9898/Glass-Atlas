@@ -3409,7 +3409,7 @@
       "id": "ADMIN-13A",
       "title": "Check admin in the new colours and fonts",
       "description": "Go through every admin page with the new tokens and fix what the change made hard to read or misaligned: dashboard, new note, edit, preview, review panel, quality warnings and the Markdown editor. Layout and behaviour stay as they are. Check without saving, publishing or deleting any note, because the local database is production.",
-      "status": "todo",
+      "status": "done",
       "priority": "medium",
       "group_id": "ADMIN",
       "depends_on": [

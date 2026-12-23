@@ -156,7 +156,7 @@ describe('signing in with GitHub', () => {
   it("refuses any other account, even one using the author's username", async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { jar, callback } = await signInAs(Number(STRANGER_ID), 'AG9898');
-    expect(callback).toMatchObject({ status: 302, location: `${ORIGIN}/auth/error?error=AccessDenied` });
+    expect(callback).toMatchObject({ status: 302, location: `${ORIGIN}/signin?error=AccessDenied` });
     expect(jar.has(SESSION_COOKIE)).toBe(false);
     expect((await send(handle, '/admin', jar)).reachedPage).toBe(false);
   });

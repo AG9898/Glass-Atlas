@@ -20,7 +20,7 @@
   } = $props();
 
   // Live, advisory-only warnings derived from current (possibly unsaved)
-  // editor form state. Never gates Save Draft / Publish. Semantic-index state
+  // editor form state. Never gates Save draft / Publish. Semantic-index state
   // is passed in from the server load (it depends on saved DB timestamps that
   // don't change while typing); the remaining checks are recomputed on every
   // edit via the client-safe getContentQualityWarnings() helper.
@@ -43,7 +43,7 @@
 
 {#if warnings.length > 0}
   <section class="quality-warnings" aria-label="Note quality warnings" role="status">
-    <p class="eyebrow">Quality Warnings</p>
+    <p class="eyebrow">Quality warnings</p>
     <ul>
       {#each warnings as warning (warning.type)}
         <li>
@@ -69,11 +69,8 @@
   .quality-warnings .eyebrow {
     margin: 0 0 0.75rem;
     color: var(--color-warning);
-    font-family: var(--site);
-    font-size: 0.72rem;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    font-size: 16px;
+    font-weight: 600;
   }
 
   ul {
@@ -98,23 +95,20 @@
 
   .warning-label {
     color: var(--color-text-strong);
-    font-family: var(--site);
-    font-size: 0.7rem;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+    font-size: 16px;
+    font-weight: 600;
   }
 
   .warning-message {
     max-width: 52rem;
     color: var(--color-text-muted);
-    font-size: 0.88rem;
+    font-size: 16px;
     line-height: 1.5;
   }
 
   small {
     color: var(--color-text-muted);
-    font-family: var(--site);
-    font-size: 0.72rem;
+    font-size: 14.5px;
+    overflow-wrap: anywhere;
   }
 </style>

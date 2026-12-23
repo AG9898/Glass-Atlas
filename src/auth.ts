@@ -36,6 +36,7 @@ export const { handle, signIn, signOut } = SvelteKitAuth({
   ],
   pages: {
     signIn: '/signin',
+    error: '/signin',
   },
   callbacks: {
     // Refuses every GitHub account except the author's.

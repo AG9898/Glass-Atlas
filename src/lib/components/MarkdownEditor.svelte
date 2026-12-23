@@ -37,6 +37,7 @@
         markdown(),
         placeholderExtension(placeholder),
         EditorView.lineWrapping,
+        EditorView.contentAttributes.of({ 'aria-label': 'Markdown editor' }),
         EditorView.updateListener.of((update) => {
           if (!update.docChanged) return;
 
@@ -88,13 +89,12 @@
   <!-- Left pane: CodeMirror source editor -->
   <div class="markdown-editor__pane markdown-editor__pane--source">
     <div class="markdown-editor__pane-header">
-      <span>Markdown Source</span>
+      <span>Markdown source</span>
       <span>CodeMirror 6</span>
     </div>
     <div
       class="markdown-editor__body"
       bind:this={container}
-      aria-label="Markdown editor"
     ></div>
   </div>
 
@@ -104,7 +104,7 @@
   <!-- Right pane: live preview -->
   <div class="markdown-editor__pane markdown-editor__pane--preview">
     <div class="markdown-editor__pane-header">
-      <span>Live Preview</span>
+      <span>Live preview</span>
       {#if previewError}
         <span class="markdown-editor__preview-badge markdown-editor__preview-badge--error"
           >Error</span
@@ -159,22 +159,14 @@
     border-bottom: var(--line-thin) solid var(--color-line-1);
     padding: 0.75rem 1rem;
     color: var(--color-text-muted);
-    font-family: var(--site);
-    font-size: 0.6875rem;
-    font-weight: 600;
-    letter-spacing: 0.08em;
+    font-size: 14.5px;
     line-height: 1.25;
-    text-transform: uppercase;
   }
 
   /* ── Live / Error badge in preview header ───────────────────────────────── */
-  .markdown-editor__preview-badge {
-    color: var(--color-text-muted);
-    font-size: 0.625rem;
-  }
-
   .markdown-editor__preview-badge--error {
     color: var(--color-error);
+    font-weight: 600;
   }
 
   /* ── Source pane — CodeMirror body ──────────────────────────────────────── */
@@ -194,8 +186,8 @@
   }
 
   .markdown-editor__body :global(.cm-editor.cm-focused) {
-    outline: var(--line-std) solid var(--color-line-3);
-    outline-offset: calc(-1 * var(--line-std));
+    outline: 3px solid var(--ink);
+    outline-offset: -3px;
   }
 
   .markdown-editor__body :global(.cm-scroller) {
@@ -228,7 +220,7 @@
     background: color-mix(in srgb, var(--color-surface-1) 72%, transparent);
     color: var(--color-text-muted);
     font-family: var(--site);
-    font-size: 0.6875rem;
+    font-size: 14.5px;
   }
 
   :global(.dark) .markdown-editor__body :global(.cm-gutters) {
@@ -252,6 +244,55 @@
   .markdown-editor__body :global(.cm-placeholder) {
     color: var(--color-text-muted);
     font-family: var(--his);
+  }
+
+  /* Search box, completion list and folded text: CodeMirror's own colours are
+     pale in both themes, which hides pale text in dark. */
+  .markdown-editor__body :global(.cm-editor .cm-panels),
+  .markdown-editor__body :global(.cm-editor .cm-tooltip) {
+    border-color: var(--ink);
+    background: var(--page);
+    color: var(--ink);
+  }
+
+  .markdown-editor__body :global(.cm-editor .cm-panels) {
+    font-family: var(--site);
+  }
+
+  .markdown-editor__body :global(.cm-editor .cm-panel :is(input, button, label)) {
+    font-size: 14.5px;
+  }
+
+  .markdown-editor__body :global(.cm-editor .cm-textfield),
+  .markdown-editor__body :global(.cm-editor .cm-button) {
+    border: 1px solid var(--ink);
+    background: var(--page);
+  }
+
+  .markdown-editor__body :global(.cm-editor .cm-tooltip-autocomplete ul li[aria-selected]) {
+    background: var(--ink);
+    color: var(--page);
+  }
+
+  .markdown-editor__body :global(.cm-editor .cm-foldPlaceholder) {
+    border-color: var(--line);
+    background: var(--page);
+    color: var(--soft);
+  }
+
+  .markdown-editor__body :global(.cm-editor .cm-selectionMatch),
+  .markdown-editor__body :global(.cm-editor .cm-searchMatch) {
+    background: color-mix(in srgb, var(--ink) 14%, transparent);
+  }
+
+  /* No second fill on the found words: the selection already shades them. */
+  .markdown-editor__body :global(.cm-editor .cm-searchMatch .cm-selectionMatch),
+  .markdown-editor__body :global(.cm-editor .cm-searchMatch-selected) {
+    background: none;
+  }
+
+  .markdown-editor__body :global(.cm-editor .cm-searchMatch-selected) {
+    outline: 2px solid var(--ink);
   }
 
   /* ── Preview pane ───────────────────────────────────────────────────────── */
@@ -293,10 +334,6 @@
     text-underline-offset: 2px;
   }
 
-  :global(.dark) .markdown-editor__preview :global(a) {
-    color: var(--color-accent-700);
-  }
-
   .markdown-editor__preview :global(.wiki-link-missing) {
     color: var(--color-warning);
     text-decoration: underline dotted;
@@ -308,6 +345,11 @@
   .markdown-editor__preview :global(ol) {
     margin: 0 0 0.875em;
     padding-left: 1.5em;
+    list-style: disc;
+  }
+
+  .markdown-editor__preview :global(ol) {
+    list-style: decimal;
   }
 
   .markdown-editor__preview :global(li) {
@@ -327,7 +369,7 @@
     border: var(--line-thin) solid var(--color-line-1);
     padding: 0.1em 0.35em;
     font-family: var(--code);
-    font-size: 0.875em;
+    font-size: 14.5px;
   }
 
   :global(.dark) .markdown-editor__preview :global(code) {
@@ -350,14 +392,13 @@
     background: none;
     border: none;
     padding: 0;
-    font-size: 0.875em;
   }
 
   .markdown-editor__preview :global(table) {
     width: 100%;
     border-collapse: collapse;
     margin: 0 0 0.875em;
-    font-size: 0.9em;
+    font-size: 15px;
   }
 
   .markdown-editor__preview :global(th),
@@ -370,10 +411,8 @@
   .markdown-editor__preview :global(th) {
     background: color-mix(in srgb, var(--color-surface-1) 60%, transparent);
     font-family: var(--site);
-    font-size: 0.75em;
+    font-size: 14.5px;
     font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
     color: var(--color-text-muted);
   }
 
@@ -404,9 +443,7 @@
     margin-top: 0.5rem;
     color: var(--color-text-muted);
     font-family: var(--site);
-    font-size: 0.68rem;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+    font-size: 14.5px;
   }
 
   .markdown-editor__preview :global(.inline-media--left) {
@@ -430,7 +467,7 @@
   .markdown-editor__preview :global(.preview-error) {
     color: var(--color-error);
     font-family: var(--site);
-    font-size: 0.8125rem;
+    font-size: 16px;
     padding: 0.5em 0;
   }
 
@@ -455,11 +492,6 @@
 
     .markdown-editor__preview {
       min-height: 14rem;
-    }
-
-    .markdown-editor__pane-header {
-      flex-direction: column;
-      gap: 0.25rem;
     }
   }
 </style>

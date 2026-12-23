@@ -298,7 +298,7 @@ select {
 
   .ga-btn:disabled,
   .ga-btn[aria-disabled="true"] {
-    opacity: 0.55;
+    opacity: 0.65;
     cursor: not-allowed;
   }
 
@@ -332,6 +332,15 @@ select {
   .ga-input::placeholder {
     color: var(--soft);
     opacity: 1;
+  }
+
+  .ga-input::file-selector-button {
+    min-height: 36px;
+    margin-right: 12px;
+    border: 1px solid var(--ink);
+    padding: 0 12px;
+    font-weight: 600;
+    cursor: pointer;
   }
 
   .ga-input-error {

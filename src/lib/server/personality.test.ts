@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { labelEvidence, readBlock } from './chat-components';
 import { chunkBodyBySectionAndParagraph } from './embeddings';
-import { COMPONENT_PROMPT, COMPONENT_REMINDER, SYSTEM_PROMPT } from './personality';
+import { ANSWER_REMINDER, COMPONENT_PROMPT, SYSTEM_PROMPT } from './personality';
 
 describe('SYSTEM_PROMPT', () => {
   it('is a non-empty string', () => {
@@ -45,7 +45,7 @@ describe('SYSTEM_PROMPT', () => {
 
   it('includes limited-coverage behavior for borderline retrieval', () => {
     expect(SYSTEM_PROMPT).toMatch(/limited-coverage instruction/i);
-    expect(SYSTEM_PROMPT).toMatch(/adjacent or partial/i);
+    expect(SYSTEM_PROMPT).toMatch(/first say in half a sentence of everyday words that I haven't written about exactly that/i);
   });
 
   it('asks for conversational synthesis and permits fuller grounded answers', () => {
@@ -78,6 +78,17 @@ describe('SYSTEM_PROMPT rules that the audit showed were needed', () => {
 
   it('never talks about "the author"', () => {
     expect(SYSTEM_PROMPT).toMatch(/never write "the author"/i);
+  });
+
+  it('starts with the point, and speaks of the notes as my own', () => {
+    expect(SYSTEM_PROMPT).toMatch(/don't greet the visitor in an answer to a question/i);
+    expect(SYSTEM_PROMPT).toMatch(/never describe them as material you were handed/i);
+    expect(SYSTEM_PROMPT).toMatch(/never use the words "evidence", "adjacent", "coverage" or "retrieved" about them/i);
+  });
+
+  it('keeps to the notes that fit, and slugs out of the text', () => {
+    expect(SYSTEM_PROMPT).toMatch(/answer from the notes that fit best, usually one to three/i);
+    expect(SYSTEM_PROMPT).toMatch(/never write a slug anywhere else/i);
   });
 
   it('covers takeaways in the limit on copied words', () => {
@@ -118,9 +129,31 @@ describe('COMPONENT_PROMPT', () => {
   });
 
   it('repeats the whole choice next to the question', () => {
-    const choices = COMPONENT_REMINDER.match(/(?<=: )\w+$/gm) ?? [];
+    const choices = ANSWER_REMINDER.match(/(?<=: \{"use":")\w+|(?<=: )null$/gm) ?? [];
     expect(choices.sort()).toEqual(['compare', 'map', 'null', 'passage', 'path', 'steps', 'timeline']);
     expect(COMPONENT_PROMPT).toMatch(/limited coverage doesn't change the choice/i);
+  });
+
+  // Without thinking first, the model wrote `"component":"path"`, and a path of all five notes.
+  it('asks for a whole component, and for no more notes than a path can have', () => {
+    expect(COMPONENT_PROMPT).toMatch(/one whole object in a form below, never only its name/i);
+    expect(COMPONENT_PROMPT).toMatch(/two to four notes in reading order, never five/i);
+    expect(ANSWER_REMINDER).toMatch(/null or one whole object, never only a name/i);
+    expect(ANSWER_REMINDER).toMatch(/two to four notes/i);
+  });
+
+  // Without thinking first, the model told a plan as something done, and left the block out.
+  it('repeats the rules that were missed next to the question', () => {
+    expect(ANSWER_REMINDER).toMatch(/what I would do, doesn't mean I did it/i);
+    expect(ANSWER_REMINDER).toMatch(/fresh words, unless the question asks for my exact words\. A takeaway is the easiest to copy/i);
+    expect(ANSWER_REMINDER).toMatch(/whether they agree or differ, and also as a follow-up/i);
+    expect(ANSWER_REMINDER).toMatch(/don't talk about "the notes"/i);
+    expect(ANSWER_REMINDER).toMatch(/link a note as \[\[slug\|Title\]\], inside a sentence, never in brackets or after the sentence/i);
+    expect(ANSWER_REMINDER).toMatch(/the block always comes last, even though earlier answers are shown without one/i);
+  });
+
+  it('asks for every note that was used, and no others', () => {
+    expect(COMPONENT_PROMPT).toMatch(/every note your answer takes something from, and no others/i);
   });
 
   it('says that most answers need no component, and that the block comes last', () => {

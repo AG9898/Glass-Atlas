@@ -579,3 +579,6 @@ Browsers keep the reader's place when content appears above it, by holding on to
 
 ### 2026-12-23 — ESLint doesn't know a Svelte component's `generics`
 With `<script lang="ts" generics="T">`, `npm run check` passes but `npm run lint` reports that `T` is not defined (`no-undef`). Put an `eslint-disable-next-line no-undef` with a reason above its first use, as `OneAtATime.svelte` does.
+
+### 2026-12-23 — The default chat model thinks at its highest effort unless told not to
+That is invisible to visitors except as a wait of minutes on a slow day, so `openrouter.ts` turns it off for that model only. Without it the model mostly follows what it read last: put a rule that live answers break in `ANSWER_REMINDER`, which ends the message, not only in the system prompt. When changing the default model, read `reasoning` in OpenRouter's public model list first.

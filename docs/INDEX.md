@@ -11,6 +11,7 @@ Keep this file current: add, remove, or rename a row in the same commit as the d
 |---|---|
 | [PRD.md](PRD.md) | Product requirements, feature scope, target users, and success criteria |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | System topology, runtime boundaries, component responsibilities, and data flow |
+| [GUIDE_API.md](GUIDE_API.md) | Contract between Glass Atlas and the assistant on adenguo.com: identity, requests, stream, content file, and privacy |
 | [CONVENTIONS.md](CONVENTIONS.md) | Coding standards, naming rules, and idiomatic SvelteKit/Svelte 5 patterns |
 | [VOICE.md](VOICE.md) | Canonical blog writing voice/style guide and AI-tell ban list — source of truth for `/write-post` and the draft-review scorer |
 | [styleguide.md](styleguide.md) | Canonical visual system: glass panes, graphite tokens, type, chat pane, page layouts, and accessibility rules. The approved mock-up is in `reference/UI/redesign-2026-12/combined/` |

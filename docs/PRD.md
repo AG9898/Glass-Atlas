@@ -5,7 +5,7 @@
 > | Track | State |
 > |---|---|
 > | Shipped | Phases 1–8 |
-> | Later | Portfolio-aware chat, then a guided handoff to the portfolio site |
+> | In progress | Phase 9 — the chat knows the portfolio, and runs the assistant on it |
 
 ---
 
@@ -60,9 +60,13 @@ Where this phase differs from an earlier one, this phase wins.
 - **Limit.** 50 messages a day per visitor, with no hourly limit.
 - **Motion.** Three small animations that show how notes and answers connect. The forced loading screen, page wipe, smooth scrolling and wave grid are removed.
 
-### Later stages (not part of Phase 8)
-- The chat can also answer from the author's resume and portfolio site, in the same first-person voice.
-- The chat can hand a visitor over to the portfolio site with the conversation kept, and guide them through it.
+### Phase 9 — The Chat and the Portfolio
+See DECISIONS.md RESOLVED-37 and [GUIDE_API.md](GUIDE_API.md).
+
+- The chat can answer questions about the author's projects and work history, in the same first-person voice, from content the portfolio publishes. Such an answer offers one link that continues the conversation on adenguo.com, at the project it was about.
+- The assistant on adenguo.com is answered from here. It opens the project being discussed, compares two, switches views and gives tours, and can point to published notes.
+- Questions about salary or availability are pointed to the contact page. The phone number is never sent to either site's chat.
+- If the portfolio's content can't be read, the chat works from the notes as before.
 
 ---
 
@@ -104,7 +108,7 @@ Where this phase differs from an earlier one, this phase wins.
 
 ## Constraints
 
-- **LLM grounding** — all chat responses must be derived from retrieved notes only. Hallucination outside retrieved context is not acceptable. Note *metadata* (the index of titles and takeaways used by the catalog and low-confidence steer paths) is navigation surface, not an answer source: it may be used to name and characterize notes, never to make a factual claim about the question asked.
+- **LLM grounding** — all chat responses must be derived from retrieved notes, or from the portfolio's published content (Phase 9), only. Hallucination outside that context is not acceptable. Note *metadata* (the index of titles and takeaways used by the catalog and low-confidence steer paths) is navigation surface, not an answer source: it may be used to name and characterize notes, never to make a factual claim about the question asked.
 - **No visitor PII** — visitor session IDs must be random, opaque, and anonymous (no account linkage, no personal identifiers). Chat messages are stored against a hash of that ID and deleted 24 hours after they are sent. They are never used for anything except continuing that visitor's conversation, and message text is never written to logs.
 - **Rate limiting** — 50 chat messages per anonymous browser session per day, enforced server-side. The OpenRouter account has its own daily cap on free requests shared by all visitors (see [ENV_VARS.md](ENV_VARS.md)), so one visitor message should cost one model request.
 - **Session reset behavior** — clearing browser cookies may reset the anonymous chat quota. This is an accepted tradeoff for a no-login public visitor model.
@@ -117,7 +121,7 @@ Where this phase differs from an earlier one, this phase wins.
 
 ## Non-Goals
 
-- This site will not showcase personal projects — that is the role of the separate portfolio site. A later stage may let the chat answer from the portfolio and guide visitors to it; this stays a non-goal until that stage is decided (see DECISIONS.md OPEN-02).
+- This site will not showcase personal projects — that is the role of the separate portfolio site. The chat may answer questions about them and take the visitor there (Phase 9).
 - This site will not support multiple authors or any collaborative editing workflow.
 - This site will not provide a native mobile app or PWA offline mode.
-- The chat will not answer questions outside the scope of published notes, and will not be tuned to act as a general-purpose assistant.
+- The chat will not answer questions outside the published notes and the portfolio's published content, and will not be tuned to act as a general-purpose assistant.

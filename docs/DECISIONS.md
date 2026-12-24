@@ -16,17 +16,21 @@ Tracks open questions and resolved design decisions for Glass Atlas.
 
 ---
 
-### OPEN-02 — Does the site stay "not a portfolio" once the chat knows the portfolio?
-
-**Raised:** 2026-12-22
-**Question:** Later stages let the chat answer from the author's resume and portfolio site, then hand visitors over to it with the conversation kept. RESOLVED-03 says Glass Atlas is a blog, not a portfolio. How should that framing change, what may the chat say about projects and work history, and how does a conversation move between two sites?
-**Why deferred:** Phase 8 has to land first, since the handoff builds on saved conversations and the new chat pane.
-**Resolution criteria:** The author approves a documentation proposal for the portfolio stages. Until then RESOLVED-03 stands and the chat answers from published notes only.
-**Affects:** docs/PRD.md, docs/ARCHITECTURE.md, `src/lib/server/personality.ts`, the portfolio repository
-
----
-
 ## Resolved Decisions
+
+### RESOLVED-37 — The Chat Knows the Portfolio, and Runs Its Guide
+
+**Resolved:** 2026-12-24 (was OPEN-02)
+**Decision:** Glass Atlas stays a blog. Its chat may also answer questions about the author's work and resume, from a content file that the portfolio publishes, and then offers to continue on adenguo.com with the conversation kept. The same server answers for the assistant on adenguo.com through a separate API, [GUIDE_API.md](GUIDE_API.md).
+
+- Notes stay the source for what the author thinks. The content file is the source for what the author has built and where they have worked. An answer never mixes in general knowledge.
+- Project pages, project lists and a resume page still don't belong on this site.
+- A conversation moves by a one-time code in the link, and is copied rather than shared.
+- Both sites share the limit of 50 messages a day once a conversation has been handed over.
+
+**Why:** Visitors ask the chat about the author's work, and the portfolio is the better place to show it. One backend means one model key and one limit. A code in the link works in Safari, which blocks cookies between two sites.
+**Alternatives rejected:** A second chat backend in the portfolio; a cookie shared by both sites; the conversation itself in the address; searching the content file with embeddings, which would add a request to every question for a file that is small enough to choose from directly.
+**Affects:** docs/GUIDE_API.md, docs/PRD.md, docs/ARCHITECTURE.md, docs/ENV_VARS.md, `src/routes/api/guide/**`, `src/routes/api/chat/**`, `src/lib/server/personality.ts`, the portfolio repository. Amends RESOLVED-03 for the chat only.
 
 ### RESOLVED-36 — Nemotron 3.5 Super Answers When Ultra Can't
 

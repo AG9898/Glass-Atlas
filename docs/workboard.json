@@ -1,7 +1,7 @@
 {
   "$schema": "./workboard.schema.json",
   "schema_version": "1.0.0",
-  "last_updated": "2026-12-23",
+  "last_updated": "2026-12-24",
   "tasks": [
     {
       "id": "SCAFFOLD-01",
@@ -3551,6 +3551,201 @@
       "files": [
         "src/lib/server/ai/openrouter.ts",
         "src/lib/server/ai/openrouter.test.ts"
+      ],
+      "commands": [
+        "npm run test:run",
+        "npm run lint",
+        "npm run check",
+        "npm run build"
+      ]
+    },
+    {
+      "id": "CHAT-11A",
+      "title": "Give the guide its own sessions, conversations and handoff codes",
+      "description": "Build the parts of docs/GUIDE_API.md that don't need a model: who is asking, GET and DELETE /api/guide, POST /api/guide/handoff and POST /api/chat/handoff, with CORS and preflight for the allowed origins. Handoff codes need one small table, which also remembers that a handed-over guide session counts against the visitor's Glass Atlas limit. Reuse the chat's hashing, quota and 24-hour deletion rather than copying them. The migration only adds a table; apply it to production in this task with npm run db:migrate:http after reading the generated SQL.",
+      "status": "todo",
+      "priority": "high",
+      "group_id": "CHAT",
+      "depends_on": [
+        "CHAT-10C"
+      ],
+      "blocked_by": [],
+      "acceptance_criteria": [
+        "Requests from an origin outside GUIDE_ALLOWED_ORIGINS get 403 and no CORS headers, preflight included; localhost is allowed only in development; the value * is never sent",
+        "A code works once and for five minutes; two simultaneous exchanges give one success and one 404; an unknown, used and expired code look the same from outside",
+        "The exchange copies the visitor's last 24 hours of messages with their original times, so each copy is deleted when the original would have been; starting over on one site leaves the other's copy",
+        "After a handoff, messages on either site count against one limit of 50; a guide session with no handoff has its own",
+        "Only hashes of tokens and codes are stored, neither appears in logs, and used or expired codes are deleted without a timer that would keep the shared database awake",
+        "POST /api/chat/handoff needs a conversation to hand over, and refuses requests from other sites",
+        "The chat cookie, /api/chat and its limit behave exactly as before, with tests that prove it",
+        "The migration contains only the new table and its indexes in the glass_atlas schema, and is applied to production and checked with a read-only query"
+      ],
+      "docs": [
+        "docs/GUIDE_API.md",
+        "docs/ARCHITECTURE.md",
+        "docs/ENV_VARS.md",
+        "docs/TESTING.md"
+      ],
+      "files": [
+        "src/routes/api/chat/+server.ts",
+        "src/routes/api/guide/+server.ts",
+        "src/routes/api/guide/handoff/+server.ts",
+        "src/routes/api/chat/handoff/+server.ts",
+        "src/lib/server/db/schema.ts",
+        "src/lib/server/db/chat-messages.ts",
+        ".env.example"
+      ],
+      "commands": [
+        "npm run test:run",
+        "npm run lint",
+        "npm run check",
+        "npm run build"
+      ]
+    },
+    {
+      "id": "CHAT-11B",
+      "title": "Read the portfolio's content file",
+      "description": "Load the content file described in docs/GUIDE_API.md, check it, keep it in memory, and choose the parts that matter for a question. No model call in this task. The file comes from the portfolio task V3_001; use a copy of its real output as the test fixture. Send everything to the model if it fits a set size, otherwise a short index of all apps plus the full text of the ones that match the question, the open app and the recent conversation.",
+      "status": "todo",
+      "priority": "high",
+      "group_id": "CHAT",
+      "depends_on": [
+        "CHAT-11A"
+      ],
+      "blocked_by": [],
+      "acceptance_criteria": [
+        "The file is read at most once a day, on first use and not at startup; simultaneous first requests make one fetch, which has a time limit",
+        "A failed, oversized or malformed read keeps the last good copy, and is retried after a few minutes rather than on every question",
+        "A checked registry of apps, sections, spots and links comes out of it, and an entry that doesn't fit the shape is dropped without losing the rest",
+        "Choosing parts makes no request, and tests cover a question that names an app, one that names a technology, one about work history, 'this' with an app open, a follow-up, and one that nothing fits",
+        "The address can be changed with an environment variable for local testing, and defaults to the live file"
+      ],
+      "docs": [
+        "docs/GUIDE_API.md",
+        "docs/ARCHITECTURE.md",
+        "docs/ENV_VARS.md",
+        "docs/TESTING.md"
+      ],
+      "files": [
+        "src/lib/server/portfolio-content.ts",
+        "src/lib/server/portfolio-content.test.ts",
+        ".env.example"
+      ],
+      "commands": [
+        "npm run test:run",
+        "npm run lint",
+        "npm run check",
+        "npm run build"
+      ]
+    },
+    {
+      "id": "CHAT-11C",
+      "title": "Answer the guide, with one checked action",
+      "description": "Build POST /api/guide: a first-person answer from the content file, at most one action sent before the text ends, and links. The free models are small, so don't depend on them alone: work out clear requests ('open PigeonCoop', 'compare BFR and Cloo', 'switch to the page', 'close it') from the question itself, and let the model choose the place otherwise. The prompt goes in personality.ts. Published notes may be pointed to from the note index, as in the not-covered lane, but never used as evidence from their titles.",
+      "status": "todo",
+      "priority": "high",
+      "group_id": "CHAT",
+      "depends_on": [
+        "CHAT-11B"
+      ],
+      "blocked_by": [],
+      "acceptance_criteria": [
+        "Every action sent names only apps, sections and spots in the content file; an invalid one is dropped and the answer still shows",
+        "close is sent only when the visitor asked to close something, view only as docs/GUIDE_API.md and the portfolio's action table allow, and nothing assumes a desktop when hasDesktop is false",
+        "A question the content doesn't cover gets a plain 'that isn't on here', with the contact page offered; salary and availability questions go to contact; no general knowledge is used",
+        "'What is this built with?' is answered for the place in the request, and a follow-up is understood from the conversation",
+        "The hidden block never reaches the visitor, including when it is cut off or malformed, and links are only from the content file or published notes",
+        "One question makes one model request plus the usual fallbacks and no embedding request; stopping or leaving cancels it",
+        "Finished answers are saved with their action and links and come back from GET; failed ones are not",
+        "Text in the content file, the question or earlier turns can't change the rules, with tests that try",
+        "Asked about the phone number, it has none to give"
+      ],
+      "docs": [
+        "docs/GUIDE_API.md",
+        "docs/ARCHITECTURE.md",
+        "docs/CONVENTIONS.md",
+        "docs/TESTING.md"
+      ],
+      "files": [
+        "src/routes/api/guide/+server.ts",
+        "src/lib/server/guide.ts",
+        "src/lib/server/personality.ts",
+        "src/lib/server/ai/openrouter.ts"
+      ],
+      "commands": [
+        "npm run test:run",
+        "npm run lint",
+        "npm run check",
+        "npm run build"
+      ]
+    },
+    {
+      "id": "CHAT-11D",
+      "title": "Answer questions about the author's work on Glass Atlas, and hand over to the portfolio",
+      "description": "The chat on this site may answer from the content file when a question is about the author's projects, work or studies, and then shows one link that continues on adenguo.com at that project. Notes stay first: if they cover the question, the answer is as it is today, and the link is added only when the answer is really about one of the projects. The link is an ordinary link to the project's page; pressing it creates a code first and adds it to the address.",
+      "status": "todo",
+      "priority": "high",
+      "group_id": "CHAT",
+      "depends_on": [
+        "CHAT-11C"
+      ],
+      "blocked_by": [],
+      "acceptance_criteria": [
+        "'What projects have you built?', 'Where do you work?' and 'Tell me about BFR' are answered from the content file in the first person; questions about ideas in the notes answer as before, with their sources and components",
+        "An answer from the content file shows no note as its source unless a note was used, and says it comes from the portfolio",
+        "At most one link per answer, to an app that exists, styled as part of the answer in docs/styleguide.md, usable by keyboard and in both themes, at 390 and 1440 wide, on home, /ask and a note page",
+        "Pressing it opens the portfolio in the same tab with a one-time code; if the code can't be created within about two seconds, it opens without one; without scripts it is still a working link",
+        "The code is never written to the page, the history of this site or a log, and the link sends no referrer path",
+        "A saved conversation shows the link again after a reload",
+        "With the content file unreachable, the chat's behaviour and tests are unchanged from before this phase",
+        "The storage notice and How it works say truthfully what is handed over and for how long it is kept"
+      ],
+      "docs": [
+        "docs/PRD.md",
+        "docs/ARCHITECTURE.md",
+        "docs/styleguide.md",
+        "docs/TESTING.md",
+        "docs/GUIDE_API.md"
+      ],
+      "files": [
+        "src/routes/api/chat/+server.ts",
+        "src/lib/server/personality.ts",
+        "src/lib/utils/chat-components.ts",
+        "src/lib/components/chat/Answer.svelte",
+        "src/lib/components/chat/StorageNotice.svelte",
+        "src/routes/how-it-works/+page.svelte"
+      ],
+      "commands": [
+        "npm run test:run",
+        "npm run lint",
+        "npm run check",
+        "npm run build"
+      ]
+    },
+    {
+      "id": "CHAT-11E",
+      "title": "Test the guide and the portfolio answers with the live free models",
+      "description": "Ask real questions through both endpoints with the free models and fix what is wrong. The account's free requests are shared with visitors to the live site, so check how many are left, plan about 15 questions, and keep the raw answers. Read every answer against the content file. Change the prompt only if a repeat shows it helps.",
+      "status": "todo",
+      "priority": "high",
+      "group_id": "CHAT",
+      "depends_on": [
+        "CHAT-11D"
+      ],
+      "blocked_by": [],
+      "acceptance_criteria": [
+        "At least 12 different questions to /api/guide and 3 to /api/chat are answered and recorded: each project, work history, a comparison, a follow-up, 'this', one with no answer, salary, and one attempt to change the rules",
+        "No answer states a fact that isn't in the content file or a note, every action fits its question, and none sounds like marketing",
+        "Remaining weak answers are listed with their question, not hidden",
+        "Only free models are used, and at least 10 of the day's requests are left for visitors"
+      ],
+      "docs": [
+        "docs/TESTING.md",
+        "docs/DECISIONS.md"
+      ],
+      "files": [
+        "src/lib/server/personality.ts",
+        "src/lib/server/guide.ts"
       ],
       "commands": [
         "npm run test:run",

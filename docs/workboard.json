@@ -3857,6 +3857,46 @@
         "npm run check",
         "npm run build"
       ]
+    },
+    {
+      "id": "CHAT-12C",
+      "title": "Recognise the guide's desktop requests",
+      "description": "On the portfolio, a visitor can ask to close several or all windows, minimise, maximise, tidy up, or change to light or dark. The portfolio carries these out (its task V3_006). Recognise the requests and send the actions, without the model. The plan and exact shapes are in _work/guide/desktop-actions.md. The portfolio is released first.",
+      "status": "todo",
+      "priority": "high",
+      "group_id": "CHAT",
+      "depends_on": [
+        "CHAT-12B"
+      ],
+      "blocked_by": [],
+      "acceptance_criteria": [
+        "Each request in the plan's table, in ordinary wordings and both spellings (minimise, minimize), sends exactly the planned action and no text or links, and makes no model request.",
+        "Only a message that is that request and nothing else counts. Every pattern has a paired test for something it must not catch, such as \"how do you close a deal?\", \"tidy code\", \"does BFR have a dark mode?\" and \"minimise costs\".",
+        "Several apps can be named in one request. \"It\" and \"this\" keep the meaning they have for closing one window.",
+        "In the page view and on a phone, a window request gets one honest sentence and no action. Light and dark work everywhere.",
+        "\"Open the live Glass Atlas\" and \"show me the real Waypoint\" send the open actions named in the plan, when the content file lists those places.",
+        "The model can't send any of these actions, whatever it writes.",
+        "The saved conversation gives the model a true, short account of what was asked, and a reload on the portfolio shows no stray text.",
+        "\"Where can I see your code?\" on Glass Atlas is answered from the portfolio at every search confidence, with a paired test for questions about code in the notes.",
+        "docs/GUIDE_API.md describes the actions, the rule that they come without text, and what an older portfolio does with them."
+      ],
+      "docs": [
+        "docs/GUIDE_API.md",
+        "docs/ARCHITECTURE.md",
+        "docs/CONVENTIONS.md"
+      ],
+      "files": [
+        "src/lib/server/guide-actions.ts",
+        "src/lib/server/guide.ts",
+        "src/routes/api/guide/+server.ts",
+        "src/lib/server/chat-portfolio.ts"
+      ],
+      "commands": [
+        "npm run test:run",
+        "npm run lint",
+        "npm run check",
+        "npm run build"
+      ]
     }
   ]
 }

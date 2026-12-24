@@ -156,6 +156,9 @@ export const GUIDE_REMINDER = `Now answer that question. First the line <<<{"cov
 - Two to four short sentences, in the first person, saying only what the portfolio text above says.
 - Not in the text: "covered":false, "open":null, and an answer that starts with "That isn't on here."`;
 
+/** Comes before GUIDE_REMINDER when a question asks how something is made. Without it, answers were lists of names, and one put BFR's database on the wrong host. */
+export const HOW_IT_IS_MADE = `This question is about how something is made. Say what the main parts do and what each one uses, the way the text does, instead of listing names. Never say that one part runs on another, or belongs to it, unless the text says so.`;
+
 /**
  * The chat's own answers about the author's work, from the same content file as the guide's. Used
  * instead of SYSTEM_PROMPT, whose rules are all about notes. There is no block and no link: the site

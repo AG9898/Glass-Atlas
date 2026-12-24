@@ -47,7 +47,7 @@ The server is a persistent Bun process. In-memory state survives between request
 - `guide-session.ts` — who may call `/api/guide` and who is asking: `forGuide()` wraps every guide route with the origin check and its CORS headers, `answerPreflight` is their `OPTIONS`, `readGuideSessionHash()` reads the `Authorization` header, and `consumeGuideMessage()` counts a message against the right limit
 - `guide.ts` — what the guide says without a model, and the messages for the model; `guide-actions.ts` — reads commands, and decides or checks the one action and the links; `guide-block.ts` — hides and reads the line the model writes first (see [How the guide answers](#how-the-guide-answers))
 - `portfolio-content.ts` — `getPortfolioContent()`, the checked content file of adenguo.com, or null without a good copy; `hasPlace()`, whether an app, section and spot exist (see [What the guide answers from](#what-the-guide-answers-from))
-- `portfolio-choice.ts` — `choosePortfolioText()`, the parts of that file that a question needs, ready for a prompt; `findNamedApps()`, the apps a text names
+- `portfolio-choice.ts` — `choosePortfolioText()`, the parts of that file that a question needs, ready for a prompt; `findNamedApps()` and `findNamedOrganisation()`, the apps and the employers, universities or labs a text names
 - `chat-portfolio.ts` — the chat's questions about the author's work: `findPortfolioUse()` decides whether the portfolio answers, `buildPortfolioMessages()` is the request, `linkToPortfolio()` the link (see [Questions about the author's work](#questions-about-the-authors-work))
 - `answer-stream.ts` — how an answer gets to the visitor, for the chat and the guide: `startReply()` gives `askModel()` and `send()`, which share whether the visitor is still there and whether the answer broke off; the event order, saving, and `checkAnswerLinks()`
 - `small-talk.ts` — `detectSocialIntent()`, messages that are only small talk. Each site has its own replies
@@ -208,11 +208,13 @@ Notes say what the author thinks. What they built, where they work and how to re
 |---|---|
 | Is about what I wrote, or about the open note | Notes |
 | Names a project ("Tell me about BFR") | The notes, if every named project is in a found note's title or takeaway or at least twice in its text. Otherwise the portfolio. For what a project is built with, only a high-confidence match keeps it with the notes |
+| Names an employer, a university or a lab from the content file ("What did you build at Canada West Land?") | The portfolio, unless a found note is about it, by the same measure |
 | Goes on about an answer from the portfolio ("What is it built with?") | The portfolio, unless it has a subject of its own that the notes cover |
 | Is only about work, studies, projects as a set, skills, contact, pay or availability | The portfolio, whatever the search found |
 | Is about one of those and something else ("Do you know Rust?") | The notes with high confidence. With borderline confidence too, unless the portfolio has all of those words and the found notes none. Otherwise the portfolio |
 | Anything else | As before |
 
+- **The names of employers, universities and labs** come from the lines of the file: dated entries in the resume, and headings such as "UBC Department of Psychology". `findNamedOrganisation()` needs the full name. One of a single word also needs its capital, or "at", "for" or "from" before it.
 - **The request** has `PORTFOLIO_PROMPT`, the earlier turns, and `choosePortfolioText()` with the quoted question. No notes. Any link the model writes is taken out.
 - **The answer** has no `sources`, records no citation, and has `portfolio: { label, url, isSource: true }` in its extras, which are saved with it. An answer from notes gets the link too, with `isSource: false`, when the question names a project and the answer does as well.
 - **The content file** is read while the search runs, for questions that get that far. A question for the notes uses the copy in memory or none. Only a question the notes may not answer waits, 1.5 seconds at most. Without a copy, or with a `site` other than `https://adenguo.com` (or localhost in development), everything works as if there were no portfolio.
@@ -370,7 +372,7 @@ The portfolio publishes its content as one file, described in [GUIDE_API.md](GUI
 2. **Small talk** gets a fixed reply. Asked who answers, it says that it is an AI.
 3. **A plain command** is done without a model: open one place or two, switch view, close a window. It is one only if nothing is left after the verb, the names and filler words, so "close BFR and tell me about Cloo" goes to the model.
 4. **A clear question** has its action decided in code, and sent before the model is asked: a comparison of two apps, or how to reach the author, which includes pay and availability.
-5. **The model** answers from `choosePortfolioText()`, the last turns and the place on screen, with `GUIDE_PROMPT` and `GUIDE_REMINDER`. There is no search, so no embedding request. When the question isn't about an app, it also gets the titles of up to 50 published notes, only to offer them as links.
+5. **The model** answers from `choosePortfolioText()`, the last turns and the place on screen, with `GUIDE_PROMPT` and `GUIDE_REMINDER`, and `HOW_IT_IS_MADE` when it asks what something is built with. There is no search, so no embedding request. When the question isn't about an app, it also gets the titles of up to 50 published notes, only to offer them as links.
 
 **The first line.** Before its answer the model writes `<<<{"covered":true,"open":"bfr/scaling","links":["bfr-site"]}>>>`, or `"compare"` with two places in place of `"open"`. It comes first, unlike the chat's block, because the site should open something while the answer is still being read. `guide-block.ts` hides it from the visitor:
 
@@ -380,7 +382,7 @@ The portfolio publishes its content as one file, described in [GUIDE_API.md](GUI
 
 **The action.** Every place the model names is looked up in the content file. An unknown app or section drops the action, and an unknown spot is left out. When the line is missing, or its action was dropped, the best section opens if the question is about exactly one app. `"covered":false` opens nothing, and neither does "don't open anything".
 
-**The links** are ids from the content file's list, or published notes. The model never sees an address, and the text itself goes through `createLinkCheck([])`, which leaves no link in it. An answer that says something isn't on here gets the email address as well.
+**The links** are ids from the content file's list, or published notes. The model never sees an address. The text itself goes through `createIdCheck()`, which writes an address or title where the model put an id, and `createLinkCheck([])`, which leaves no link in it. An answer that says something isn't on here gets the email address as well.
 
 **What can't be changed by text.** The rules are in the system message and at the very end. The visitor's words are quoted. Content, titles, earlier turns and the question can still persuade a small model to write something odd, but the only things it can cause are a valid place being opened and a listed link.
 

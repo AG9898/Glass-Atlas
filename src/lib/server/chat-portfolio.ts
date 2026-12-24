@@ -12,6 +12,7 @@ import {
   choosePortfolioText,
   findAuthorTopic,
   findNamedApps,
+  findNamedOrganisation,
   GENERAL_APPS,
   normalize,
 } from './portfolio-choice';
@@ -86,6 +87,12 @@ export function chooseSource(
     // Notes that only touch on the question rarely say what a project is made of. The portfolio does.
     const doNotesAnswer = doNotesKnow && (tier === 'high' || (tier !== null && !asksHowItIsMade(message)));
     return give(named[0].id, !doNotesAnswer);
+  }
+
+  const organisation = findNamedOrganisation(content, message);
+  if (organisation) {
+    const doNotesKnow = notes.some((note) => isAbout(note, { label: organisation.name, names: [] }));
+    return tier !== null && doNotesKnow ? null : give(organisation.app);
   }
 
   if (continuesPortfolioAnswer(message, found)) {
@@ -231,7 +238,10 @@ function findNamedProjects(content: PortfolioContent, message: string): Portfoli
 }
 
 /** More than a passing mention or a link: in the title or takeaway, or at least twice in the text. */
-function isAbout({ title, takeaway, body }: PublishedNoteText, { label, names }: PortfolioApp): boolean {
+function isAbout(
+  { title, takeaway, body }: PublishedNoteText,
+  { label, names }: Pick<PortfolioApp, 'label' | 'names'>,
+): boolean {
   const own = [label, ...names].map((name) => normalize(name));
   const count = (text: string) => Math.max(...own.map((name) => normalize(text).split(name).length - 1));
   const prose = body.replace(/^```[\s\S]*?^```/gm, ' ').replace(/https?:\/\/[^\s)]+/g, ' ');

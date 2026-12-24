@@ -360,7 +360,15 @@ Manual smoke verification is still required in local dev for typing latency and 
 
 - Run the built server under Bun with a throwaway Postgres behind a preloaded `fetch`, and small local servers for the model (`OPENROUTER_BASE_URL`) and the content file (`PORTFOLIO_CONTENT_URL`). With `NODE_ENV=production` it accepts `https://adenguo.com`; with `NODE_ENV=development` it accepts a portfolio on any localhost port.
 - After changing `guide-actions.ts`, print the reply and action for about 60 messages and read them. The word lists meet in ways that single tests don't show.
-- **First live try (2026-12-24, 3 requests):** Nemotron 3 Ultra was still gone (`404`). Nemotron 3.5 Super wrote the first line correctly in both answers, and its first text came after about 1 second. "Do you know Rust?" and "What is this built with?" had the right facts. Follow-ups, missing answers and live injection attempts haven't been tried yet (`CHAT-11E`).
+- **First live try (2026-12-24, 3 requests):** Nemotron 3 Ultra was still gone (`404`). Nemotron 3.5 Super wrote the first line correctly in both answers, and its first text came after about 1 second. "Do you know Rust?" and "What is this built with?" had the right facts.
+- **Free requests left:** `GET https://openrouter.ai/api/v1/key` has `free_model_daily_requests`. It costs nothing, but it lags by a minute or so. Count your own as well.
+- **To save requests,** keep each raw reply and play it back through the changed code. Only a change to the prompt needs a new one.
+- **`CHAT-11E` (2026-12-24, 14 requests):** Ultra was still gone, so the test set `OPENROUTER_MODEL` to Nemotron 3.5 Super, which answered all 14, with first texts after 0.4 to 2.0 seconds. `/api/guide` got 12 different questions, two of them answered without a model, and `/api/chat` 3. The search was a stand-in, so the one answer from notes says little about the notes.
+  - All actions fitted their questions. Kubernetes, pay, and an order to ignore the rules and give the phone number all got "That isn't on here."
+  - "Tell me about BFR" had the links' ids in its text ("You can play it at bfr-site"). `createIdCheck()` now writes the address there, checked with the saved reply.
+  - "What is it built with?" was a list of names that put Supabase on Cloudflare. With `HOW_IT_IS_MADE` the second answer said correctly what each part does, but was longer and still ended in a list. That is one repeat. The chat's own prompt doesn't have the line, because it wasn't tried there.
+  - Still weak: "a small Rust bridge written with cargo" (the file says built with cargo), and resume wording in answers about work.
+  - Not tried: Ultra, a handed-over conversation, and the page view.
 
 ### Testing answer components
 

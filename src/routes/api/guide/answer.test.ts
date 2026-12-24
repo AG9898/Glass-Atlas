@@ -29,7 +29,7 @@ import {
   type SavedChatMessage,
 } from '$lib/server/db/chat-messages';
 import { consumeChatRateLimit, listPublishedNoteCatalog } from '$lib/server/db/notes';
-import { GUIDE_PROMPT, GUIDE_REMINDER } from '$lib/server/personality';
+import { GUIDE_PROMPT, GUIDE_REMINDER, HOW_IT_IS_MADE } from '$lib/server/personality';
 import example from '$lib/server/portfolio-content-example.json';
 
 const PORTFOLIO = 'https://adenguo.com';
@@ -153,6 +153,23 @@ describe('the stream', () => {
     expect(await ask('Do you know Rust?')).toEqual(['Yes.', '[DONE]']);
   });
 
+  it('shows addresses and titles where the model wrote ids, however the text is split', async () => {
+    model = writes(
+      `${line({ covered: true, open: 'bfr/overview', links: ['bfr-site'] })}Play it at bfr-site, or [on Discord](bfr-discord). ` +
+        'My GitHub has cloo-github. See note/a-note, not my-bfr-site.',
+    );
+    const [, text] = await ask('Do you have any notes on games?');
+    expect(text).toBe(
+      'Play it at rebornbf.com, or on Discord. My GitHub has github.com/AG9898/cloo. See "What Agents Need", not my-bfr-site.',
+    );
+  });
+
+  it('lets no title bring a link into the text', async () => {
+    vi.mocked(listPublishedNoteCatalog).mockResolvedValue([{ ...NOTE, title: 'On [Links](https://evil.example)' }]);
+    model = writes(`${line({ covered: true, open: null, links: [] })}See note/a-note.`);
+    expect(await ask('Do you have any notes on games?')).toEqual(['See "On Links".', '[DONE]']);
+  });
+
   it('makes one request to the model and none for an embedding', async () => {
     await ask('Do you know Rust?');
     expect(asked).toHaveLength(1);
@@ -226,7 +243,7 @@ describe('what the model is told', () => {
     const text = lastMessage();
     expect(text).toContain('[waypoint/stack] Waypoint, How it\'s built.');
     expect(text).toContain('On screen: the Waypoint, Overview window [waypoint/overview].');
-    expect(text.endsWith(`User question: "What is this built with?"\n\n${GUIDE_REMINDER}`)).toBe(true);
+    expect(text.endsWith(`User question: "What is this built with?"\n\n${HOW_IT_IS_MADE}\n\n${GUIDE_REMINDER}`)).toBe(true);
     expect(listPublishedNoteCatalog).not.toHaveBeenCalled();
   });
 
@@ -244,6 +261,11 @@ describe('what the model is told', () => {
       { role: 'assistant', content: 'A terminal, see my note.' },
     ]);
     expect(lastMessage()).toContain('[cloo/stack]');
+  });
+
+  it('hears about how things are made only when that is the question', async () => {
+    await ask('Tell me about Waypoint');
+    expect(lastMessage()).not.toContain(HOW_IT_IS_MADE);
   });
 
   it('knows nothing of windows where there are none', async () => {

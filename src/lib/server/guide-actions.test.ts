@@ -5,6 +5,7 @@ vi.mock('$env/dynamic/private', () => ({ env: {} }));
 import {
   chooseAction,
   chooseLinks,
+  createIdCheck,
   decideAction,
   listLinks,
   readCommand,
@@ -187,6 +188,11 @@ describe('links', () => {
     expect(pick(null, "That isn't on here. Email me.")).toEqual([email]);
     expect(pick(null, 'That isn’t on here.')).toEqual([email]);
     expect(pick(null, '', { type: 'open', app: 'contact', section: 'paths' })).toContainEqual(email);
+  });
+
+  it('leave ordinary words that are also ids alone', () => {
+    const check = createIdCheck(content, notes);
+    expect(check('Send me an email', false) + check(' or see github.', true)).toBe('Send me an email or see github.');
   });
 
   it('are listed for the model without an address', () => {

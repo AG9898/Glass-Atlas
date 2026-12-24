@@ -278,6 +278,53 @@ function findName(words: string, name: string): number {
   );
 }
 
+/** "Dec 2025 - Present: GIS Technologist, Canada West Land, Calgary, AB.", as in the resume. */
+const DATED_ENTRY = /^(?:\p{L}{3,9} )?\d{4} [-–] (?:(?:\p{L}{3,9} )?\d{4}|Present): (.+)$/u;
+const CITY_AND_PROVINCE = /, [^,]+, [A-Z]{2}$/;
+/** "Yonsei University Department of Psychology, Seoul: Runs the misokinesia study." */
+const ORGANISATION_HEADING =
+  /^([^:,.]*\b(?:[Uu]niversity|[Cc]ollege|[Ii]nstitute|[Dd]epartment|[Ll]ab|[Ll]aboratory)\b[^:,.]*)[^:.]*: /;
+/** So that a heading such as "The lab" isn't one. */
+const TWO_CAPITALS = /^\p{Lu}.* \p{Lu}/u;
+
+type Organisation = { name: string; app: string };
+
+/** Where the author worked, studied or built something, as the content file's own lines name them. */
+function listOrganisations({ apps }: Pick<PortfolioContent, 'apps'>): Organisation[] {
+  return apps.flatMap(({ id, sections }) =>
+    sections
+      .flatMap(({ text }) => text.split('\n'))
+      .flatMap((line) => readEmployerOrSchool(line) ?? readHeading(line) ?? [])
+      .map((name) => ({ name, app: id })),
+  );
+}
+
+function readEmployerOrSchool(line: string): string | null {
+  const entry = DATED_ENTRY.exec(line)?.[1].replace(/\.$/, '').replace(CITY_AND_PROVINCE, '') ?? '';
+  const [, ...afterTitle] = entry.split(', ');
+  return afterTitle.pop() ?? null;
+}
+
+function readHeading(line: string): string | null {
+  const heading = ORGANISATION_HEADING.exec(line)?.[1].replace(/ \([^)]*\)/g, '').replace(/ [Ll]ab(oratory)?$/, '');
+  return heading && TWO_CAPITALS.test(heading) ? heading : null;
+}
+
+/**
+ * The first employer, university or lab in the content file that a question names, with the app that
+ * says so. Only a full name counts. One of a single word can be an ordinary word too, so it has to be
+ * written with its capital, or stand after "at", "for" or "from".
+ */
+export function findNamedOrganisation(content: Pick<PortfolioContent, 'apps'>, question: string): Organisation | null {
+  const words = normalize(question);
+  const isNamed = ({ name }: Organisation) => {
+    const own = normalize(name);
+    if (!own.trim() || !words.includes(own)) return false;
+    return own.trim().includes(' ') || question.includes(name) || new RegExp(` (at|for|from)${own}`).test(words);
+  };
+  return listOrganisations(content).find(isNamed) ?? null;
+}
+
 function findSubjects(
   content: PortfolioContent,
   { question, named, place, previous }: Required<Question> & { named: string[] },

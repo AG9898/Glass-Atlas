@@ -19,6 +19,7 @@ import {
 import {
   chooseAction,
   chooseLinks,
+  createIdCheck,
   decideAction,
   readCommand,
   type GuideExtras,
@@ -135,15 +136,17 @@ export const POST: RequestHandler = forGuide(async ({ request, platform }) => {
   const notes = await loadNotes(choice);
   let action = decided;
   let block: ReturnType<typeof parseBlock> = null;
+  const checkLinks = createLinkCheck([]);
+  const checkIds = createIdCheck(content, notes);
   const answer = askModel(buildGuideMessages(content, question, { choice, exchanges, notes, action }), {
     isReadable: (soFar) => createLinkCheck([])(readGuideAnswer(soFar).text).trim() !== '',
-    // Links go out as buttons, so any in the text lose their address.
+    // Links go out as buttons, so any in the text lose their address. An id would mean nothing there.
     clean: (stream) =>
       checkAnswerLinks(
         hideGuideBlocks(stream, (raw) => {
           block = parseBlock(raw);
         }),
-        createLinkCheck([]),
+        (piece, isEnd) => checkLinks(checkIds(piece, isEnd), isEnd),
       ),
   }).then((text) => {
     if (!text || decided) return text;

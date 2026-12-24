@@ -34,9 +34,9 @@ const NOTES = [
 type Found = Parameters<typeof chooseSource>[2];
 
 /** Where a question goes: "notes", "bfr" for the portfolio, or "notes + bfr" for a possible link. */
-function lane(question: string, tier: Found['tier'], { exchanges = [], hasOpenNote = false }: Partial<Found> = {}) {
+function lane(question: string, tier: Found['tier'], { notes = NOTES, exchanges = [], hasOpenNote = false }: Partial<Found> = {}) {
   const previous = exchanges[exchanges.length - 1] ?? null;
-  const choice = chooseSource(content, question, { tier, notes: NOTES, exchanges, previous, hasOpenNote });
+  const choice = chooseSource(content, question, { tier, notes, exchanges, previous, hasOpenNote });
   if (!choice) return 'notes';
   return choice.isSource ? choice.app.id : `notes + ${choice.app.id}`;
 }
@@ -128,6 +128,36 @@ describe('a question that names a project', () => {
   it('asks the portfolio what it is built with, unless a note covers that well', () => {
     expect(everywhere('What is Glass Atlas built with?')).toEqual(['notes + glass-atlas', 'glass-atlas', 'glass-atlas']);
   });
+});
+
+describe('a question that names an employer, a university or a lab', () => {
+  it.each([
+    ['What did you build at Canada West Land?', 'cv'],
+    ['tell me about canada west land', 'cv'],
+    ['What did you learn at the University of Calgary?', 'cv'],
+    ['What did you do at gongcha?', 'cv'],
+    ['What is the Interhemispheric Transfer Time study?', 'weather'],
+  ])('%s goes to the page that names it, whatever the search found', (question, page) => {
+    expect(everywhere(question)).toEqual([page, page, page]);
+  });
+
+  it('also does so in a conversation about a project', () => {
+    const exchanges = [fromPortfolio('Tell me about BFR', 'bfr')];
+    expect(everywhere('And at Canada West Land?', { exchanges })).toEqual(['cv', 'cv', 'cv']);
+  });
+
+  it('stays with the notes that are about it, and with questions about what I wrote', () => {
+    const notes = [note('work', { title: 'A year at Canada West Land' })];
+    expect(everywhere('What did you build at Canada West Land?', { notes })).toEqual(['notes', 'notes', 'cv']);
+    expect(everywhere('Have you written about Canada West Land?')).toEqual(['notes', 'notes', 'notes']);
+  });
+
+  it.each(['Who owns the land in the west of Canada?', 'Is Calgary a good place to live?', 'Does every lab need an agent?'])(
+    '%s only has some of its words',
+    (question) => {
+      expect(everywhere(question)).toEqual(['notes', 'notes', 'notes']);
+    },
+  );
 });
 
 function fromPortfolio(question: string, path: string, answer = 'I built BFR on my own.'): Exchange {

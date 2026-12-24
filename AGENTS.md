@@ -615,3 +615,9 @@ The `chat_session` cookie is `SameSite=Lax`, so inside the portfolio's Glass Atl
 
 ### 2026-12-24 — A project's name in a note doesn't mean the note is about it
 Notes mention Cloo once in passing, and "weather" or "buddy" are ordinary words, so neither the search nor a name match alone can tell whether notes or the portfolio should answer. `chat-portfolio.ts` counts mentions in the found notes and lets the notes win in doubt. Print its choices before trusting a change to its word lists.
+
+### 2026-12-24 — Only the whole question list shows what a word rule catches
+Employers and schools are read from the content file's own lines (`findNamedOrganisation()`), not from a list in the code, so a new job needs no change here as long as the resume keeps its "dates: title, employer, city, province" lines. A name of one word can be an ordinary word, so it counts only with its capital or after "at", "for" or "from".
+
+### 2026-12-24 — A small model writes the ids it was given into its answer
+The guide's model wrote "You can play it at bfr-site", though the prompt gives ids for the first line only. `createIdCheck()` turns them into addresses. When a prompt gets a new kind of id, check what a reader sees if it ends up in the text.

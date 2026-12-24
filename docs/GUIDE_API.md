@@ -2,7 +2,7 @@
 
 The contract between Glass Atlas and the assistant on [adenguo.com](https://adenguo.com) (the "guide"). Glass Atlas answers; the portfolio shows the answer and acts on it. Why it is split this way: [DECISIONS.md](DECISIONS.md) RESOLVED-37. What the portfolio does with an action is in that repository's `docs/ARCHITECTURE.md`, "The Guide".
 
-Status: built on both sides, not live yet. What's left on Glass Atlas is `CHAT-11E`. A change to a shape here must reach both repositories.
+Status: built on both sides and tried with the live models, but not live yet. A change to a shape here must reach both repositories.
 
 ---
 

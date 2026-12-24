@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { choosePortfolioText, findNamedApps, MAX_CHOSEN_CHARACTERS } from './portfolio-choice';
+import { choosePortfolioText, findNamedApps, findNamedOrganisation, MAX_CHOSEN_CHARACTERS } from './portfolio-choice';
 import { checkContent } from './portfolio-content';
 import example from './portfolio-content-example.json';
 
@@ -171,6 +171,34 @@ describe('findNamedApps', () => {
     ['home', ['home']],
   ])('%s', (text, expected) => {
     expect(findNamedApps(content, text)).toEqual(expected);
+  });
+});
+
+describe('findNamedOrganisation', () => {
+  /** A file with only these lines, so that no name can be written in the code. */
+  const find = (question: string, ...lines: string[]) => {
+    const [app] = content.apps.filter(({ id }) => id === 'cv');
+    const sections = [{ ...app.sections[0], text: lines.join('\n') }];
+    return findNamedOrganisation({ apps: [{ ...app, sections }] }, question)?.name ?? null;
+  };
+
+  it('reads the names from dated entries and headings', () => {
+    expect(find('Were you at Northern Survey Co?', 'Jan 2024 - Mar 2025: Analyst, Northern Survey Co, Leduc, AB.')).toBe('Northern Survey Co');
+    expect(find('What did you study at Mount Royal?', '2019 – Present: Diploma, Design, Mount Royal, Calgary, AB.')).toBe('Mount Royal');
+    expect(find('What does Sleep and Memory do?', 'Sleep and Memory (SAM) lab: Uses it too.')).toBe('Sleep and Memory');
+  });
+
+  it('takes nothing from other lines', () => {
+    expect(find('The page is slow. Why?', 'The lab: Where it began.')).toBeNull();
+    expect(find('What Went live?', '2024 - 2025: Went live')).toBeNull();
+    expect(find('Do you know New Units?', '23 Oct 2026: Releases, New Units')).toBeNull();
+  });
+
+  it('knows a name of one word from an ordinary word', () => {
+    const line = '2024 - 2025: Developer, Square, Calgary, AB.';
+    expect(find('Did you like Square?', line)).toBe('Square');
+    expect(find('what did you build at square?', line)).toBe('Square');
+    expect(find('How do you draw a square?', line)).toBeNull();
   });
 });
 

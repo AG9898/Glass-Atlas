@@ -9,8 +9,8 @@ import {
   type GuideQuestion,
   type OfferedNote,
 } from './guide-actions';
-import { GUIDE_PROMPT, GUIDE_REMINDER } from './personality';
-import type { PortfolioChoice } from './portfolio-choice';
+import { GUIDE_PROMPT, GUIDE_REMINDER, HOW_IT_IS_MADE } from './personality';
+import { asksHowItIsMade, type PortfolioChoice } from './portfolio-choice';
 import { hasPlace, type PortfolioContent, type PortfolioPlace } from './portfolio-content';
 import { detectSocialIntent, normalizeMessage, type SocialIntent } from './small-talk';
 
@@ -109,6 +109,7 @@ export function buildGuideMessages(
     `On screen: ${describeScreen(content, question)}`,
     action && 'The site is already opening the right place for this question, so write "open":null.',
     `User question: ${JSON.stringify(question.message)}`,
+    asksHowItIsMade(question.message) && HOW_IT_IS_MADE,
     GUIDE_REMINDER,
   ];
   const earlier = exchanges.map((exchange) => ({ ...exchange, answer: stripWikiLinks(exchange.answer) }));

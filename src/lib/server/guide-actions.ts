@@ -259,6 +259,31 @@ export function listLinks(content: PortfolioContent, notes: readonly OfferedNote
   return [...links, ...titles].join('\n');
 }
 
+/**
+ * For the answer's text, in pieces as it arrives: a link's id that the model wrote there becomes its
+ * address, and a note's its title. "email" and "github" are ordinary words, so only ids with a "-" or "/" count.
+ */
+export function createIdCheck(
+  content: PortfolioContent,
+  notes: readonly OfferedNote[],
+): (piece: string, isEnd?: boolean) => string {
+  const shown = new Map([
+    ...content.links.map(({ id, url }) => [id, url.replace(/^(https:\/\/|mailto:)/, '').replace(/\/$|\?.*$/, '')] as const),
+    ...notes.map(({ slug, title }) => [`${NOTE_LINK}${slug}`, `"${oneLine(title)}"`] as const),
+  ].filter(([id]) => /[-/]/.test(id)));
+  let held = '';
+
+  return (piece, isEnd = false) => {
+    const text = held + piece;
+    // The last word may go on in the next piece.
+    const end = isEnd ? text.length : text.search(/[\w./-]*$/);
+    held = text.slice(end);
+    return text
+      .slice(0, end)
+      .replace(/[\w./-]*\w/g, (word) => shown.get(word) ?? word);
+  };
+}
+
 export function chooseLinks(
   content: PortfolioContent,
   notes: readonly OfferedNote[],

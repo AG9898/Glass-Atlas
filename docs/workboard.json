@@ -3727,7 +3727,7 @@
       "id": "CHAT-11E",
       "title": "Test the guide and the portfolio answers with the live free models",
       "description": "Ask real questions through both endpoints with the free models and fix what is wrong. The account's free requests are shared with visitors to the live site, so check how many are left, plan about 15 questions, and keep the raw answers. Read every answer against the content file. Change the prompt only if a repeat shows it helps.",
-      "status": "todo",
+      "status": "done",
       "priority": "high",
       "group_id": "CHAT",
       "depends_on": [

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { parseAnswer, type AnswerNode } from './chat-markdown';
+import { cutAnswer, readWords, type AnswerNode } from './answer-words';
+import { parseAnswer } from './chat-markdown';
 
 /** The tree as compact markup, so a test shows its whole result. */
 function show(nodes: AnswerNode[]): string {
@@ -77,6 +78,20 @@ describe('parseAnswer', () => {
     ['a `co', '<paragraph>a <inlineCode>co</></>'],
     ['a `', '<paragraph>a </>'],
     ['- one\n- **tw', '<list null><listItem><paragraph>one</></><listItem><paragraph><strong>tw</></></></>'],
+    ['**bold*', '<paragraph><strong>bold</></>'],
+    ['**a `co', '<paragraph><strong>a <inlineCode>co</></></>'],
+    ['an _aside', '<paragraph>an <emphasis>aside</></>'],
+    ['a snake_case', '<paragraph>a snake_case</>'],
+    ['~~old', '<paragraph><delete>old</></>'],
+    ['2 * 3', '<paragraph>2 * 3</>'],
+    ['One\n- **', '<paragraph>One</>'],
+    ['One\n\n##', '<paragraph>One</>'],
+    ['One\n\n1.', '<paragraph>One</>'],
+    ['One\n\n```js', '<paragraph>One</>'],
+    ['```\na\n``', '<code>a</>'],
+    ['One\n\n| a | b |', '<paragraph>One</>'],
+    ['One\n\n| a | b |\n|---|-', '<paragraph>One</>'],
+    ['| a |\n|---|\n| **b', '<table><tableRow><tableCell>a</></><tableRow><tableCell><strong>b</></></></>'],
     ['Done **well**.', '<paragraph>Done <strong>well</>.</>'],
     ['```js\na ** b', '<code>a ** b</>'],
   ])('shows %j as finished while it is being written', (answer, expected) => {
@@ -98,5 +113,38 @@ describe('parseAnswer', () => {
       const shown = letters(words(nodes));
       expect(letters(soFar.replace('[[docs|', '').replace('(https://example.com)', '').replace(/^\d\. ?/gm, '')).startsWith(shown), soFar).toBe(true);
     }
+  });
+
+  it('makes a rule of a line of dashes, not a heading of the words above it', () => {
+    expect(read('One\n---\nTwo')).toBe('<paragraph>One</><thematicBreak><paragraph>Two</>');
+  });
+
+  it('never shows a mark, or changes what it has shown, wherever an answer has got to', () => {
+    const answer = [
+      'It is **very *nice*** and _calm_, with `code_in it` and [[docs|The *Docs*]]. Then ~~not~~ 2 * 3.',
+      '## A heading with `code`',
+      '- One **bold**\n- *Two*\n  1. Nested\n  2. [[docs|Docs]]\n- Three',
+      'Straight after:\n1. First\n2) Other',
+      '| Name | **What** |\n|---|:--|\n| One | `two` |\n| [[docs|Docs]] | *three* |',
+      '```ts\nconst a = `b`; // **c**\n- d\n```',
+      '> A quote\n> goes on',
+      'Before a rule\n---\n***\n**The end.**',
+    ].join('\n\n');
+    const full = parseAnswer(answer);
+    const whole = readWords(full);
+    let before = '';
+    for (let end = 1; end <= answer.length; end += 1) {
+      const soFar = answer.slice(0, end);
+      if (/\[[^\]]*$|\[\[[^\]]*\]$/.test(soFar)) continue; // the server never sends half a link
+      const nodes = parseAnswer(soFar, true);
+      const words = readWords(nodes);
+      expect(whole.startsWith(words), soFar.slice(-40)).toBe(true);
+      expect(words.length, soFar.slice(-40)).toBeGreaterThanOrEqual(before.length);
+      // The same elements too, apart from the ones that go on.
+      const shape = (tree: AnswerNode[]) => show(cutAnswer(tree, before.length));
+      if (before) expect(shape(nodes), soFar.slice(-40)).toBe(shape(full));
+      before = words;
+    }
+    expect(before).toBe(whole);
   });
 });

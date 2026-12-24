@@ -253,6 +253,25 @@ describe('stopping', () => {
     expect(view(chat)[1]).toEqual(['And?', 'done', 'So.']);
   });
 
+  it('keeps the whole text next to how much was shown, and drops an answer of which nothing was', async () => {
+    void chat.ask('Why?');
+    await settle();
+    server.replies[0].send(text('They last long.'));
+    await settle();
+    chat.exchanges[0].shown = 4;
+    chat.stop();
+    expect(chat.exchanges[0]).toMatchObject({ text: 'They last long.', shown: 4 });
+
+    void chat.retry(chat.exchanges[0]);
+    await settle();
+    expect(chat.exchanges[0].shown).toBeUndefined();
+    server.replies[1].send(text('Th'));
+    await settle();
+    chat.exchanges[0].shown = 0;
+    chat.stop();
+    expect(chat.exchanges[0]).toMatchObject({ state: 'stopped', text: '', shown: undefined });
+  });
+
   it('happens by itself when there is another question, whose answer stays apart', async () => {
     void chat.ask('One?');
     await settle();

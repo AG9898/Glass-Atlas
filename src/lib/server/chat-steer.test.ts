@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('./db', () => ({ db: {} }));
 
 import { buildFixedSteer, buildNoteIndex, createLinkCheck } from './chat-steer';
-import { parseAnswer, type AnswerNode } from '$lib/utils/chat-markdown';
+import type { AnswerNode } from '$lib/utils/answer-words';
+import { parseAnswer } from '$lib/utils/chat-markdown';
 
 /** Where the links go that a visitor gets to see. */
 const linksIn = (nodes: AnswerNode[]): string[] =>

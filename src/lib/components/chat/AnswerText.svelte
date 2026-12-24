@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import type { AnswerNode } from '$lib/utils/chat-markdown';
+  import type { AnswerNode } from '$lib/utils/answer-words';
 
   const childrenOf = (node: AnswerNode | undefined): AnswerNode[] =>
     node && 'children' in node ? node.children : [];
@@ -8,26 +8,19 @@
 <script lang="ts">
   // An answer's text. The model writes it, so it is only ever shown as text in elements chosen here:
   // never as HTML, and with links to this site's own pages alone. See chat-markdown.ts.
-  import { answerParser, loadAnswerParser } from './answer-parser.svelte';
+  import { loadAnswerParser } from './answer-parser.svelte';
 
-  type Props = { text: string; isWriting?: boolean; small?: boolean };
+  type Props = {
+    /** From `readAnswer()`. */
+    nodes: AnswerNode[];
+    small?: boolean;
+    /** It came in while it was on screen, so its lines never break anew. */
+    isLive?: boolean;
+  };
 
-  let { text, isWriting = false, small = false }: Props = $props();
+  let { nodes, small = false, isLive = false }: Props = $props();
 
   $effect(() => void loadAnswerParser());
-
-  const nodes = $derived.by((): AnswerNode[] => {
-    try {
-      const parsed = answerParser()?.parseAnswer(text, isWriting);
-      if (parsed) return parsed;
-    } catch {
-      // Fall through to plain text.
-    }
-    return text
-      .replace(/\[\[(?:[^[\]|]*\|)?([^[\]]*)\]\]/g, '$1')
-      .split(/\n{2,}/)
-      .map((value) => ({ type: 'paragraph', children: [{ type: 'text', value }] }));
-  });
 </script>
 
 {#snippet show(nodes: AnswerNode[])}
@@ -46,7 +39,7 @@
 {#snippet table([head, ...rows]: AnswerNode[])}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div class="wide" tabindex="0" role="group" aria-label="Table">
-    <table>
+    <table style:--columns={childrenOf(head).length}>
       <thead>
         <tr>
           {#each childrenOf(head) as cell}<th scope="col">{@render show(childrenOf(cell))}</th>{/each}
@@ -63,7 +56,7 @@
   </div>
 {/snippet}
 
-<div class={['text', { small }]}>{@render show(nodes)}</div>
+<div class={['text', { small, isLive }]}>{@render show(nodes)}</div>
 
 <style>
   .text {
@@ -72,6 +65,10 @@
     line-height: 1.52;
     overflow-wrap: break-word;
     text-wrap: pretty;
+  }
+
+  .isLive {
+    text-wrap: wrap;
   }
 
   .small {
@@ -159,7 +156,10 @@
     overflow-x: auto;
   }
 
+  /* Columns of a set width, so that they don't move as rows arrive */
   .wide table {
+    width: max(100%, var(--columns) * 100px);
+    table-layout: fixed;
     border-collapse: collapse;
     font-size: 16px;
   }

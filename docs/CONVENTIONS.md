@@ -80,6 +80,8 @@ src/
       chat-stream.ts      — reads the chat's events in the browser
       timeline.ts         — where a timeline puts its dates (client-safe)
       chat-markdown.ts    — an answer's Markdown as a tree, for AnswerText.svelte
+      answer-words.ts     — the words of that tree, and the tree cut to some of them
+      answer-pacing.ts    — how much of an arriving answer to show, frame by frame
       note-connections.ts — findNoteConnections: linking words, sentence and section (client-safe)
       markdown-preview.ts — renderPreview / renderPreviewSync (client-safe preview transform)
   routes/

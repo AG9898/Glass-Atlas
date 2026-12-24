@@ -13,7 +13,7 @@ Related: [MOTION.md](MOTION.md) (motion), [bits-ui.md](bits-ui.md) (interactive 
 ## 1) The Idea
 
 - **One material.** A note is a flat, rectangular pane of tinted glass. The tint is its topic. Nothing else on the site is tinted this way, except the logo and the introduction on home, which has the logo's colours.
-- **Overlap means a link.** Two panes overlap only when one note links to the other, and the overlap carries the linking words. Notes that don't link never touch. Never overlap panes for decoration. Compare in the chat (section 4.4) and the introduction on home (section 5) are the only exceptions.
+- **Overlap means a link.** Two panes overlap only when one note links to the other, and the overlap carries the linking words. Notes that don't link never touch. Never overlap panes for decoration. Compare in the chat (section 4.4), the introduction on home (section 5) and the logo, also as the small waiting panes (section 4.3), are the only exceptions.
 - **One exception: the chat.** The chat is the only large solid surface: graphite on the light page, and a slightly lighter graphite on the dark page, where only the question boxes and a question's own box on `/ask` are light. This is what marks the chat as the special part of the site.
 - **Answers visibly use notes.** The notes an answer used run into the chat pane, and the overlap names the section that was used.
 - **Two voices.** Serif is the author's own words (titles, takeaways, note bodies, quotes, linking words). Sans is the site and the model (navigation, controls, chat answers, dates).
@@ -209,11 +209,12 @@ Heading, question box, suggested questions, then the answer: the question as a h
 | State | What the visitor sees |
 |---|---|
 | Empty | The question box and suggested questions |
-| Waiting | A thin moving bar; matched notes appear before the answer when known. After a few seconds: still working, with a way to stop |
+| Waiting | Two small panes sliding over each other, as in the logo, beside a few words; matched notes appear before the answer when known. After a few seconds: still working. Ask becomes Stop, in the same place and size, until something is typed |
+| Being written | The words flow in evenly. The page follows them until the visitor scrolls up. What belongs under the text comes after its last word |
 | Answered | Text, optional component, used notes |
 | Answered from the portfolio | Text, that it comes from my portfolio, and the link. No notes and no suggestions |
 | Not covered | Says so plainly. No panes overlap. Suggests questions the notes can answer |
-| Stopped or cut short | What there is of the answer, that it isn't saved, and a way to ask again |
+| Stopped or cut short | What there is of the answer (after Stop, exactly what was on screen), that it isn't saved, and a way to ask again |
 | Unavailable | Says the model didn't answer and shows matching passages if the search worked |
 | Limit reached | Says today's 50 messages are used and when more are available |
 | Follow-up | Labelled as one, with the earlier answer folded below |
@@ -290,7 +291,7 @@ Reasons in a reading path and point names in Compare are the model's words, so t
   - Without a conversation: "What do you want to know?" at the size of home's heading, one line on where answers come from, and the suggested questions as buttons.
   - With one: each question is a light box on the right, the answer below it on the left, and its notes stick out of the pane beside it, from the same height. Under 900px they come below the answer.
   - The question box is docked at the bottom across the pane, with the line on what is saved and New conversation under it. New conversation asks before it deletes.
-  - The newest question is at the top of the window when the page opens. Text that arrives never moves what is on screen.
+  - The newest question is at the top of the window when the page opens. Text that arrives never moves other text, and the page follows it only while the visitor is at its end.
 - How it works, Sign in and the error page share `.ga-text-page` (`src/app.css`): one column as wide as a note's body, a heading of `clamp(40px, 5vw, 64px)`, no panes.
 - How it works: serif, because it is the author speaking. Explains notes, chat, stack and architecture. The stack is a list with 1px rules. Says what continuing on the portfolio copies and when it is deleted. No message limit.
 - Sign in: one sentence on who it is for, and the GitHub button. A failed sign-in says so in `--color-error` above the button, and a refused account gets its own sentence.

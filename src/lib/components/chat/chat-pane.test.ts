@@ -60,7 +60,7 @@ describe('chat pane', () => {
   });
 
   it('works as a page without scripts: the button is off, and there is a way to the notes', () => {
-    expect(show()).toMatch(/<button disabled[^>]*>Ask</);
+    expect(show()).toMatch(/<button type="submit" disabled[^>]*>Ask</);
     expect(show()).toMatch(/<noscript>.*The chat needs JavaScript\..*href="\/notes".*<\/noscript>/);
   });
 
@@ -85,9 +85,10 @@ describe('chat pane', () => {
   });
 
   it.each([
-    ['waiting', '', ['Reading two notes.', 'Reading now'], ['Stop<', 'Try again']],
+    ['waiting', '', ['Reading two notes.', 'Reading now', 'Stop<'], ['Ask<', 'Try again']],
     ['waiting-long', '', ['Still writing.', 'these are the notes it is reading.', 'Stop<'], []],
     ['writing', 'They', ['They', 'Stop<', 'Reading now'], ['Reading two notes.']],
+    ['writing', '**', ['Reading two notes.', 'Stop<'], ['**']],
     ['stopped', '', ['Stopped.', 'These are the notes it was reading.', 'Ask it again'], ['Stop<']],
     ['stopped', 'They', ['They', 'this answer isn’t saved', 'Ask it again'], []],
     ['cut-short', 'They', ['They', 'cut short here, so it isn’t saved', 'Try again'], []],
@@ -99,6 +100,30 @@ describe('chat pane', () => {
     const html = show(exchange({ state, text, sources: down ? [] : SOURCES }));
     for (const words of expected) expect(html).toContain(words);
     for (const words of unexpected) expect(html).not.toContain(words);
+  });
+
+  it('offers Ask again for a question that is typed while an answer is written', () => {
+    conversation.draft = 'And this?';
+    const html = show(exchange({ state: 'writing', text: 'They' }));
+    conversation.draft = '';
+    expect(html).toContain('Ask<');
+    expect(html).not.toContain('Stop<');
+  });
+
+  it('shows only the words that have come up so far, and keeps what belongs under them for the end', () => {
+    const html = (shown?: number) => show(answered({ text: 'Because **they last** long.', shown }));
+    expect(html(12)).toMatch(/Because <strong>they<\/strong><\/p>/);
+    expect(html(12)).not.toMatch(/From these notes|What next\?/);
+    expect(html(12)).toContain('Reading now');
+    expect(html()).toMatch(/they last<\/strong> long\..*From these notes.*What next\?/);
+  });
+
+  it('keeps a stopped answer as it was on screen, also once it is folded up', () => {
+    const stopped = () => exchange({ state: 'stopped', text: 'Because **they last** long.', shown: 12 });
+    for (const html of [show(stopped()), show(stopped(), answered({ text: 'Next.' }))]) {
+      expect(html).toMatch(/Because <strong>they<\/strong><\/p>/);
+      expect(html).not.toContain('long.');
+    }
   });
 
   it('does not promise passages when none were found', () => {

@@ -3823,7 +3823,7 @@
       "id": "CHAT-12B",
       "title": "Make the chat feel like a live conversation",
       "description": "Answers arrive in lumps and are shown in lumps. Smooth them, and polish waiting, sending and stopping, on home, /ask and note pages.",
-      "status": "todo",
+      "status": "done",
       "priority": "high",
       "group_id": "CHAT",
       "depends_on": [

@@ -1,5 +1,7 @@
 <script lang="ts">
   // The answers before the one that is shown, folded up. Newest first.
+  import { cutAnswer } from '$lib/utils/answer-words';
+  import { readAnswer } from './answer-parser.svelte';
   import AnswerText from './AnswerText.svelte';
   import type { Exchange } from './conversation.svelte';
 
@@ -17,7 +19,7 @@
     {@const used = exchange.extras?.used ?? []}
     <details>
       <summary><span>{exchange.question}</span></summary>
-      <AnswerText text={exchange.text} small />
+      <AnswerText nodes={cutAnswer(readAnswer(exchange), exchange.shown)} small />
       <p>
         {#if used.length > 0}
           From

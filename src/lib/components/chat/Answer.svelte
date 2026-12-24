@@ -1,14 +1,26 @@
 <script lang="ts">
-  // One question and whatever came back, in any of its states (docs/styleguide.md section 4.3).
+  // One question and whatever came back, in any of its states (docs/styleguide.md section 4.3). While
+  // the text arrives it flows in evenly, and what belongs under it waits for its end.
+  import { onDestroy, untrack } from 'svelte';
+  import { cutAnswer, readWords } from '$lib/utils/answer-words';
   import { numberWord } from '$lib/utils/note-text';
+  import { AnswerFlow } from './answer-flow';
+  import { readAnswer } from './answer-parser.svelte';
   import AnswerComponent from './AnswerComponent.svelte';
   import AnswerText from './AnswerText.svelte';
   import { conversation, isRunning, notesOf, type Exchange } from './conversation.svelte';
+  import { followEnd } from './follow-end';
   import FoundPassages from './FoundPassages.svelte';
   import PortfolioLink from './PortfolioLink.svelte';
   import QuestionChips from './QuestionChips.svelte';
   import { SUGGESTED_QUESTIONS } from './suggested-questions';
   import UsedNotes from './UsedNotes.svelte';
+  import WaitingPanes from './WaitingPanes.svelte';
+
+  /** Newer than this when it first shows, a question was sent here and now. */
+  const FRESH_MS = 500;
+  /** Without a new word for this long, the panes show that more is coming. */
+  const PAUSE_MS = 800;
 
   type Props = {
     exchange: Exchange;
@@ -24,32 +36,50 @@
 
   let { exchange, kicker, still = false, notesBeside = false, inThread = false, onask }: Props = $props();
 
+  const nodes = $derived(readAnswer(exchange));
+  const words = $derived(readWords(nodes));
+  const shownNodes = $derived(cutAnswer(nodes, exchange.shown));
+  const hasWords = $derived(shownNodes.length > 0);
+
   const running = $derived(isRunning(exchange));
+  /** Its last word is on screen, so nothing pushes down what comes under it. */
+  const settled = $derived(!running && (exchange.state === 'stopped' || (exchange.shown ?? Infinity) >= words.length));
+  const isNewestId = (id: number) => conversation.exchanges[conversation.exchanges.length - 1]?.id === id;
+  const flow = new AnswerFlow();
+  $effect.pre(() => {
+    void [exchange.state, words, settled];
+    const isNewest = isNewestId(exchange.id);
+    untrack(() => flow.update(exchange, words, isNewest));
+  });
+  onDestroy(() => flow.end());
+
+  const done = $derived(settled && exchange.state === 'done');
   const found = $derived(exchange.sources);
-  const notes = $derived(notesOf(exchange));
+  const notes = $derived(notesOf(settled ? exchange : { ...exchange, extras: null }));
   const notesHeading = $derived(
-    exchange.state === 'done' ? 'From these notes' : running ? 'Reading now' : 'Found in',
+    done ? 'From these notes' : settled ? 'Found in' : 'Reading now',
   );
   /** "these are the notes" */
   const theNotes = $derived(found.length > 1 ? 'these are the notes' : 'this is the note');
   // Small talk, and questions no note covers.
-  const hasNoNotes = $derived(exchange.state === 'done' && !exchange.extras);
+  const hasNoNotes = $derived(done && !exchange.extras);
   const otherQuestions = $derived(
     SUGGESTED_QUESTIONS.filter((question) => question !== exchange.question).slice(0, 3),
   );
 
   let article: HTMLElement;
-  let heading: HTMLHeadingElement;
+  let heading = $state<HTMLHeadingElement>();
+  let said = $state<HTMLElement>();
 
   /** Puts the keyboard at the question, and brings it into view. */
   export function focus() {
-    heading.focus({ preventScroll: true });
+    heading?.focus({ preventScroll: true });
     reveal();
   }
 
   /** Brings the question into view, if it isn't. */
   export function reveal() {
-    heading.scrollIntoView({ block: 'nearest' });
+    heading?.scrollIntoView({ block: 'nearest' });
   }
 
   // The answer that came in while it was on screen, unlike one that is brought back.
@@ -59,7 +89,38 @@
     else if (arrivedId !== exchange.id) arrivedId = undefined;
   });
 
-  // A button such as Stop goes away while it has the focus. The reader keeps their place.
+  /** It has only just been sent. */
+  const isFresh = $derived.by(() => {
+    void exchange.id;
+    return untrack(() => Date.now() - (exchange.askedAt ?? 0) < FRESH_MS);
+  });
+
+  $effect(() => {
+    const { id } = exchange;
+    if (!said || settled || arrivedId !== id) return;
+    return followEnd(said, { fromStart: untrack(() => isFresh), isCurrent: () => isNewestId(id) });
+  });
+
+  // Code has the only font without a fallback of the same width, so it is fetched before a word needs it.
+  $effect(() => {
+    if (running) document.fonts.load('1em "Commit Mono"').catch(() => {});
+  });
+
+  // The text takes the place of the words about waiting. If those were taller, their room stays for as
+  // long as it arrives, or what is under it would jump up.
+  let waitingHeight = $state(0);
+
+  // The model can stop to think halfway, or be writing the answer's component.
+  let isPausing = $state(false);
+  $effect(() => {
+    void [exchange.text, exchange.shown];
+    isPausing = false;
+    if (!running || !hasWords) return;
+    const timer = setTimeout(() => (isPausing = true), PAUSE_MS);
+    return () => clearTimeout(timer);
+  });
+
+  // A button such as Try again goes away while it has the focus. The reader keeps their place.
   let hadFocus = false;
   $effect.pre(() => {
     void [exchange.id, exchange.state];
@@ -78,32 +139,34 @@
 <article class={{ notesBeside, inThread }} bind:this={article}>
   <div class="main">
     {#if kicker}<p class="kicker">{kicker}</p>{/if}
-    <h3 tabindex="-1" bind:this={heading}>{exchange.question}</h3>
+    {#key exchange.id}<h3 tabindex="-1" class={{ isFresh }} bind:this={heading}>{exchange.question}</h3>{/key}
 
-    {#if exchange.text}
-      <div class="said"><AnswerText text={exchange.text} isWriting={exchange.state === 'writing'} /></div>
+    {#if hasWords || running}
+      <div class="said" style:min-height={settled ? null : `${waitingHeight}px`} bind:this={said}>
+        {#if hasWords}
+          <AnswerText nodes={shownNodes} isLive={arrivedId === exchange.id} />
+          {#if isPausing}<div class="pause"><WaitingPanes /></div>{/if}
+        {:else}
+          <div bind:offsetHeight={waitingHeight}>
+            <p class="say waiting">
+              <WaitingPanes />
+              {found.length > 0
+                ? `Reading ${numberWord(found.length)} ${found.length > 1 ? 'notes' : 'note'}.`
+                : 'Looking through the notes.'}
+            </p>
+            {#if exchange.state === 'waiting-long'}
+              <p class="say">
+                Still {found.length > 0 ? 'writing' : 'looking'}. If you would rather not wait,
+                {found.length > 0 ? `${theNotes} it is reading.` : 'you can stop it.'}
+              </p>
+            {/if}
+          </div>
+        {/if}
+      </div>
     {/if}
 
-    {#if running}
-      {#if !exchange.text}
-        <p class="say">
-          {found.length > 0
-            ? `Reading ${numberWord(found.length)} ${found.length > 1 ? 'notes' : 'note'}.`
-            : 'Looking through the notes.'}
-        </p>
-      {/if}
-      <div class="bar" aria-hidden="true"><i></i></div>
-      {#if exchange.state === 'waiting-long'}
-        <p class="say">
-          Still {found.length > 0 ? 'writing' : 'looking'}. If you would rather not wait,
-          {found.length > 0 ? `${theNotes} it is reading.` : 'you can stop it.'}
-        </p>
-      {/if}
-      {#if exchange.state !== 'waiting'}
-        <div class="actions">
-          <button type="button" class="pill" onclick={() => conversation.stop()}>Stop</button>
-        </div>
-      {/if}
+    {#if !settled}
+      <!-- What comes under the text waits for its end -->
     {:else if exchange.state === 'stopped'}
       <p class={exchange.text ? 'aside' : 'say'}>
         {exchange.text ? 'Stopped here, so this answer isn’t saved.' : 'Stopped.'}
@@ -131,7 +194,7 @@
       <div class="actions">{@render retry('Try again')}</div>
     {/if}
 
-    {#if exchange.state === 'done'}
+    {#if done}
       {#key exchange.id}<AnswerComponent {exchange} isNew={arrivedId === exchange.id} />{/key}
       {#if exchange.extras?.portfolio}<PortfolioLink link={exchange.extras.portfolio} />{/if}
     {/if}
@@ -148,7 +211,7 @@
     </div>
   {/if}
 
-  {#if exchange.extras?.suggestions.length}
+  {#if done && exchange.extras?.suggestions.length}
     <div class="next">
       <p>Ask next</p>
       <QuestionChips questions={exchange.extras.suggestions} {onask} />
@@ -180,6 +243,22 @@
     outline: none;
   }
 
+  /* It comes from the question box: above it here, and below it on Ask */
+  .isFresh {
+    --from: -10px;
+    animation: arrive var(--move) backwards;
+  }
+
+  .inThread .isFresh {
+    --from: 14px;
+  }
+
+  @keyframes arrive {
+    from {
+      transform: translateY(var(--from));
+    }
+  }
+
   .inThread {
     padding-top: 14px;
   }
@@ -205,34 +284,32 @@
   }
 
   .said {
+    position: relative;
     margin-top: 12px;
+    scroll-margin-bottom: 36px;
+  }
+
+  .said .say:first-child {
+    margin-top: 0;
+  }
+
+  .waiting {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+  }
+
+  /* In the room under the text, so it moves nothing */
+  .pause {
+    position: absolute;
+    top: calc(100% + 6px);
+    line-height: 0;
   }
 
   .aside {
     margin: 12px 0 0;
     color: var(--on-soft);
     font-size: 16px;
-  }
-
-  .bar {
-    height: 3px;
-    margin-top: 20px;
-    overflow: hidden;
-    background: var(--on-line);
-  }
-
-  .bar i {
-    display: block;
-    width: 34%;
-    height: 100%;
-    background: var(--on);
-    animation: go 1.5s cubic-bezier(0.2, 0.8, 0.2, 1) infinite alternate;
-  }
-
-  @keyframes go {
-    to {
-      transform: translateX(194%);
-    }
   }
 
   /* Also for buttons and links in the answer's component */
@@ -349,10 +426,8 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .bar i {
-      width: 100%;
-      opacity: 0.6;
-      animation: none;
+    .isFresh {
+      animation-duration: 0s;
     }
   }
 </style>

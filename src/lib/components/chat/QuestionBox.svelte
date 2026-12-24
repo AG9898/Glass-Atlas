@@ -1,7 +1,7 @@
 <script lang="ts">
   // The question box in the chat's colours. The draft is shared, so it moves along to another page.
   import { onMount } from 'svelte';
-  import { conversation } from './conversation.svelte';
+  import { conversation, isRunning } from './conversation.svelte';
 
   type Props = {
     onask: (question: string) => void;
@@ -17,6 +17,8 @@
   // Until the page's scripts run, sending the form would only reload the page.
   let ready = $state(false);
   onMount(() => (ready = true));
+  // While an answer is on its way, the button stops it, unless there is another question to ask.
+  const stops = $derived(conversation.draft.trim() === '' && conversation.exchanges.some(isRunning));
 
   export function focus() {
     input.focus();
@@ -30,6 +32,13 @@
     if (!question) return input.focus();
     conversation.draft = '';
     onask(question);
+  }
+
+  function press(event: MouseEvent) {
+    if (!stops) return;
+    event.preventDefault(); // or it would be Ask again by the time the form is sent
+    // Not the second half of a double click on Ask
+    if (event.detail < 2) conversation.stop();
   }
 </script>
 
@@ -47,7 +56,7 @@
       bind:this={input}
       bind:value={conversation.draft}
     />
-    <button disabled={!ready}>Ask</button>
+    <button type={stops ? 'button' : 'submit'} disabled={!ready} onclick={press}>{stops ? 'Stop' : 'Ask'}</button>
   </div>
 </form>
 

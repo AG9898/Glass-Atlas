@@ -30,8 +30,9 @@ describe('motion', () => {
         'lib/components/NoteColumns.svelte: @keyframes slide',
         'lib/components/chat/UsedNotes.svelte: @keyframes slide',
         'lib/components/chat/AnswerComponent.svelte: @keyframes open',
-        // The waiting bar
-        'lib/components/chat/Answer.svelte: @keyframes go',
+        // A question that was just sent, and the panes that say an answer is on its way
+        'lib/components/chat/Answer.svelte: @keyframes arrive',
+        'lib/components/chat/WaitingPanes.svelte: @keyframes pass',
         // Linked panes
         'lib/components/NotePicture.svelte: @keyframes meet',
         // The map

@@ -9,8 +9,8 @@ How movement works on the public site. Replaces the July 2026 GSAP spec (see [DE
 - Motion explains something: which notes an answer used, which notes link, where you moved to on the map. If it explains nothing, leave it out.
 - Nothing waits for motion. Text is readable and controls work from the first frame.
 - Nothing plays between pages. No splash, no wipe, no smooth-scroll takeover.
-- Nothing loops, except the thin waiting bar while an answer is on its way.
-- Under `prefers-reduced-motion: reduce`, everything is in its final place, also when the setting changes while the page is open. The waiting bar stands still, and the words above it say what is happening.
+- Nothing loops, except the two small panes that slide over each other while an answer is on its way.
+- Under `prefers-reduced-motion: reduce`, everything is in its final place, also when the setting changes while the page is open. The two small panes stand still, and the words beside them say what is happening.
 
 ## 2) The Three Moments
 
@@ -29,9 +29,25 @@ All of them take 550ms with the same curve, `--move` in `src/app.css`. Panes in 
 - The map when it is opened.
 - The sheet and the bar on a phone.
 
+**A live answer** (section 3) moves too, because it shows that something is being written: the question arrives, two panes slide while there is nothing to read, and the words flow in.
+
 **Not one of the three:** the light/dark switch keeps its left-to-right wipe through the View Transitions API, with an instant change where that is unsupported or motion is reduced. On `/ask`, the browser scrolls a new question to the top smoothly.
 
-## 3) How to Build It
+## 3) A Live Answer
+
+| Part | What it does | Where |
+|---|---|---|
+| The question | Is there at once, and rises or settles into place by 10 to 14px. Only one that was sent here and now | `Answer.svelte` |
+| Waiting | Two small panes, the site's mark, slide over each other. They show again under the text when no word has come for 800ms | `WaitingPanes.svelte` |
+| The words | Flow in by whole words, at the slowest speed that shows each piece within 400ms of its arrival, and the rest within 250ms of the end. The first word shows at once | `src/lib/utils/answer-pacing.ts` |
+| The page | Glides along with the end of the text, until the visitor scrolls up. Back at the end, it goes on | `follow-end.ts` |
+
+- **Nothing that shows may move.** Marks such as `**` or a link are held back until it is clear what they are, so they never flash and never change a line above. Whatever belongs under the text (component, notes, portfolio link, suggestions) waits for its last word.
+- **Only what shows is paced.** The stored text is whole, and screen readers get the same announcements as before. In a hidden tab, after an error, for an answer that was already there and with reduced motion, all there is shows at once.
+- **Words don't fade in.** The pace alone looks even.
+- The portfolio's guide paces its text with the same rules. Change both.
+
+## 4) How to Build It
 
 - CSS animations and transitions first, `IntersectionObserver` to start the list-row moment, and the Web Animations API for the map glide (measure, change, animate from the old place). There is no animation library. If something can't be built this way, record why here before adding one.
 - Animate only `transform` or `translate`, `clip-path` and `opacity`. `src/lib/motion/moments.test.ts` checks this, and fails when an animation appears in a component that isn't listed there.
@@ -46,6 +62,6 @@ All of them take 550ms with the same curve, `--move` in `src/app.css`. Panes in 
 - Don't move a live component to another place in the page to escape a parent's `transform`. `position: fixed` works normally as long as no element around it keeps a `transform`, so don't animate a parent of the chat panel.
 - Don't add a scroll library back. GSAP's ScrollTrigger reset the scroll position when it refreshed, which broke the Back button.
 
-## 4) Checking It
+## 5) Checking It
 
 See [TESTING.md](TESTING.md), "Motion QA". At minimum: each moment runs once and ends in the right place, reduced motion shows the final state at once, and moving between pages quickly leaves nothing behind.

@@ -263,6 +263,11 @@
     scroll-margin-block: 20px calc(var(--dock) + var(--keyboard) + 12px);
   }
 
+  /* The end of an answer, too, while the page follows it */
+  .thread :global(.said) {
+    scroll-margin-bottom: calc(var(--dock) + var(--keyboard) + 36px);
+  }
+
   .dock {
     position: sticky;
     bottom: var(--keyboard);

@@ -17,6 +17,13 @@ export type Exchange = {
   state: ExchangeState;
   /** The answer so far, as Markdown. Written by the model, so never trusted. */
   text: string;
+  /**
+   * How much of its words is on screen (`readWords()`), while it is arriving or when it was stopped.
+   * Undefined is all of it.
+   */
+  shown?: number;
+  /** When it was asked, by `Date.now()`. Not for a saved one. */
+  askedAt?: number;
   /** The notes that were found for the question. Usually there before the text. */
   sources: FoundNote[];
   /** Null until the answer is complete, and for answers that aren't based on notes or the portfolio. */
@@ -113,6 +120,7 @@ export class Conversation {
       id: this.#nextId++,
       question: asked,
       noteSlug,
+      askedAt: Date.now(),
       state: 'waiting',
       text: '',
       sources: [],
@@ -126,7 +134,7 @@ export class Conversation {
   async retry(exchange: Exchange): Promise<void> {
     if (isRunning(exchange) || exchange.state === 'done') return;
     this.stop();
-    Object.assign(exchange, { state: 'waiting', text: '', sources: [], extras: null });
+    Object.assign(exchange, { state: 'waiting', text: '', shown: undefined, sources: [], extras: null });
     await this.#run(exchange);
   }
 
@@ -135,13 +143,14 @@ export class Conversation {
     exchange.choice = choice;
   }
 
-  /** Stops the answer that is being written. What there is of it stays on the page, but isn't saved. */
+  /** Stops the answer that is being written. What is on screen of it stays there, but isn't saved. */
   stop(): void {
     if (!this.#running) return;
     const { request, exchange } = this.#running;
     this.#running = undefined;
     request.abort();
     exchange.state = 'stopped';
+    if (exchange.shown === 0) Object.assign(exchange, { text: '', shown: undefined });
     this.announcement = 'Stopped.';
   }
 

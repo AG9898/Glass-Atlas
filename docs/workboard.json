@@ -3754,6 +3754,109 @@
         "npm run check",
         "npm run build"
       ]
+    },
+    {
+      "id": "CHAT-12A",
+      "title": "Recognise every plain way of asking for the portfolio",
+      "description": "\"Can I see your portfolio\" gets \"I haven't written about my portfolio here\" and a reading path, because it only reaches the portfolio when no note comes close. A visitor asking for the portfolio, or to see the author's work, should be taken there.",
+      "status": "todo",
+      "priority": "high",
+      "group_id": "CHAT",
+      "depends_on": [],
+      "blocked_by": [],
+      "acceptance_criteria": [
+        "Asking for the portfolio itself, in any ordinary wording (can I see, take me to, link to, where is, open), is answered at once with a written reply in the first person and the portfolio link that carries the conversation. It makes no model request.",
+        "Asking to see the author's work or projects (\"Where can I see your work?\") is answered from the portfolio at every search confidence.",
+        "\"Who is Aden?\" gets one consistent, correct kind of answer at every search confidence.",
+        "Questions about the notes, and about portfolios in general, still go to the notes. Every new pattern has a paired test for something it must not catch.",
+        "It works as a follow-up in a conversation that began with notes."
+      ],
+      "docs": [
+        "docs/CONVENTIONS.md",
+        "docs/ARCHITECTURE.md"
+      ],
+      "files": [
+        "src/lib/server/chat-portfolio.ts",
+        "src/lib/server/small-talk.ts",
+        "src/routes/api/chat/+server.ts"
+      ],
+      "commands": [
+        "npm run test:run",
+        "npm run lint",
+        "npm run check",
+        "npm run build"
+      ]
+    },
+    {
+      "id": "PUBLIC-10",
+      "title": "Say whose blog this is",
+      "description": "The home page never names its author. Introduce them in the heading, add a short section at the bottom of the home page, and name them on each note. The approved mock-up is _work/home-intro/. There is no separate page.",
+      "status": "todo",
+      "priority": "high",
+      "group_id": "PUBLIC",
+      "depends_on": [],
+      "blocked_by": [],
+      "acceptance_criteria": [
+        "The home heading is \"I'm Aden Guo, a developer who would rather show the work.\", with one line under it: \"This is my blog. I write about building software and working with AI agents.\"",
+        "A \"Who writes this\" section ends the home page: two overlapping glass panes in the logo's amber and blue, one with the approved sentences, one with links to the portfolio, email, GitHub and LinkedIn. It matches the mock-up in light, dark and on a phone.",
+        "Each note shows \"By Aden Guo\" beside its date, linking to that section.",
+        "Page titles, descriptions and structured data name the author where search results and shared links use them.",
+        "The chat stays the main thing on the first screen, and nothing moves while the page loads."
+      ],
+      "docs": [
+        "docs/styleguide.md",
+        "docs/PRD.md"
+      ],
+      "files": [
+        "src/routes/+page.svelte",
+        "src/lib/components/NoteDetail.svelte",
+        "src/lib/components/PageHead.svelte"
+      ],
+      "commands": [
+        "npm run test:run",
+        "npm run lint",
+        "npm run check",
+        "npm run build"
+      ]
+    },
+    {
+      "id": "CHAT-12B",
+      "title": "Make the chat feel like a live conversation",
+      "description": "Answers arrive in lumps and are shown in lumps. Smooth them, and polish waiting, sending and stopping, on home, /ask and note pages.",
+      "status": "todo",
+      "priority": "high",
+      "group_id": "CHAT",
+      "depends_on": [
+        "CHAT-12A"
+      ],
+      "blocked_by": [],
+      "acceptance_criteria": [
+        "While nothing has arrived, a small moving indicator shows that an answer is coming, in the site's own style, with words a screen reader gets. It appears at once after sending and gives way to the text without a jump.",
+        "Text appears at an even, readable pace instead of in the lumps the network delivers. It catches up when a lot is waiting, is never more than about half a second behind, and shows the rest quickly once the answer is complete. Answers never feel slower than today: the first words show as soon as they arrive.",
+        "Half-written formatting (links, bold, lists, tables, code) never flashes as raw characters, and nothing already shown moves when more arrives.",
+        "The conversation follows new text only while the visitor is at the end of it. Scrolling up stops that, and going back to the end resumes it.",
+        "The sent question appears at once with a short movement, and Send becomes Stop and back without a jump. Stop keeps exactly what is shown.",
+        "With reduced motion, text appears as it arrives and the indicator doesn't move. In a hidden tab nothing is held back. Screen readers hear what they hear today, not every word.",
+        "Written answers and saved conversations never pretend to think or type for longer than a moment.",
+        "Recorded evidence, from a stand-in that delivers text in uneven lumps: how much text each frame adds before and after, and no long frames on a phone-sized page with the processor slowed four times.",
+        "The answer's components, sources, side panes and portfolio link arrive without moving the text being read."
+      ],
+      "docs": [
+        "docs/MOTION.md",
+        "docs/styleguide.md",
+        "docs/TESTING.md"
+      ],
+      "files": [
+        "src/lib/components/chat/conversation.svelte.ts",
+        "src/lib/components/chat/Answer.svelte",
+        "src/lib/server/answer-stream.ts"
+      ],
+      "commands": [
+        "npm run test:run",
+        "npm run lint",
+        "npm run check",
+        "npm run build"
+      ]
     }
   ]
 }

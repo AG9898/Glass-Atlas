@@ -100,8 +100,11 @@ async function waitForText(
 export type Surroundings<Saved> = {
   /** Events that are known before the answer. */
   first: object[];
-  /** Called once with the whole answer: the event that follows it, and what to save with it. */
-  finish: (answer: string) => { event: object | null; saved: Saved | null };
+  /**
+   * Called once with the whole answer: the event that follows it, and what to save with it. `words` are
+   * saved in place of the answer, for one that has no text of its own.
+   */
+  finish: (answer: string) => { event: object | null; saved: Saved | null; words?: string };
 };
 
 /** Whether the visitor is still there, for one request. */
@@ -186,11 +189,11 @@ function finishAnswer<Saved>(
         return close();
       }
       const answer = readAnswerText(sent);
-      const { event = null, saved = null } = surroundings?.finish(answer) ?? {};
+      const { event = null, saved = null, words = answer } = surroundings?.finish(answer) ?? {};
       if (event) controller.enqueue(encodeEvent(event));
       controller.enqueue(encodeDone());
       visitor.stopWatching();
-      await onFinished(answer, saved);
+      await onFinished(words, saved);
       close();
     },
     async cancel() {

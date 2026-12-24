@@ -57,6 +57,7 @@ describe('choosePortfolioText', () => {
     ['How do you work?', ['about/how-i-work']],
     ['What salary do you want?', ['contact/paths']],
     ["What's your phone number?", ['contact/paths']],
+    ['Where can I see your code?', ['contact/paths']],
   ])('%s', (question, expected) => {
     // An open app doesn't change what a question about the author is about.
     expect(choose(question).ids).toEqual(expected);

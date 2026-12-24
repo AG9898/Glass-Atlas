@@ -376,7 +376,7 @@ The portfolio publishes its content as one file, described in [GUIDE_API.md](GUI
 
 1. **Check** the body (400), the content file (503) and the message limit (429, or 503). The file comes before the count, so an outage costs a visitor nothing.
 2. **Small talk** gets a fixed reply. Asked who answers, it says that it is an AI.
-3. **A plain command** is done without a model: open one place or two, switch view, close a window. It is one only if nothing is left after the verb, the names and filler words, so "close BFR and tell me about Cloo" goes to the model.
+3. **A plain command** is done without a model: open one place or two, switch view, close, minimise, maximise or tidy up windows, light or dark. It is one only if nothing is left after the verb, the names and filler words, so "close BFR and tell me about Cloo" goes to the model. Except for closing one app, a window or theme command goes out without text (`comesAlone()`), because only the portfolio knows what came of it. "The site was asked to close every window." is saved in its place. The model gets that as the earlier answer, and `GET /api/guide` leaves it out.
 4. **A clear question** has its action decided in code, and sent before the model is asked: a comparison of two apps, or how to reach the author, which includes pay and availability.
 5. **The model** answers from `choosePortfolioText()`, the last turns and the place on screen, with `GUIDE_PROMPT` and `GUIDE_REMINDER`, and `HOW_IT_IS_MADE` when it asks what something is built with. There is no search, so no embedding request. When the question isn't about an app, it also gets the titles of up to 50 published notes, only to offer them as links.
 
@@ -390,7 +390,7 @@ The portfolio publishes its content as one file, described in [GUIDE_API.md](GUI
 
 **The links** are ids from the content file's list, or published notes. The model never sees an address. The text itself goes through `createIdCheck()`, which writes an address or title where the model put an id, and `createLinkCheck([])`, which leaves no link in it. An answer that says something isn't on here gets the email address as well.
 
-**What can't be changed by text.** The rules are in the system message and at the very end. The visitor's words are quoted. Content, titles, earlier turns and the question can still persuade a small model to write something odd, but the only things it can cause are a valid place being opened and a listed link.
+**What can't be changed by text.** The rules are in the system message and at the very end. The visitor's words are quoted. Content, titles, earlier turns and the question can still persuade a small model to write something odd, but the only things it can cause are a valid place being opened and a listed link. It can't close, move or restyle anything: `chooseAction()` returns only `open` and `compare`.
 
 ### The chat pane
 

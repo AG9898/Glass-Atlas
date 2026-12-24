@@ -14,11 +14,40 @@ import { hasPlace, type PortfolioContent, type PortfolioPlace } from './portfoli
 
 export type GuideView = 'desktop' | 'page';
 
-export type GuideAction =
+/** The only actions that a model can choose. */
+type PlaceAction =
   | ({ type: 'open' } & PortfolioPlace)
-  | { type: 'compare'; left: PortfolioPlace; right: PortfolioPlace }
+  | { type: 'compare'; left: PortfolioPlace; right: PortfolioPlace };
+
+/** Apps, never single windows: Waypoint's reading and its phone go together. */
+type SomeOrAll = { apps: string[] } | { all: true };
+
+export type GuideAction =
+  | PlaceAction
   | { type: 'view'; view: GuideView; app?: string; section?: string }
-  | { type: 'close'; app: string };
+  | { type: 'close'; app: string }
+  | ({ type: 'close' | 'minimize' } & SomeOrAll)
+  | { type: 'maximize'; app: string }
+  | { type: 'arrange'; layout: 'tidy' }
+  | { type: 'theme'; theme: 'light' | 'dark' };
+
+/**
+ * These go out without words. Only the portfolio knows which windows are open, so it says what
+ * happened, and it refuses one that comes with text. Closing one app is older and has its words.
+ */
+export function comesAlone(action: GuideAction): boolean {
+  switch (action.type) {
+    case 'close':
+      return !('app' in action);
+    case 'minimize':
+    case 'maximize':
+    case 'arrange':
+    case 'theme':
+      return true;
+    default:
+      return false;
+  }
+}
 
 export type GuideLink = { label: string; url: string };
 
@@ -41,23 +70,58 @@ const MAX_LINKS = 3;
 // Requests that need no model
 // ---------------------------------------------------------------------------
 
-/** A request that is nothing but a command, with what to say to it. */
+/** A request that is nothing but a command, with what to say to it. For an action that comes alone, that is only saved. */
 export type GuideCommand = GuideExtras & { reply: string };
 
 const POLITE =
-  /\b(please|pls|thanks|thank you|now|can you|could you|would you|will you|can we|can i|could i|i want to|i want you to|i d like to|i would like to|let s|let me|let|just|ok|okay|hey|hi|instead|for me)\b/g;
+  /\b(please|pls|plz|thanks|thank you|now|(can|could|would|will) (you|u)|can we|can i|could i|(i want|i need|i d like|id like|i would like)( you)? to|let s|lets|let me|let|just|also|actually|ok|okay|hey|hi|instead|for me)\b/g;
 const VIEW = '(?:(?:normal|plain|regular|simple|scrolling) )?(page|desktop)(?: (?:view|version|mode|layout))?';
 const SWITCH_VIEW = new RegExp(
   `^(?:switch|change|go|get|take me|bring me|move|return|show me|show|see|view|use|open)(?: back| over)?(?: (?:it|this|everything)(?= (?:to|in|on|as|with) ))?(?: (?:to|in|on|as|with))?(?: (?:the|a))? ${VIEW}$`,
 );
 const ONLY_VIEW = /^(page|desktop) (?:view|version|mode)$/;
 const IN_VIEW = new RegExp(` (?:on|in|as|to)(?: (?:the|a))? ${VIEW}$`);
-const CLOSE = /^(?:close|shut|exit|quit)(?: down)?(?= |$)/;
+/** On the desktop this means the desktop behind the windows. */
+const SHOW_DESKTOP = /^(?:show(?: me)?|see)(?: the)? desktop$/;
 const OPEN =
   /^(?:open(?: up)?|show(?: me)?|see|view|visit|launch|go(?: back)? to|take me(?: back)? to|bring me to|bring up|pull up|navigate to|jump to|switch(?: back)? to)(?= )/;
 /** What a command may hold besides its verb and a place. Any other word makes it a question. */
 const COMMAND_FILLER =
   /\b(the|a|an|your|my|aden|its|it|this|that|one|app|apps|window|windows|project|page|site|section|part|tab|of|in|on|from)\b/g;
+/** What can be done to windows. `what` holds the words for which ones. */
+const WINDOW_REQUESTS: [type: 'close' | 'minimize' | 'maximize', words: RegExp][] = [
+  ['close', /^(?:close|shut|exit|quit)(?: down)?(?<what>| .+?)(?: down)?$/],
+  ['minimize', /^(?:minimi[sz]e|hide)(?<what>| .+?)(?: (?:in|into|to) the dock)?$/],
+  ['minimize', /^(?:put|send|move)(?<what> .+) (?:in|into|to) the dock$/],
+  ['maximize', /^(?:maximi[sz]e|enlarge)(?<what>| .+)$/],
+  ['maximize', /^(?:make|put)(?<what> .+?)(?: a (?:bit|little))? (?:bigger|larger|(?:in |into )?full ?screen)$/],
+  ['maximize', /^(?:go |enter )?full ?screen(?: mode)?(?<what>| .+)$/],
+];
+const EVERY_WINDOW =
+  /^(?:everything|them all|(?:all|every)(?: (?:of|the|my|your|these|open|single|them|windows?|apps?))*|(?:(?:the|my|your|these|open) )*(?:windows|apps))$/;
+const WINDOW_FILLER = /\b(the|your|my|aden|its|it|this|that|one|apps?|windows?)\b/g;
+
+/** Except for "tidy", these words need the windows named: "sort your projects" is a question. */
+const TIDY =
+  /^(?:tidy|(?:clean|line|sort|organi[sz]e|(?:re)?arrange)(?=.* (?:windows|desktop|screen|everything)\b))(?= |$)/;
+const TIDY_FILLER = /\b(up|out|all|open|the|these|your|my|it|this|things|everything|windows|apps|desktop|screen)\b/g;
+
+const LIGHTS_FILLER = /\b(turn|switch|put|the|back|lights?)\b/g;
+const THEME = /\b(?:(?:dark|light)(?:er)?|(?:night|day)(?= (?:mode|theme)))\b/;
+/** "Dark" alone says too little. */
+const ASKS_FOR_THEME = /^(?:turn|switch|change|go|set|put|make|get|use|try|give me|enable|activate) |\b(?:mode|theme)\b/;
+const TURNS_OFF = /\b(?:off|disable|exit)\b/;
+const THEME_FILLER =
+  /\b(turn|switch|change|go|set|put|make|get|use|try|give me|i want|enable|activate|on|off|disable|exit|back|over|again|to|in|into|mode|theme|the|a|your|it|this|everything|site|website|page|portfolio|desktop)\b/g;
+
+/** Where a project itself runs inside its window. */
+const LIVE_PLACES: readonly PortfolioPlace[] = [
+  { app: 'glass-atlas', section: 'overview' },
+  { app: 'waypoint', section: 'overview', spot: 'phone' },
+];
+const LIVE = /\b(?:live|real|actual)\b/;
+const LIVE_FILLER = /\b(live|real|actual|version|website|thing)\b/g;
+
 const TOGETHER = /\b(and|with|next to|beside|side by side|together|each other|both|vs|versus)\b/;
 
 export function readCommand(
@@ -70,29 +134,68 @@ export function readCommand(
   const isDesktop = hasDesktop && view === 'desktop';
 
   const wanted = SWITCH_VIEW.exec(words) ?? ONLY_VIEW.exec(words);
+  if (wanted && isDesktop && SHOW_DESKTOP.test(words)) return alone({ type: 'minimize', all: true });
   if (wanted) return switchView(wanted[1] as GuideView, null);
 
-  if (CLOSE.test(words)) {
-    const rest = words.replace(CLOSE, '');
-    const named = findNamedApps(content, message);
-    const isAll = /^ (all|everything)( (the |of )*(windows|apps|them))?$/.test(rest);
-    const others = named.reduce((left, id) => withoutApp(content, left, id), rest);
-    if (!isAll && !isOnlyFiller(named.length > 1 ? others.replace(/\band\b/g, ' ') : others)) return null;
-    if (isDesktop && (isAll || named.length > 1)) {
-      return say('I can only close one window at a time. Tell me which one.');
-    }
-    const app = named[0] ?? place?.app ?? about[0];
-    if (!isDesktop || !app || app === 'home') return nothingToClose;
-    return say(`Closing ${labelOf(content, app)}.`, { type: 'close', app });
+  const theme = readTheme(words);
+  if (theme) return alone({ type: 'theme', theme });
+
+  if (TIDY.test(words) && isOnlyFiller(words.replace(TIDY, ''), TIDY_FILLER)) {
+    return isDesktop ? alone({ type: 'arrange', layout: 'tidy' }) : noWindowsTo('tidy up');
+  }
+
+  for (const [type, pattern] of WINDOW_REQUESTS) {
+    const what = pattern.exec(words)?.groups?.what;
+    const windows = what !== undefined && readWindows(type, what.trim());
+    if (windows) return changeWindows(type, windows);
   }
 
   if (!OPEN.test(words)) return null;
   const inView = IN_VIEW.exec(words);
   const request = words.replace(OPEN, '').replace(IN_VIEW, '');
-  const target = readTarget(content, request, findNamedApps(content, message), about.length > 0 || !place ? about : [place.app]);
+  const named = findNamedApps(content, message);
+  const unnamed = about.length > 0 || !place ? about : [place.app];
+  if (LIVE.test(request) && !inView) {
+    const app = readTarget(content, request.replace(LIVE_FILLER, ' '), named, unnamed);
+    const live = LIVE_PLACES.find((other) => app?.type === 'open' && !app.section && other.app === app.app);
+    if (live && hasPlace(content, live)) {
+      return { ...openPlace({ type: 'open', ...live }), reply: `Here is the live ${labelOf(content, live.app)}.` };
+    }
+  }
+  const target = readTarget(content, request, named, unnamed);
   if (!target) return null;
   if (inView && target.type === 'open') return switchView(inView[1] as GuideView, target);
   return openPlace(target);
+
+  /** Which windows a request is about: none when nothing is in front, and null when it has other words too. */
+  function readWindows(type: 'close' | 'minimize' | 'maximize', what: string): SomeOrAll | null {
+    if (EVERY_WINDOW.test(what)) return { all: true };
+    // After "Compare BFR and Cloo".
+    if (/^(?:them|both|them both|both of them|both windows)$/.test(what)) return about.length === 2 ? { apps: about } : null;
+    const named = findNamedApps(content, message);
+    const others = named.reduce((left, id) => withoutApp(content, left, id), what);
+    const rest = named.length > 1 ? others.replace(/\b(and|both)\b/g, ' ') : others;
+    if (!isOnlyFiller(rest, type === 'close' ? COMMAND_FILLER : WINDOW_FILLER)) return null;
+    const front = place?.app ?? about[0];
+    return { apps: named.length > 0 || !front ? named : [front] };
+  }
+
+  function changeWindows(type: 'close' | 'minimize' | 'maximize', windows: SomeOrAll): GuideCommand {
+    const [app, second] = 'apps' in windows ? windows.apps : [];
+    const isOne = 'apps' in windows && !second;
+    if (type === 'close' && isOne) {
+      if (!isDesktop || !app || app === 'home') return say("There's no window to close here.");
+      return say(`Closing ${labelOf(content, app)}.`, { type, app });
+    }
+    if (!isDesktop) return noWindowsTo(type);
+    if (isOne && !app) return say(`There's no window in front to ${type}.`);
+    if (type !== 'maximize') return alone({ type, ...windows });
+    return isOne ? alone({ type, app }) : say('Only one window can fill the screen. Tell me which one.');
+  }
+
+  function alone(action: GuideAction): GuideCommand {
+    return say(`The site was asked to ${describeRequest(content, action)}.`, action);
+  }
 
   function switchView(next: GuideView, to: ({ type: 'open' } & PortfolioPlace) | null): GuideCommand {
     if (next === 'desktop' && !hasDesktop) {
@@ -109,7 +212,7 @@ export function readCommand(
     });
   }
 
-  function openPlace(action: Extract<GuideAction, { type: 'open' | 'compare' }>): GuideCommand {
+  function openPlace(action: PlaceAction): GuideCommand {
     if (action.type === 'compare') {
       const [left, right] = [action.left, action.right].map(({ app }) => labelOf(content, app));
       return say(`Here you go: ${left} and ${right}.`, action);
@@ -124,10 +227,38 @@ export function readCommand(
   }
 }
 
-const nothingToClose = say("There's no window to close here.");
+function noWindowsTo(verb: string): GuideCommand {
+  return say(`There are no windows to ${verb} on the page.`);
+}
 
 function say(reply: string, action: GuideAction | null = null): GuideCommand {
   return { reply, action, links: [] };
+}
+
+/** For the saved conversation. Nobody here knows whether it was possible, so it only says what was asked. */
+function describeRequest(content: PortfolioContent, action: GuideAction): string {
+  switch (action.type) {
+    case 'arrange':
+      return 'tidy up the windows';
+    case 'theme':
+      return `switch to ${action.theme} mode`;
+    case 'maximize':
+      return `maximize ${labelOf(content, action.app)}`;
+    default: {
+      const apps = 'apps' in action ? action.apps.map((app) => labelOf(content, app)) : ['every window'];
+      return `${action.type} ${apps.join(' and ')}`;
+    }
+  }
+}
+
+function readTheme(words: string): 'light' | 'dark' | null {
+  const switched = tidy(words.replace(LIGHTS_FILLER, ' '));
+  if (/\blights?\b/.test(words) && /^(on|off|out)$/.test(switched)) return switched === 'on' ? 'light' : 'dark';
+
+  const [named] = THEME.exec(words) ?? [];
+  if (!named || !ASKS_FOR_THEME.test(words) || !isOnlyFiller(words.replace(THEME, ' '), THEME_FILLER)) return null;
+  const isDark = /^(dark|night)/.test(named);
+  return isDark === TURNS_OFF.test(words) ? 'light' : 'dark';
 }
 
 /** The place a command names, when it names nothing else. */
@@ -137,7 +268,7 @@ function readTarget(
   named: string[],
   /** What it is about when it names nothing: "open it", "show me the links". */
   about: string[],
-): Extract<GuideAction, { type: 'open' | 'compare' }> | null {
+): PlaceAction | null {
   // "The projects section of your resume" names two apps, and one of them is a section of the other.
   const hosts = named.length > 0 ? named : about.length === 1 ? about : [];
   for (const id of hosts.length <= 2 ? hosts : []) {
@@ -169,8 +300,8 @@ function withoutApp(content: PortfolioContent, words: string, id: string): strin
     .reduce((rest, name) => ` ${rest} `.split(` ${name} `).join(' '), words);
 }
 
-function isOnlyFiller(words: string): boolean {
-  return words.replace(COMMAND_FILLER, ' ').trim() === '';
+function isOnlyFiller(words: string, filler = COMMAND_FILLER): boolean {
+  return words.replace(filler, ' ').trim() === '';
 }
 
 function tidy(words: string): string {
@@ -188,7 +319,7 @@ export function decideAction(
   content: PortfolioContent,
   message: string,
   choice: PortfolioChoice,
-): GuideAction | null {
+): PlaceAction | null {
   if (ASKS_TO_STAY.test(normalize(message))) return null;
   const [left, right, third] = choice.about;
   if (right && !third && asksToCompare(message)) {
@@ -210,7 +341,7 @@ export function chooseAction(
   { message, place }: Pick<GuideQuestion, 'message' | 'place'>,
   choice: PortfolioChoice,
   block: Record<string, unknown> | null,
-): GuideAction | null {
+): PlaceAction | null {
   if (ASKS_TO_STAY.test(normalize(message)) || block?.covered === false) return null;
 
   if (Array.isArray(block?.compare) && block.compare.length === 2) {

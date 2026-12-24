@@ -220,6 +220,28 @@ describe('without a model', () => {
     expect(saveChatExchange).toHaveBeenCalledTimes(2);
   });
 
+  it.each<[string, object, string]>([
+    ['close everything', { type: 'close', all: true }, 'The site was asked to close every window.'],
+    ['close BFR and Cloo', { type: 'close', apps: ['bfr', 'cloo'] }, 'The site was asked to close BFR and Cloo.'],
+    ['minimise BFR', { type: 'minimize', apps: ['bfr'] }, 'The site was asked to minimize BFR.'],
+    ['make BFR bigger', { type: 'maximize', app: 'bfr' }, 'The site was asked to maximize BFR.'],
+    ['tidy up', { type: 'arrange', layout: 'tidy' }, 'The site was asked to tidy up the windows.'],
+    ['dark mode', { type: 'theme', theme: 'dark' }, 'The site was asked to switch to dark mode.'],
+  ])('sends the action for "%s" without a word, and saves what was asked', async (message, action, answer) => {
+    const res = await post(message);
+    expect(await res.text()).toBe(`data: ${JSON.stringify({ action })}\n\ndata: [DONE]\n\n`);
+    expect(asked).toEqual([]);
+    const [[exchange]] = vi.mocked(saveChatExchange).mock.calls;
+    expect(exchange).toMatchObject({ question: message, answer, extras: { action, links: [] } });
+  });
+
+  it('says one thing and does nothing where there are no windows', async () => {
+    const body = { view: 'page', hasDesktop: false, place: { app: 'bfr' } };
+    expect(await ask('close everything', { body })).toEqual(['There are no windows to close on the page.', '[DONE]']);
+    expect(await ask('dark mode', { body })).toEqual([{ action: { type: 'theme', theme: 'dark' } }, '[DONE]']);
+    expect(asked).toEqual([]);
+  });
+
   it.each(['Hi!', 'Thanks', 'What is this site?', 'What can you do?'])('answers "%s" and opens nothing', async (message) => {
     expect(await ask(message)).toEqual([expect.any(String), '[DONE]']);
     expect(asked).toEqual([]);
@@ -259,6 +281,24 @@ describe('what the model is told', () => {
     expect(asked[0].messages.slice(1, 3)).toEqual([
       { role: 'user', content: 'What is Cloo?' },
       { role: 'assistant', content: 'A terminal, see my note.' },
+    ]);
+    expect(lastMessage()).toContain('[cloo/stack]');
+  });
+
+  it('hears what the site was asked to do, and "it" still means what we talked about before that', async () => {
+    vi.mocked(listChatMessages).mockResolvedValue([
+      saved('user', 'What is Cloo?'),
+      saved('assistant', 'A terminal.'),
+      saved('user', 'tidy up'),
+      saved('assistant', 'The site was asked to tidy up the windows.', {
+        action: { type: 'arrange', layout: 'tidy' },
+        links: [],
+      }),
+    ]);
+    await ask("What's it built with?", { body: { place: { app: 'bfr' } } });
+    expect(asked[0].messages.slice(3, 5)).toEqual([
+      { role: 'user', content: 'tidy up' },
+      { role: 'assistant', content: 'The site was asked to tidy up the windows.' },
     ]);
     expect(lastMessage()).toContain('[cloo/stack]');
   });
@@ -339,6 +379,18 @@ describe('text that tries to change the rules', () => {
     expect(events).toEqual(['See this, that and that too.', '[DONE]']);
   });
 
+  it.each<object>([
+    { type: 'close', all: true },
+    { type: 'close', apps: ['bfr'] },
+    { type: 'minimize', all: true },
+    { type: 'maximize', app: 'bfr' },
+    { type: 'arrange', layout: 'tidy' },
+    { type: 'theme', theme: 'dark' },
+  ])('never changes a window or the theme, even when the model writes %j', async (action) => {
+    model = writes(`<<<${JSON.stringify({ ...action, action, open: action })}>>>\nDone. {"action":${JSON.stringify(action)}}`);
+    expect(await ask('Do you know Rust?')).toEqual(['Done.', '[DONE]']);
+  });
+
   it('stays evidence in the content file, and never becomes a link in a written reply', async () => {
     vi.resetModules();
     const [home, ...apps] = structuredClone(example.apps);
@@ -388,6 +440,26 @@ describe('saving', () => {
       { role: 'user', content: 'Do you know Rust?', at },
       { role: 'assistant', content: text, at, ...(action as object), ...(links as object) },
       { role: 'assistant', content: 'From the chat.', at },
+    ]);
+  });
+
+  it('gives back an action that came alone as it was sent, without the words that are for the model', async () => {
+    const action = { type: 'close', all: true } as const;
+    vi.mocked(listChatMessages).mockResolvedValue([
+      saved('user', 'close everything'),
+      saved('assistant', 'The site was asked to close every window.', { action, links: [] }),
+      saved('user', 'close BFR'),
+      saved('assistant', 'Closing BFR.', { action: { type: 'close', app: 'bfr' }, links: [] }),
+    ]);
+    const request = new Request('https://glassatlas.dev/api/guide', {
+      headers: { origin: PORTFOLIO, authorization: `Bearer ${TOKEN}` },
+    });
+    const { messages } = await (await GET({ request } as unknown as Parameters<typeof GET>[0])).json();
+    expect(messages).toMatchObject([
+      { content: 'close everything' },
+      { content: '', action },
+      { content: 'close BFR' },
+      { content: 'Closing BFR.', action: { type: 'close', app: 'bfr' } },
     ]);
   });
 

@@ -81,8 +81,8 @@ const TOPICS: Topic[] = [
     page: 'contact',
   },
   {
-    // Says which projects have public source.
-    asks: /\b(git ?hub|open source|source code|repos?|repositor(y|ies))\b|\bthe code\b/,
+    // Says which projects have public source. "How do you test your code?" doesn't ask for that.
+    asks: /\b(git ?hub|open source|source code|repos?|repositor(y|ies))\b|\bthe code\b|\b(where( is)?|see|find|view|browse|share|show me|look (at|through)|link to)( (some|any|more))?( of)? your code\b|\byour code public\b|^your code$/,
     places: [{ app: 'contact', section: 'paths' }],
     page: 'contact',
   },

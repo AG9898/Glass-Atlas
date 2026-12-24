@@ -4,6 +4,7 @@ import { stripWikiLinks } from '$lib/utils/wiki-links';
 import { consumeMessage, isValidSessionToken, sha256Hex } from './chat-session';
 import { findLimitSessionHash, type SavedChatMessage } from './db/chat-messages';
 import type { ChatRateLimitResult } from './db/notes';
+import { comesAlone } from './guide-actions';
 
 // Who may call /api/guide, and who is asking. The contract is docs/GUIDE_API.md.
 
@@ -67,15 +68,17 @@ export async function consumeGuideMessage(guideSessionHash: string): Promise<Cha
 /**
  * Messages as the guide gets them, with what an answer of its own did and offered. It has no note
  * pages, so a link to a note becomes its words. The time lets its own copy expire with this one.
+ * What is saved about an action that went out alone is for the model, so that has no words here either.
  */
 export function toGuideMessages(
   messages: (Pick<SavedChatMessage, 'role' | 'content' | 'createdAt'> & Partial<Pick<SavedChatMessage, 'extras'>>)[],
 ) {
   return messages.map(({ role, content, extras, createdAt }) => {
     const { action, links = [] } = extras && 'links' in extras ? extras : {};
+    const isAlone = action && comesAlone(action);
     return {
       role,
-      content: role === 'assistant' ? stripWikiLinks(content) : content,
+      content: isAlone ? '' : role === 'assistant' ? stripWikiLinks(content) : content,
       at: createdAt.toISOString(),
       ...(action && { action }),
       ...(links.length > 0 && { links }),

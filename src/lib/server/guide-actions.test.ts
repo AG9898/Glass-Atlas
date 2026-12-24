@@ -5,10 +5,12 @@ vi.mock('$env/dynamic/private', () => ({ env: {} }));
 import {
   chooseAction,
   chooseLinks,
+  comesAlone,
   createIdCheck,
   decideAction,
   listLinks,
   readCommand,
+  type GuideAction,
   type GuideQuestion,
 } from './guide-actions';
 import { choosePortfolioText } from './portfolio-choice';
@@ -59,8 +61,6 @@ describe('commands', () => {
     expect(command('close it', phone)).toMatchObject({ action: null, reply: expect.stringMatching(/no window/) });
     expect(command('close it', { view: 'page', place: BFR })?.action).toBeNull();
     expect(command('close it')?.action).toBeNull();
-    expect(command('close everything', { place: BFR })?.action).toBeNull();
-    expect(command('close BFR and Cloo')?.action).toBeNull();
     expect(command('switch to the desktop')?.action).toBeNull();
   });
 
@@ -77,6 +77,157 @@ describe('commands', () => {
     'Do windows close by themselves?',
   ])('leaves "%s" to the model', (message) => {
     expect(command(message, { place: BFR })).toBeNull();
+  });
+});
+
+const AFTER_CLOO = [{ question: 'What is Cloo?', answer: 'A terminal.' }];
+const COMPARED = [{ question: 'Compare BFR and Cloo', answer: 'One is a game.' }];
+const CLOSE_ALL = { type: 'close', all: true };
+const HIDE_ALL = { type: 'minimize', all: true };
+const TIDY = { type: 'arrange', layout: 'tidy' };
+const DARK = { type: 'theme', theme: 'dark' };
+const LIGHT = { type: 'theme', theme: 'light' };
+
+describe('requests for the windows and the theme', () => {
+  it.each<[string, object, Options?]>([
+    ['Close everything please', CLOSE_ALL],
+    ['can u close all my windows?', CLOSE_ALL],
+    ['close them all', CLOSE_ALL],
+    ['close the windows', CLOSE_ALL, { place: BFR }],
+    ['shut everything down', CLOSE_ALL],
+    ['close BFR and Cloo', { type: 'close', apps: ['bfr', 'cloo'] }],
+    ['Could you close both BFR, Cloo and the resume?', { type: 'close', apps: ['bfr', 'cloo', 'cv'] }],
+    ['close Weather & Wellness and Waypoint', { type: 'close', apps: ['weather', 'waypoint'] }],
+    ['close both', { type: 'close', apps: ['bfr', 'cloo'] }, { previous: COMPARED }],
+    ['minimise BFR', { type: 'minimize', apps: ['bfr'] }],
+    ['minimize bfr and cloo pls', { type: 'minimize', apps: ['bfr', 'cloo'] }],
+    ['minimise it', { type: 'minimize', apps: ['bfr'] }, { place: BFR, previous: AFTER_CLOO }],
+    ['minimise it', { type: 'minimize', apps: ['bfr'] }, { previous: AFTER_BFR }],
+    ['hide this window', { type: 'minimize', apps: ['bfr'] }, { place: BFR }],
+    ['put BFR in the dock', { type: 'minimize', apps: ['bfr'] }],
+    ['hide everything', HIDE_ALL],
+    ['show me the desktop', HIDE_ALL],
+    ['maximise BFR', { type: 'maximize', app: 'bfr' }],
+    ['make BFR a bit bigger', { type: 'maximize', app: 'bfr' }],
+    ['can you make this bigger?', { type: 'maximize', app: 'bfr' }, { place: BFR }],
+    ['Full-screen please', { type: 'maximize', app: 'bfr' }, { place: BFR }],
+    ['tidy up', TIDY],
+    ['Can you arrange my windows?', TIDY],
+    ['organise the windows', TIDY],
+    ['clean up the desktop', TIDY],
+    ['dark mode', DARK],
+    ['turn on dark mode', DARK],
+    ['change the theme to dark', DARK],
+    ['turn off light mode', DARK],
+    ['turn the lights off', DARK],
+    ['turn the lights on', LIGHT],
+    ['Switch the site to light mode, please', LIGHT],
+    ['turn dark mode off', LIGHT],
+  ])('"%s"', (message, action, options) => {
+    const { reply, ...extras } = command(message, options) ?? {};
+    expect(extras).toEqual({ action, links: [] });
+    expect(comesAlone(action as GuideAction)).toBe(true);
+    // Only saved, for the model. It can't know what came of it.
+    expect(reply).toMatch(/^The site was asked to [^.]+\.$/);
+  });
+
+  // Each looks like one of the requests above.
+  it.each([
+    'how do you close a deal?',
+    'close the deal',
+    'close everything except BFR',
+    'close all the other windows',
+    'close BFR and Photoshop',
+    'close BFR and Cloo and tell me about buddy',
+    'which windows are open?',
+    'why did everything close?',
+    'minimise costs',
+    'how did you minimise re-renders in BFR?',
+    'hide your email',
+    'hide the chat',
+    'what is in the dock?',
+    'send it to production',
+    'how does the desktop work?',
+    'what would make BFR bigger?',
+    'make the text bigger',
+    'make BFR bigger and Cloo smaller',
+    'maximise performance',
+    'does BFR run in full screen?',
+    'exit full screen',
+    'tidy code',
+    'tidy up your code',
+    'how does Cloo arrange its windows?',
+    'can Cloo tidy up my windows?',
+    'arrange a call',
+    'organise your projects',
+    'clean up the code',
+    'clean up',
+    'organise your apps',
+    'does BFR have a dark mode?',
+    'is there a dark mode?',
+    'dark mode in Waypoint',
+    'switch Waypoint to dark mode',
+    'dark mode or light mode?',
+    'is it in dark mode?',
+    'change the theme',
+    'dark',
+    'make light of it',
+    'did you turn the lights off?',
+    'turn it off',
+  ])('leaves "%s" to the model', (message) => {
+    expect(command(message, { place: BFR })).toBeNull();
+  });
+
+  it('for one app to close keep its words, which the portfolio already knows', () => {
+    const closing = command('close it', { place: BFR });
+    expect(closing).toEqual({ reply: 'Closing BFR.', action: { type: 'close', app: 'bfr' }, links: [] });
+    expect(comesAlone({ type: 'close', app: 'bfr' })).toBe(false);
+  });
+
+  it.each(['close everything', 'close BFR and Cloo', 'minimise it', 'hide everything', 'make it bigger', 'tidy up'])(
+    '"%s" gets a sentence and no action where there are no windows',
+    (message) => {
+      for (const hasDesktop of [true, false]) {
+        const { action, reply } = command(message, { view: 'page', hasDesktop, place: BFR }) ?? {};
+        expect(action).toBeNull();
+        expect(reply).toMatch(/^There are no windows to (close|minimize|maximize|tidy up) on the page\.$/);
+      }
+    },
+  );
+
+  it('change the theme there too, and take someone who asks for the desktop to it', () => {
+    expect(command('dark mode', { view: 'page', hasDesktop: false })?.action).toEqual(DARK);
+    expect(command('show me the desktop', { view: 'page' })?.action).toEqual({ type: 'view', view: 'desktop' });
+  });
+
+  it('say so when nothing is in front, or when only one can be', () => {
+    expect(command('minimise it')).toMatchObject({ action: null, reply: "There's no window in front to minimize." });
+    expect(command('make it bigger')?.action).toBeNull();
+    expect(command('maximise BFR and Cloo')).toMatchObject({ action: null, reply: expect.stringMatching(/^Only one window/) });
+  });
+});
+
+describe('the live sites', () => {
+  const PHONE = { type: 'open', app: 'waypoint', section: 'overview', spot: 'phone' };
+
+  it('open inside their own windows', () => {
+    const atlas = { type: 'open', app: 'glass-atlas', section: 'overview' };
+    expect(command('Open the live Glass Atlas')).toMatchObject({ action: atlas, reply: 'Here is the live Glass Atlas.' });
+    expect(command('show me the real Waypoint')?.action).toEqual(PHONE);
+    expect(command('show me the real one', { place: { app: 'waypoint' } })?.action).toEqual(PHONE);
+  });
+
+  it.each(['is Waypoint live?', 'open the live BFR', 'how many live players are there?', 'show me real data'])(
+    'are not what "%s" asks for',
+    (message) => {
+      expect(command(message)).toBeNull();
+    },
+  );
+
+  it('need the place to be in the content file', () => {
+    const apps = content.apps.map((app) => ({ ...app, sections: app.sections.map((section) => ({ ...section, spots: [] })) }));
+    const { question, choice } = ask('show me the real Waypoint');
+    expect(readCommand({ ...content, apps }, question, choice.about)).toBeNull();
   });
 });
 
@@ -134,6 +285,11 @@ describe('the action for a question', () => {
     ['a comparison of three', { compare: ['cv', 'bfr', 'cloo'] }],
     ['closing something', { close: 'bfr', type: 'close' }],
     ['another view', { view: 'page' }],
+    ['closing everything', { type: 'close', all: true, close: { all: true } }],
+    ['minimising something', { type: 'minimize', apps: ['bfr'], minimize: 'bfr' }],
+    ['maximising something', { type: 'maximize', app: 'bfr', maximize: 'bfr' }],
+    ['tidying up', { type: 'arrange', layout: 'tidy', arrange: 'tidy' }],
+    ['a theme', { type: 'theme', theme: 'dark' }],
   ])('is dropped when it names %s', (_, block) => {
     expect(choose('Do you know Rust?', block)).toBeNull();
   });

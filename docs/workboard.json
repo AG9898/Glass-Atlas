@@ -3862,7 +3862,7 @@
       "id": "CHAT-12C",
       "title": "Recognise the guide's desktop requests",
       "description": "On the portfolio, a visitor can ask to close several or all windows, minimise, maximise, tidy up, or change to light or dark. The portfolio carries these out (its task V3_006). Recognise the requests and send the actions, without the model. The plan and exact shapes are in _work/guide/desktop-actions.md. The portfolio is released first.",
-      "status": "todo",
+      "status": "done",
       "priority": "high",
       "group_id": "CHAT",
       "depends_on": [

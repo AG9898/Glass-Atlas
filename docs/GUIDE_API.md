@@ -19,7 +19,7 @@ Status: built on both sides and tried with the live models, but not live yet. A 
 | Request | What it does |
 |---|---|
 | `POST /api/guide` | Asks a question. Body: `{ message, view, hasDesktop, place }`, where `view` is `desktop` or `page` and `place` is `{ app, section? }` or null. All four are required, and `message` has 1 to 500 characters. A `place` that isn't in the content file counts as the nearest one that is, or none. Streams the answer. |
-| `GET /api/guide` | The conversation, oldest first: `{ messages: [{ role, content, at, action?, links? }] }`. `role` is `user` or `assistant`. `at` is when the question was sent (ISO 8601), the same for it and its answer, so a copy in the tab can expire together with the saved one. The portfolio doesn't call this at present. |
+| `GET /api/guide` | The conversation, oldest first: `{ messages: [{ role, content, at, action?, links? }] }`. `role` is `user` or `assistant`. `content` is empty for an answer that was only an action. `at` is when the question was sent (ISO 8601), the same for it and its answer, so a copy in the tab can expire together with the saved one. The portfolio doesn't call this at present. |
 | `DELETE /api/guide` | Starts over and returns 204. The message count stays. After an exchange, the portfolio may also send it with the token the tab had before, to remove that conversation. |
 | `POST /api/guide/handoff` | Body `{ code }`. Returns `{ token, messages }` once, with messages as in `GET`: `at` is ISO 8601 and is the original time. An unknown, used or expired code gets the same 404. The new token replaces any the tab had. |
 | `POST /api/chat/handoff` | Glass Atlas only, with the chat cookie. Returns `{ code }` for the visitor's conversation, 409 when there is none to hand over, and 403 to a request from another site. |
@@ -47,6 +47,7 @@ Only a finished answer is saved, with its action and links. The stream closes on
 How the portfolio reads it:
 
 - An action without text is a complete answer. `[DONE]` with neither is no answer.
+- A window or theme command waits for `[DONE]`, and runs only if no text came. See [Actions](#actions).
 - `links` without any text are ignored.
 - It gives up after 75 seconds without a byte. The models take 12 + 12 + 30 seconds at most until the first text, and 30 between two texts. Keep both well under that.
 
@@ -56,9 +57,29 @@ Text is Markdown. Messages that were handed over come from the chat on Glass Atl
 
 ## Actions
 
-`open`, `compare`, `view`, `close` and `tour`, with the fields in the portfolio's action table. Glass Atlas sends an action only if every app, section and spot in it is in the content file.
+Glass Atlas sends an action only if every app, section and spot in it is in the content file.
 
-- **`view` and `close`** are sent only when the visitor's message is that request and nothing else. `close` is never sent on the page, and `view: "desktop"` never without `hasDesktop`. `close` can name a window that isn't open: only the portfolio knows which ones are.
+| Action | For example | Text |
+|---|---|---|
+| `{ type: "open", app, section?, spot? }` | "open BFR" | Yes |
+| `{ type: "compare", left, right }`, each `{ app, section?, spot? }` | "compare BFR and Cloo" | Yes |
+| `{ type: "view", view, app?, section? }` | "switch to the page" | Yes |
+| `{ type: "close", app }` | "close it" | Yes: "Closing BFR." |
+| `{ type: "close", apps: [...] }` or `{ type: "close", all: true }` | "close BFR and Cloo", "close everything" | Never |
+| `{ type: "minimize", apps: [...] }` or `{ type: "minimize", all: true }` | "minimise BFR", "show me the desktop" | Never |
+| `{ type: "maximize", app }` | "make it bigger" | Never |
+| `{ type: "arrange", layout: "tidy" }` | "tidy up" | Never |
+| `{ type: "theme", theme: "light" }`, or `"dark"` | "dark mode" | Never |
+| `{ type: "tour", steps }` | Not sent | |
+
+- **`view`, `close` and everything below it** are sent only when the visitor's message is that request and nothing else. The words decide it. The model can choose only `open` and `compare`, whatever it writes.
+- **The five that never have text** come as the action and then `[DONE]`, without links. Only the portfolio knows which windows are open, so it says what happened ("Closed 4 windows", "No windows are open"). It holds such an action until `[DONE]` and drops it if there was any text, because that would be a model's answer. A stream that breaks off, or ends with an error, does nothing.
+- **Their fields are exactly those in the table:** one of `app`, `apps` and `all`, and nothing else. `all` is only ever `true`, and `apps` has at least one. An unknown app or field refuses the whole action. An id is an app, never a window: `waypoint` is its reading and its phone.
+- **An older portfolio** doesn't know these five. It skips them, finds an answer with neither action nor text, and shows that no answer came. So release a new action on the portfolio first.
+- **"It" and "this"** are the window in front, or else the app last talked about.
+- **Where there are no windows,** on the page or a small screen, a window request gets one sentence from Glass Atlas and no action, so the portfolio adds none of its own. `theme` is sent everywhere. `view: "desktop"` is never sent without `hasDesktop`.
+- **A window that isn't open** can still be named, and only the portfolio can say so.
+- **The live sites** are `open` actions: `glass-atlas`, section `overview`, and `waypoint`, section `overview`, spot `phone`. They are sent for "open the live Glass Atlas" and "show me the real Waypoint" while the content file lists those places.
 - **`open`** isn't sent for the place the visitor already has in front of them, unless they asked for it or it adds a section or spot.
 - **`tour`** is never sent. The portfolio starts its tours itself, with its own words. If this ever changes, the text has to repeat the first stop's `say`.
 
@@ -78,6 +99,6 @@ Links are offered as buttons and never open by themselves. They come from the co
 ## Limits and privacy
 
 - 50 messages a day. A conversation that was handed over keeps counting against the visitor's Glass Atlas limit. Suggested questions and tours are answered from the content file by the portfolio and cost nothing.
-- One question makes one model request, plus the usual fallbacks. Small talk and plain commands ("open BFR", "close it") make none, but every message counts.
+- One question makes one model request, plus the usual fallbacks. Small talk and plain commands ("open BFR", "close it", "dark mode") make none, but every message counts.
 - A handoff **copies** the conversation. The code works once, for five minutes, and only its hash is stored. Messages keep their original time, so a copy is also gone 24 hours after each message was sent. Starting over on one site leaves the other's copy, and cancels a code that wasn't used yet.
 - Logs never hold message text, tokens or codes.

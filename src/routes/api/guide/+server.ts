@@ -19,6 +19,7 @@ import {
 import {
   chooseAction,
   chooseLinks,
+  comesAlone,
   createIdCheck,
   decideAction,
   readCommand,
@@ -127,8 +128,10 @@ export const POST: RequestHandler = forGuide(async ({ request, platform }) => {
   if (written) {
     const { reply, ...extras } = written;
     const first = [...session, ...(extras.action ? [{ action: extras.action }] : [])];
-    const text = checkAnswerLinks(makeFixedStream(reply), createLinkCheck([]));
-    return send(text, { first, finish: () => finishWith(extras) }, save);
+    const isAlone = extras.action !== null && comesAlone(extras.action);
+    const text = checkAnswerLinks(makeFixedStream(isAlone ? '' : reply), createLinkCheck([]));
+    const finish = () => ({ ...finishWith(extras), ...(isAlone && { words: reply }) });
+    return send(text, { first, finish }, save);
   }
 
   // --- Everything else: one request to the model ---

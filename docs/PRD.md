@@ -5,7 +5,7 @@
 > | Track | State |
 > |---|---|
 > | Shipped | Phases 1–9 |
-> | Built, not live yet | Smoother chat answers, and windows and light or dark on request for the assistant on adenguo.com |
+> | Shipped, 24 December 2026 | Smoother chat answers, and windows and light or dark on request for the assistant on adenguo.com |
 
 ---
 

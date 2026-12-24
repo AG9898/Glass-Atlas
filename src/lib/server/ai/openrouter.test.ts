@@ -203,7 +203,7 @@ describe('streamChatCompletion', () => {
     expect(getRequestBody(fetchMock, 1)).toMatchObject({ model: 'openrouter/free' });
   });
 
-  it('turns thinking off for the default model only, because others can refuse that', async () => {
+  it('turns thinking off only for models that are known to accept that', async () => {
     const ask = async (primary: string, fallback: string) => {
       envMock.OPENROUTER_MODEL = primary;
       envMock.OPENROUTER_FALLBACK_MODEL = fallback;
@@ -222,6 +222,8 @@ describe('streamChatCompletion', () => {
     expect(fallback).not.toHaveProperty('reasoning');
 
     const [chosen, defaultAsFallback] = await ask('test-model', DEFAULT_OPENROUTER_MODEL);
+    const [superModel] = await ask('nvidia/nemotron-3.5-super-vl:free', '');
+    expect(superModel).toMatchObject({ reasoning: { effort: 'none' } });
     expect(chosen).not.toHaveProperty('reasoning');
     expect(defaultAsFallback).toMatchObject({ reasoning: { effort: 'none' } });
   });
@@ -244,6 +246,26 @@ describe('streamChatCompletion', () => {
     expect(getRequestBody(fetchMock, 0)).toMatchObject({ model: 'test-model' });
     expect(getRequestBody(fetchMock, 1)).toMatchObject({ model: 'fallback-model' });
     expect(raw).toContain('fallback answer');
+  });
+
+  it('uses the fallback model, and logs why, when nobody offers the primary one', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const answer = makeSseStream([JSON.stringify({ choices: [{ delta: { content: 'fallback answer' } }] }), '[DONE]']);
+    const gone = { error: { code: 404, message: 'Provider returned error' } };
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(gone, { status: 404 }))
+      .mockResolvedValueOnce(new Response(answer));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const raw = await readStream(await streamChatCompletion([{ role: 'user', content: 'private words' }]));
+
+    expect(raw).toContain('fallback answer');
+    expect(getRequestBody(fetchMock, 1)).toMatchObject({ model: 'fallback-model' });
+    expect(warn.mock.calls).toEqual([
+      ['[openrouter] Asking the fallback model:', 'OpenRouter chat request failed with 404: Provider returned error'],
+    ]);
+    warn.mockRestore();
   });
 
   it('uses the fallback model after a primary temporary provider failure', async () => {

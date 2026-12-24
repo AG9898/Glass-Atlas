@@ -4,13 +4,17 @@ export const DEFAULT_OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1';
 export const DEFAULT_OPENROUTER_MODEL = 'nvidia/nemotron-3-ultra-550b-a55b:free';
 export const DEFAULT_OPENROUTER_FALLBACK_MODEL = 'openrouter/free';
 /**
- * Asks a model to answer without thinking first. The default model thinks at its
- * highest effort unless told otherwise, and visitors can't see that: on
- * 2026-12-23 it had written nothing to read after 150 seconds, against 4 to 8
- * seconds without. Only sent to that model. OpenRouter refuses it with a 400 for
- * a model that must think, and the fallback router can pick one of those.
+ * Asks a model to answer without thinking first. These two think unless told
+ * otherwise, and visitors can't see that: on 2026-12-23 the default model had
+ * written nothing to read after 150 seconds, against 4 to 8 seconds without.
+ * Only sent to models that are known to accept it. OpenRouter refuses it with a
+ * 400 for a model that must think, and the free router can pick one of those.
  */
 const WITHOUT_THINKING = { reasoning: { effort: 'none' } } as const;
+const CAN_SKIP_THINKING: readonly string[] = [
+  DEFAULT_OPENROUTER_MODEL,
+  'nvidia/nemotron-3.5-super-vl:free',
+];
 export const DEFAULT_OPENROUTER_TIMEOUT_MS = 20_000;
 /**
  * Max gap allowed between successive upstream SSE reads once a chat
@@ -83,8 +87,9 @@ type SseParsedEvent =
   | { type: 'done' }
   | { type: 'other' };
 
+/** Another model may still answer. A 404 means that nobody offers this one any more, or for now. */
 function isRetryableStatus(status: number): boolean {
-  return status === 408 || status === 429 || status === 502 || status === 503 || status === 504;
+  return status === 404 || status === 408 || status === 429 || status === 502 || status === 503 || status === 504;
 }
 
 /**
@@ -407,7 +412,7 @@ async function performHttpFetch(
         model,
         messages,
         stream: true,
-        ...(model === DEFAULT_OPENROUTER_MODEL ? WITHOUT_THINKING : {}),
+        ...(CAN_SKIP_THINKING.includes(model) ? WITHOUT_THINKING : {}),
       }),
       signal: controller.signal,
     });
@@ -441,7 +446,7 @@ async function performHttpFetch(
  *  - `ok: true` once `isReadable` accepts the text so far (the returned
  *    stream starts with that text and continues live from there).
  *  - `ok: false` for HTTP-level retryable failures (network error, timeout,
- *    429/502/503/504), an in-band SSE `error` event arriving before any
+ *    404/429/502/503/504), an in-band SSE `error` event arriving before any
  *    readable text, a stream that completes without any, a stall, or no
  *    readable text within DEFAULT_OPENROUTER_FIRST_TEXT_TIMEOUT_MS of the
  *    request, whatever else has arrived — all of these are safe to retry with
@@ -608,6 +613,8 @@ export async function streamChatCompletion(
     throw new Error(primaryOutcome.detail);
   }
 
+  // Logged because a model that is gone for good otherwise shows only in slower, weaker answers.
+  console.warn('[openrouter] Asking the fallback model:', primaryOutcome.detail);
   const fallbackOutcome = await attempt(fallbackModel);
   if (fallbackOutcome.ok) return fallbackOutcome.stream;
 

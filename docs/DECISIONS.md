@@ -43,7 +43,7 @@ Tracks open questions and resolved design decisions for Glass Atlas.
 | Medium | 41.8 s | 121.0 s | stopped at 150 s |
 
 The free service was slow that evening, at about 7 tokens a second. On a fast day the default took 2.5 to 17.8 seconds, so thinking is what makes a slow day unusable.
-**Consequences:** Without thinking, the model misses rules that it read long before the question, so a short reminder now ends the message. It doesn't cure a slow day: some questions still passed 30 seconds and went to the fallback.
+**Consequences:** Without thinking, the model misses rules that it read long before the question, so a short reminder now ends the message. It doesn't cure a slow day: some questions still passed 30 seconds and went to the fallback. On 2026-12-24 the model was gone altogether for at least the time of testing, so a `404` now goes to the fallback too.
 **Alternatives rejected:** Medium effort was still four times over the limit. A shorter first limit would have thrown away answers that began after 21 to 29 seconds. Sending the setting to the fallback router too was rejected because OpenRouter refuses it for models that must think.
 **Affects:** `src/lib/server/ai/openrouter.ts`, `src/lib/server/personality.ts`, docs/ARCHITECTURE.md, docs/CONVENTIONS.md
 

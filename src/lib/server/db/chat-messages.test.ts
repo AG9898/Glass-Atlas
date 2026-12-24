@@ -7,15 +7,29 @@ import type { ChatMessageExtras } from './schema';
  * for word here, so a query that lost its session or age condition fails.
  */
 type Row = { id: number; hash: string; role: string; content: string; note: string | null; extras: string | null; at: string };
+type Handoff = { visitor: string; code: string | null; guide: string | null; at: string };
 
 const table = vi.hoisted(() => ({
   rows: [] as Row[],
+  handoffs: [] as Handoff[],
   queries: [] as string[],
   /** Runs before a query is answered. */
   before: (async () => {}) as (sql: string) => Promise<void>,
 }));
 
 const T = '"glass_atlas"."chat_messages"';
+const H = '"glass_atlas"."chat_handoffs"';
+/** Uses a code and copies the conversation, in one statement. The database itself settles a race. */
+const EXCHANGE =
+  `with "used" as (update ${H} set "code_hash" = $1, "guide_session_hash" = $2 ` +
+  `where (${H}."code_hash" = $3 and ${H}."created_at" > $4) returning "session_hash"), ` +
+  `"copied" as (insert into ${T} ("id", "session_hash", "role", "content", "note_slug", "extras", "created_at") ` +
+  `select nextval(pg_get_serial_sequence('glass_atlas.chat_messages', 'id')) as "id", $5 as "session_hash", ` +
+  `${T}."role", ${T}."content", ${T}."note_slug", ${T}."extras", ${T}."created_at" from ${T} ` +
+  `inner join "used" on ${T}."session_hash" = "used"."session_hash" where ${T}."created_at" > $6 ` +
+  `order by ${T}."created_at" asc, ${T}."id" asc returning "id", "role", "content", "created_at") ` +
+  `select "copied"."role", "copied"."content", "copied"."created_at" from "used" left join "copied" on true ` +
+  `order by "copied"."created_at" asc, "copied"."id" asc`;
 
 vi.mock('./index', () => ({
   db: drizzle(async (sql, params) => {
@@ -71,6 +85,31 @@ vi.mock('./index', () => ({
       }
       return { rows: [] };
     }
+    if (sql === `insert into ${H} ("id", "session_hash", "code_hash", "guide_session_hash", "created_at") values (default, $1, $2, default, $3)`) {
+      table.handoffs.push({ visitor: p[0], code: p[1], guide: null, at: p[2] });
+      return { rows: [] };
+    }
+    if (sql === `delete from ${H} where (${H}."code_hash" is not null and ${H}."created_at" <= $1)`) {
+      table.handoffs = table.handoffs.filter((row) => row.code === null || row.at > p[0]);
+      return { rows: [] };
+    }
+    if (sql === `delete from ${H} where (${H}."session_hash" = $1 and ${H}."code_hash" is not null)`) {
+      table.handoffs = table.handoffs.filter((row) => row.visitor !== p[0] || row.code === null);
+      return { rows: [] };
+    }
+    if (sql === `select "session_hash" from ${H} where ${H}."guide_session_hash" = $1`) {
+      return { rows: table.handoffs.filter((row) => row.guide === p[0]).map((row) => [row.visitor]) };
+    }
+    if (sql === EXCHANGE) {
+      const used = table.handoffs.find((row) => row.code === p[2] && row.at > p[3]);
+      if (!used) return { rows: [] };
+      Object.assign(used, { code: p[0], guide: p[1] });
+      const copies = table.rows
+        .filter((row) => row.hash === used.visitor && row.at > p[5])
+        .map((row, i) => ({ ...row, id: table.rows.length + 1 + i, hash: p[4] }));
+      table.rows.push(...copies);
+      return { rows: copies.length > 0 ? copies.map((r) => [r.role, r.content, r.at]) : [[null, null, null]] };
+    }
     throw new Error(`Unexpected query: ${sql}`);
   }),
 }));
@@ -116,6 +155,7 @@ beforeEach(async () => {
   vi.useFakeTimers();
   vi.setSystemTime(START);
   table.rows = [];
+  table.handoffs = [];
   table.queries = [];
   table.before = async () => {};
   errors = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -239,6 +279,131 @@ describe('starting over while another tab waits for an answer', () => {
   });
 });
 
+describe('handing a conversation over to the guide', () => {
+  const MINUTE = 60 * 1000;
+  const contents = async (hash: string) =>
+    (await chat.listChatMessages(hash)).map((message) => message.content);
+
+  it('copies the conversation once, with everything it had', async () => {
+    await save('visitor-1', 'First');
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    await save('visitor-1', 'Second', null, 'note-a');
+    await save('visitor-2', 'Someone else');
+    await chat.saveHandoffCode('visitor-1', 'code-1');
+
+    expect(await chat.exchangeHandoffCode('code-1', 'guide-1')).toEqual([
+      { role: 'user', content: 'First' },
+      { role: 'assistant', content: 'Answer to: First' },
+      { role: 'user', content: 'Second' },
+      { role: 'assistant', content: 'Answer to: Second' },
+    ]);
+    expect(await chat.listChatMessages('guide-1')).toEqual(await chat.listChatMessages('visitor-1'));
+    expect(await chat.exchangeHandoffCode('code-1', 'guide-2')).toBeNull();
+    expect(await chat.exchangeHandoffCode('code-2', 'guide-2')).toBeNull();
+    expect(await contents('guide-2')).toEqual([]);
+  });
+
+  it('takes a code for five minutes', async () => {
+    await save('visitor-1');
+    await chat.saveHandoffCode('visitor-1', 'code-1');
+    await chat.saveHandoffCode('visitor-1', 'code-2');
+
+    await vi.advanceTimersByTimeAsync(5 * MINUTE - 1);
+    expect(await chat.exchangeHandoffCode('code-1', 'guide-1')).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await chat.exchangeHandoffCode('code-2', 'guide-2')).toBeNull();
+  });
+
+  it('deletes a copy when the original would have been, even if the original is gone', async () => {
+    await save('visitor-1');
+    await vi.advanceTimersByTimeAsync(23 * HOUR);
+    await chat.saveHandoffCode('visitor-1', 'code-1');
+    await chat.exchangeHandoffCode('code-1', 'guide-1');
+    await chat.deleteChatMessages('visitor-1');
+    expect(await contents('guide-1')).toHaveLength(2);
+
+    await vi.advanceTimersByTimeAsync(HOUR - 1);
+    expect(table.rows).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(table.rows).toEqual([]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('sets the timer for a copy when nothing else has', async () => {
+    await save('visitor-1');
+    await chat.saveHandoffCode('visitor-1', 'code-1');
+    vi.clearAllTimers();
+    vi.setSystemTime(START); // clearing the timers also resets the clock to the real time
+    vi.resetModules();
+    const restarted = await import('./chat-messages');
+
+    await restarted.exchangeHandoffCode('code-1', 'guide-1');
+
+    expect(vi.getTimerCount()).toBe(1);
+  });
+
+  it('keeps the original when the guide starts over', async () => {
+    await save('visitor-1');
+    await chat.saveHandoffCode('visitor-1', 'code-1');
+    await chat.exchangeHandoffCode('code-1', 'guide-1');
+
+    await chat.deleteChatMessages('guide-1');
+
+    expect(await contents('guide-1')).toEqual([]);
+    expect(await contents('visitor-1')).toHaveLength(2);
+  });
+
+  it('works without messages when they expired after the code was made', async () => {
+    await save('visitor-1');
+    await vi.advanceTimersByTimeAsync(24 * HOUR - MINUTE);
+    await chat.saveHandoffCode('visitor-1', 'code-1');
+    await vi.advanceTimersByTimeAsync(MINUTE);
+
+    expect(await chat.exchangeHandoffCode('code-1', 'guide-1')).toEqual([]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("uses the visitor's message limit from then on, also after starting over", async () => {
+    await save('visitor-1');
+    await chat.saveHandoffCode('visitor-1', 'code-1');
+    await chat.exchangeHandoffCode('code-1', 'guide-1');
+    await chat.deleteChatMessages('guide-1');
+    await chat.deleteChatMessages('visitor-1');
+    await vi.advanceTimersByTimeAsync(48 * HOUR);
+    await chat.deleteExpiredChatMessages();
+
+    expect(await chat.findLimitSessionHash('guide-1')).toBe('visitor-1');
+    expect(await chat.findLimitSessionHash('guide-2')).toBe('guide-2');
+  });
+
+  it('deletes used and expired codes, and sets no timer for them', async () => {
+    await save('visitor-1');
+    const timers = vi.getTimerCount();
+    await chat.saveHandoffCode('visitor-1', 'used');
+    await chat.saveHandoffCode('visitor-1', 'expired');
+    await chat.exchangeHandoffCode('used', 'guide-1');
+    expect(vi.getTimerCount()).toBe(timers);
+    const codes = () => table.handoffs.map((row) => row.code);
+    expect(codes()).toEqual([null, 'expired']);
+
+    await vi.advanceTimersByTimeAsync(5 * MINUTE);
+    await chat.saveHandoffCode('visitor-1', 'next');
+    expect(codes()).toEqual([null, 'next']);
+    await vi.advanceTimersByTimeAsync(24 * HOUR);
+    expect(codes()).toEqual([null]);
+  });
+
+  it('forgets an unused code when the visitor starts over', async () => {
+    await save('visitor-1');
+    await chat.saveHandoffCode('visitor-1', 'code-1');
+    await chat.saveHandoffCode('visitor-2', 'code-2');
+
+    await chat.deleteChatMessages('visitor-1');
+
+    expect(table.handoffs.map((row) => row.code)).toEqual(['code-2']);
+  });
+});
+
 describe('expiry', () => {
   it('sets no timer at server start when nothing is stored', async () => {
     await chat.deleteExpiredChatMessages();
@@ -280,9 +445,9 @@ describe('expiry', () => {
     await vi.advanceTimersByTimeAsync(5 * HOUR);
     expect(table.rows).toEqual([]);
     expect(vi.getTimerCount()).toBe(0);
-    expect(table.queries).toHaveLength(4);
+    expect(table.queries).toHaveLength(6);
     await vi.advanceTimersByTimeAsync(1000 * HOUR);
-    expect(table.queries).toHaveLength(4);
+    expect(table.queries).toHaveLength(6);
   });
 
   it('clears the timer when the last conversation is deleted', async () => {

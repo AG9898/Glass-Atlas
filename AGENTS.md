@@ -603,3 +603,6 @@ Home's used notes were a transition, and in about a third of fast loads they jum
 
 ### 2026-12-24 — A free chat model can vanish without notice, so look at the log before the prompt
 Nemotron 3 Ultra answered every request with `404` while OpenRouter still listed it. `openrouter.ts` then moves on to the next model and leaves the failed one out for five minutes, so weaker answers may simply come from another model: look for `Asking the next model` in the server log. That memory is shared by every test in a file, so call `forgetModelFailures()` before a test that uses the real adapter.
+
+### 2026-12-24 — Steps that must happen together need one SQL statement
+The Neon HTTP driver has no interactive transactions, so a check in one query and a write in the next can both succeed for two requests. `exchangeHandoffCode()` puts an update, an insert and a select in one statement with Drizzle's `$with`. Drizzle's `insert().select()` wants every column, so the `id` has to come from `nextval()`.

@@ -50,6 +50,13 @@
       "when": 1797975133514,
       "tag": "0006_chat_messages",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798094784760,
+      "tag": "0007_chat_handoffs",
+      "breakpoints": true
     }
   ]
 }

@@ -92,6 +92,8 @@ src/
         [slug]/edit/+page.svelte
     api/
       chat/+server.ts                 — public; rate-limited streaming SSE, saved conversation
+      chat/handoff/+server.ts         — makes a code that takes the conversation to adenguo.com
+      guide/                          — for adenguo.com only; its conversation and the code exchange
   hooks.server.ts                     — Auth.js middleware, admin route guard, start-up clean-up
 ```
 
@@ -532,6 +534,7 @@ export async function searchNotesBySimilarity(embedding: number[], limit = 5) {
 - Rate limiting for `/api/chat` is enforced server-side per anonymous browser session cookie (`chat_session`), not per IP. Persist counters in `chat_rate_limits` keyed by SHA-256 hash of the cookie token, tracking `{ message_count, window_start }`. The limit check runs at the top of the `/api/chat` `+server.ts` handler before any embedding or LLM call.
 - Use `consumeChatRateLimit()` from `src/lib/server/db/notes.ts` for quota persistence so increment + window reset stay atomic in one DB upsert. Do not split reset/increment into multiple round trips.
 - The `chat_session` cookie must be opaque/random and set with secure defaults (`httpOnly`, `sameSite: 'lax'`, `path: '/'`, `secure` in production). Never trust client-submitted session IDs in JSON bodies for quota enforcement, or to choose a conversation: `GET` and `DELETE /api/chat` take the cookie and nothing else.
+- Wrap every handler under `/api/guide` in `forGuide()` from `guide-session.ts`, and export `answerPreflight` as its `OPTIONS`. Never set CORS headers anywhere else, and never on `/api/chat`. Identify the caller only with `readGuideSessionHash()`, and count messages with `consumeGuideMessage()`, never with the guide's own hash.
 - Cookie-clearing reset behavior is accepted for anonymous public chat. Do not add visitor accounts just to make chat quota non-resettable.
 - Never expose internal error messages or stack traces in API responses. Return generic error strings to the client.
 - Security response headers are applied to every response that `handle` returns by the `securityHeaders` handle, which is **first** in the `sequence(...)` in `hooks.server.ts` so that it wraps the whole chain and also decorates short-circuit responses (the `www` 308 redirect, the `/api/admin` 401). Never duplicate these headers in individual route handlers. The set includes: `X-Content-Type-Options: nosniff`, `Content-Security-Policy: frame-ancestors ...` (the site itself and the author's portfolio), `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`, and `Strict-Transport-Security` (production only). If new security headers are needed, add them to `securityHeaders` — not to individual routes.

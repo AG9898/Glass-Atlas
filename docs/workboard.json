@@ -3563,7 +3563,7 @@
       "id": "CHAT-11A",
       "title": "Give the guide its own sessions, conversations and handoff codes",
       "description": "Build the parts of docs/GUIDE_API.md that don't need a model: who is asking, GET and DELETE /api/guide, POST /api/guide/handoff and POST /api/chat/handoff, with CORS and preflight for the allowed origins. Handoff codes need one small table, which also remembers that a handed-over guide session counts against the visitor's Glass Atlas limit. Reuse the chat's hashing, quota and 24-hour deletion rather than copying them. The migration only adds a table; applying it to production needs the author's approval first, so everything else is built and committed with the task left in_progress until then.",
-      "status": "todo",
+      "status": "in_progress",
       "priority": "high",
       "group_id": "CHAT",
       "depends_on": [

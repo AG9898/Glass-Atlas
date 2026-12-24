@@ -1,7 +1,7 @@
-import { and, asc, eq, gt, lte, min } from 'drizzle-orm';
+import { and, asc, eq, gt, isNotNull, lte, min, sql } from 'drizzle-orm';
 import { describeError } from './describe-error';
 import { db } from './index';
-import { chatMessages, type ChatMessageExtras, type ChatMessageRow } from './schema';
+import { chatHandoffs, chatMessages, type ChatMessageExtras, type ChatMessageRow } from './schema';
 
 const LIFETIME_MS = 24 * 60 * 60 * 1000;
 
@@ -57,15 +57,21 @@ export async function saveChatExchange(exchange: {
   }
 }
 
-/** Starts a visitor over. Their message limit lives in another table and is not touched. */
+/**
+ * Starts a visitor over. Their message limit lives in another table and is not touched, and neither is
+ * a copy they already handed over.
+ */
 export async function deleteChatMessages(sessionHash: string): Promise<void> {
   markStartedOver(sessionHash);
   await db.delete(chatMessages).where(eq(chatMessages.sessionHash, sessionHash));
   try {
     await followOldestMessage();
+    await db
+      .delete(chatHandoffs)
+      .where(and(eq(chatHandoffs.sessionHash, sessionHash), isNotNull(chatHandoffs.codeHash)));
   } catch (error) {
     // The messages are gone. The timer that is already set finds the rest.
-    console.error('[chat] Could not re-set the expiry timer:', describeError(error));
+    console.error('[chat] Could not clean up after a deletion:', describeError(error));
   }
 }
 
@@ -93,6 +99,101 @@ function markStartedOver(sessionHash: string): void {
 
 function hasStartedOver(sessionHash: string, askedAt: Date): boolean {
   return askedAt.getTime() <= (startedOver.get(sessionHash) ?? -Infinity);
+}
+
+// ---------------------------------------------------------------------------
+// Handing a conversation over to the guide on adenguo.com
+// ---------------------------------------------------------------------------
+// The guide has a session of its own, so everything above works for it too.
+
+const CODE_LIFETIME_MS = 5 * 60 * 1000;
+
+/** Saves a code that can be exchanged once, for the next five minutes. */
+export async function saveHandoffCode(sessionHash: string, codeHash: string): Promise<void> {
+  await deleteExpiredHandoffCodes();
+  await db.insert(chatHandoffs).values({ sessionHash, codeHash, createdAt: new Date() });
+}
+
+/**
+ * Uses a code: copies the visitor's messages to the new guide session and returns them, oldest first.
+ * Null when the code is unknown, used or expired. It is one statement, so two requests can't both use
+ * a code, and a code whose copy failed still works.
+ */
+export async function exchangeHandoffCode(
+  codeHash: string,
+  guideSessionHash: string,
+): Promise<Pick<SavedChatMessage, 'role' | 'content'>[] | null> {
+  const used = db.$with('used').as(
+    db
+      .update(chatHandoffs)
+      .set({ codeHash: null, guideSessionHash })
+      .where(and(eq(chatHandoffs.codeHash, codeHash), gt(chatHandoffs.createdAt, codeCutoff())))
+      .returning({ sessionHash: chatHandoffs.sessionHash }),
+  );
+  const copied = db.$with('copied').as(
+    db
+      .insert(chatMessages)
+      .select(
+        db
+          .select({
+            // Drizzle has no other way to leave the ID to the database here.
+            id: sql<number>`nextval(pg_get_serial_sequence('glass_atlas.chat_messages', 'id'))`.as('id'),
+            sessionHash: sql<string>`${guideSessionHash}`.as('session_hash'),
+            role: chatMessages.role,
+            content: chatMessages.content,
+            noteSlug: chatMessages.noteSlug,
+            extras: chatMessages.extras,
+            createdAt: chatMessages.createdAt,
+          })
+          .from(chatMessages)
+          .innerJoin(used, eq(chatMessages.sessionHash, used.sessionHash))
+          .where(gt(chatMessages.createdAt, expiryCutoff()))
+          // The new IDs follow this order, which keeps each question before its answer.
+          .orderBy(asc(chatMessages.createdAt), asc(chatMessages.id)),
+      )
+      .returning({
+        id: chatMessages.id,
+        role: chatMessages.role,
+        content: chatMessages.content,
+        createdAt: chatMessages.createdAt,
+      }),
+  );
+  const rows = await db
+    .with(used, copied)
+    .select({ message: { role: copied.role, content: copied.content, createdAt: copied.createdAt } })
+    .from(used)
+    .leftJoin(copied, sql`true`)
+    .orderBy(asc(copied.createdAt), asc(copied.id));
+
+  if (rows.length === 0) return null;
+  // When the messages have expired since the code was made, there is one row without a message.
+  const messages = rows.flatMap(({ message }) => message ?? []);
+  // Covers messages another instance saved, as in listChatMessages().
+  if (messages.length > 0) setTimer(messages[0].createdAt.getTime() + LIFETIME_MS);
+  return messages.map(({ role, content }) => ({ role, content }));
+}
+
+/** The session whose message limit a guide session uses: the visitor's who handed over, or its own. */
+export async function findLimitSessionHash(guideSessionHash: string): Promise<string> {
+  const [handoff] = await db
+    .select({ sessionHash: chatHandoffs.sessionHash })
+    .from(chatHandoffs)
+    .where(eq(chatHandoffs.guideSessionHash, guideSessionHash));
+  return handoff?.sessionHash ?? guideSessionHash;
+}
+
+function codeCutoff(): Date {
+  return new Date(Date.now() - CODE_LIFETIME_MS);
+}
+
+/**
+ * Runs when a code is made and with the clean-up below. No timer of its own: a code comes from a
+ * conversation, and when that expires the clean-up runs anyway.
+ */
+async function deleteExpiredHandoffCodes(): Promise<void> {
+  await db
+    .delete(chatHandoffs)
+    .where(and(isNotNull(chatHandoffs.codeHash), lte(chatHandoffs.createdAt, codeCutoff())));
 }
 
 // ---------------------------------------------------------------------------
@@ -149,6 +250,7 @@ export async function deleteExpiredChatMessages(): Promise<void> {
   try {
     await db.delete(chatMessages).where(lte(chatMessages.createdAt, expiryCutoff()));
     await followOldestMessage();
+    await deleteExpiredHandoffCodes();
     retryMs = FIRST_RETRY_MS;
   } catch (error) {
     console.error('[chat] Could not delete expired messages:', describeError(error));

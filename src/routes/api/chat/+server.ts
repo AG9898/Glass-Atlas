@@ -1,5 +1,4 @@
-import { json, type Cookies, type RequestHandler } from '@sveltejs/kit';
-import { env } from '$env/dynamic/private';
+import { json, type RequestHandler } from '@sveltejs/kit';
 import {
   assembleContext,
   hasSufficientCoverage,
@@ -13,7 +12,6 @@ import { buildFixedSteer, buildNoteIndex, createLinkCheck } from '$lib/server/ch
 import { streamChatCompletion, type ChatMessage } from '$lib/server/ai/openrouter';
 import { ANSWER_REMINDER, COMPONENT_PROMPT, SYSTEM_PROMPT } from '$lib/server/personality';
 import {
-  consumeChatRateLimit,
   getOpenNote,
   listPublishedNoteCatalog,
   listPublishedNoteTexts,
@@ -25,15 +23,20 @@ import {
   listChatMessages,
   saveChatExchange,
 } from '$lib/server/db/chat-messages';
+import {
+  CHAT_SESSION_COOKIE_NAME,
+  consumeMessage,
+  generateSessionToken,
+  isValidSessionToken,
+  readSessionHash,
+  sha256Hex,
+} from '$lib/server/chat-session';
 import { describeError } from '$lib/server/db/describe-error';
 import type { ChatMessageExtras } from '$lib/server/db/schema';
 import { recentExchanges, toEarlierTurns, type Exchange } from '$lib/server/chat-follow-up';
 import type { AnswerExtras, FoundNote } from '$lib/utils/chat-components';
 import { isSafeNoteSlug, SUGGESTED_CHAT_PROMPT } from '$lib/utils/chat-format';
 
-const RATE_LIMIT_MAX_DEFAULT = 50;
-const RATE_LIMIT_WINDOW_MINUTES_DEFAULT = 1440;
-const CHAT_SESSION_COOKIE_NAME_DEFAULT = 'chat_session';
 const CHAT_SESSION_COOKIE_TTL_SECONDS = 60 * 60 * 24 * 365;
 const LIMITED_COVERAGE_INSTRUCTION =
   "Limited coverage: these notes touch on the question but don't answer it directly. Say that plainly in half a sentence of everyday words, answer only what the notes support, avoid filling gaps, paraphrase instead of copying their wording, and steer toward the closest documented angle.";
@@ -58,14 +61,6 @@ const MAX_MESSAGE_LENGTH = 2000;
 const SAVE_WAIT_MS = 3000;
 /** How often to check that the visitor is still there while the model works. */
 const VISITOR_CHECK_MS = 500;
-
-const RATE_LIMIT_MAX = parsePositiveInt(env.CHAT_RATE_LIMIT_MAX, RATE_LIMIT_MAX_DEFAULT);
-const RATE_LIMIT_WINDOW_MINUTES = parsePositiveInt(
-  env.CHAT_RATE_LIMIT_WINDOW_MINUTES,
-  RATE_LIMIT_WINDOW_MINUTES_DEFAULT,
-);
-const RATE_LIMIT_WINDOW_MS = RATE_LIMIT_WINDOW_MINUTES * 60 * 1000;
-const CHAT_SESSION_COOKIE_NAME = env.CHAT_SESSION_COOKIE_NAME ?? CHAT_SESSION_COOKIE_NAME_DEFAULT;
 
 type SocialIntent = 'greeting' | 'thanks' | 'howItWorks' | 'capabilities' | 'identity';
 
@@ -136,34 +131,6 @@ const SUGGESTED_PROMPT_REPLY = [
 
 function isSuggestedPrompt(message: string): boolean {
   return normalizeMessage(message) === normalizeMessage(SUGGESTED_CHAT_PROMPT);
-}
-
-/**
- * Returns a SHA-256 hex digest of `input`.
- * Uses the Web Crypto API (available in Bun and all modern runtimes).
- */
-async function sha256Hex(input: string): Promise<string> {
-  const data = new TextEncoder().encode(input);
-  const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-  const hashArray = Array.from(new Uint8Array(hashBuffer));
-  return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-
-function parsePositiveInt(rawValue: string | undefined, fallback: number): number {
-  if (!rawValue) return fallback;
-  const parsed = Number.parseInt(rawValue, 10);
-  if (!Number.isFinite(parsed) || parsed <= 0) {
-    return fallback;
-  }
-  return parsed;
-}
-
-function generateSessionToken(): string {
-  return crypto.randomUUID().replace(/-/g, '');
-}
-
-function isValidSessionToken(value: string): boolean {
-  return /^[a-f0-9]{32}$/i.test(value);
 }
 
 function encodeEvent(event: unknown): Uint8Array {
@@ -423,15 +390,6 @@ function setChatSessionCookie(
   });
 }
 
-/**
- * Who is asking, from the cookie alone. Null without a valid one: that visitor
- * has no messages, so the database isn't asked.
- */
-async function readSessionHash(cookies: Cookies): Promise<string | null> {
-  const token = cookies.get(CHAT_SESSION_COOKIE_NAME);
-  return token && isValidSessionToken(token) ? sha256Hex(token) : null;
-}
-
 // ---------------------------------------------------------------------------
 // GET and DELETE /api/chat: the visitor's own conversation
 // ---------------------------------------------------------------------------
@@ -503,13 +461,9 @@ export const POST: RequestHandler = async ({ request, cookies, url, platform }) 
 
   // --- 3. Enforce per-session quota before retrieval/LLM work ---
   const sessionHash = await sha256Hex(sessionToken);
-  let quota: Awaited<ReturnType<typeof consumeChatRateLimit>>;
+  let quota: Awaited<ReturnType<typeof consumeMessage>>;
   try {
-    quota = await consumeChatRateLimit({
-      sessionHash,
-      maxMessages: RATE_LIMIT_MAX,
-      windowMs: RATE_LIMIT_WINDOW_MS,
-    });
+    quota = await consumeMessage(sessionHash);
   } catch (err: unknown) {
     const detail = describeError(err);
     console.error('[chat] Rate-limit persistence error:', detail);

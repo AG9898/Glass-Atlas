@@ -252,3 +252,19 @@ export const chatMessages = glassAtlas.table(
 );
 
 export type ChatMessageRow = typeof chatMessages.$inferSelect;
+
+// ---------------------------------------------------------------------------
+// Handoffs to the guide on adenguo.com
+// ---------------------------------------------------------------------------
+// One row for each code. Using the code clears `code_hash` and sets `guide_session_hash`. The row then
+// stays, like the counter in chat_rate_limits: it says whose message limit that guide session uses.
+// Codes nobody used are deleted. Read and written only through chat-messages.ts.
+
+export const chatHandoffs = glassAtlas.table('chat_handoffs', {
+  id: serial('id').primaryKey(),
+  // The Glass Atlas visitor, as in chat_messages.
+  sessionHash: text('session_hash').notNull(),
+  codeHash: text('code_hash').unique(),
+  guideSessionHash: text('guide_session_hash').unique(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});

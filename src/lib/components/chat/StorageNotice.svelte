@@ -33,7 +33,7 @@
 </script>
 
 <p class="notice">
-  Questions and answers are saved for 24 hours, without your name, then deleted.
+  I keep questions and answers for 24 hours, without your name, then delete them.
   {#if step !== 'idle'}
     <span class="ask" role="group" aria-labelledby={id}>
       <span {id}>

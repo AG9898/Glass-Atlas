@@ -196,7 +196,7 @@
     if (!file) return;
 
     uploadStatus = 'uploading';
-    uploadMessage = 'Staging cover media...';
+    uploadMessage = 'Adding the cover...';
 
     try {
       clearPendingCoverUpload();
@@ -205,11 +205,11 @@
       image = blobUrl;
       mediaType = inferMediaTypeFromMime(file.type);
       uploadStatus = 'success';
-      uploadMessage = `Staged ${file.name}. It will upload when you create the note.`;
+      uploadMessage = `Added ${file.name}. It uploads when you create the note.`;
       input.value = '';
     } catch {
       uploadStatus = 'error';
-      uploadMessage = 'Unable to stage file. Try again.';
+      uploadMessage = 'The file couldn’t be added. Try again.';
     }
   }
 
@@ -251,7 +251,7 @@
     if (!file) return;
 
     inlineUploadStatus = 'uploading';
-    inlineUploadMessage = 'Staging inline media...';
+    inlineUploadMessage = 'Adding the file...';
 
     try {
       const blobUrl = URL.createObjectURL(file);
@@ -268,11 +268,11 @@
       pendingInlineUploads = [...pendingInlineUploads, { blobUrl, file, kind, caption }];
       body = body.trim() === '' ? `${snippet}\n` : `${body.trimEnd()}\n\n${snippet}\n`;
       inlineUploadStatus = 'success';
-      inlineUploadMessage = `Staged ${file.name}. It will upload when you create the note.`;
+      inlineUploadMessage = `Added ${file.name}. It uploads when you create the note.`;
       input.value = '';
     } catch {
       inlineUploadStatus = 'error';
-      inlineUploadMessage = 'Unable to stage inline media. Try again.';
+      inlineUploadMessage = 'The file couldn’t be added. Try again.';
     }
   }
 
@@ -300,7 +300,7 @@
 
     for (let index = 0; index < activePending.length; index += 1) {
       const pending = activePending[index];
-      inlineUploadMessage = `Uploading inline media ${index + 1}/${activePending.length}...`;
+      inlineUploadMessage = `Uploading file ${index + 1} of ${activePending.length}...`;
 
       try {
         const payload = await uploadMedia(pending.file);
@@ -310,7 +310,7 @@
       } catch {
         body = nextBody;
         inlineUploadStatus = 'error';
-        inlineUploadMessage = 'Inline upload failed during create. Fix and retry.';
+        inlineUploadMessage = 'A file didn’t upload, so the note isn’t created yet. Try again.';
         throw new Error('Failed to upload inline media.');
       }
     }
@@ -318,7 +318,7 @@
     body = nextBody;
     pendingInlineUploads = [];
     inlineUploadStatus = 'success';
-    inlineUploadMessage = 'Inline media uploaded.';
+    inlineUploadMessage = 'Files uploaded.';
   }
 
   async function flushPendingCoverUpload(): Promise<void> {
@@ -327,7 +327,7 @@
     }
 
     uploadStatus = 'uploading';
-    uploadMessage = 'Uploading cover media...';
+    uploadMessage = 'Uploading the cover...';
 
     try {
       const payload = await uploadMedia(pendingCoverUpload.file);
@@ -335,10 +335,10 @@
       releaseObjectUrl(pendingCoverUpload.blobUrl);
       pendingCoverUpload = null;
       uploadStatus = 'success';
-      uploadMessage = 'Cover media uploaded.';
+      uploadMessage = 'Cover uploaded.';
     } catch {
       uploadStatus = 'error';
-      uploadMessage = 'Cover upload failed during create. Fix and retry.';
+      uploadMessage = 'The cover didn’t upload, so the note isn’t created yet. Try again.';
       throw new Error('Failed to upload cover media.');
     }
   }
@@ -381,9 +381,8 @@
 <main id="main" tabindex="-1" class="editor-shell" aria-labelledby="page-title">
   <header class="editor-header">
     <div>
-      <p class="eyebrow">Admin / Notes / New</p>
       <h1 id="page-title">Create note</h1>
-      <p class="lede">Draft a structured note, assign publication metadata, and redirect into the edit workflow after save.</p>
+      <p class="lede">Once it is created you can keep editing it and see a preview.</p>
     </div>
     <a class="back-link" href="/admin">All notes</a>
   </header>
@@ -399,14 +398,14 @@
     <section class="editor-main" aria-label="Note content fields">
       <div class="status-panel" aria-label="Generated note metadata">
         <div>
-          <span class="panel-label">Slug</span>
-          <strong>{slugPreview || 'generated-after-title'}</strong>
-          <span>Auto-generated with slugify.ts on create.</span>
+          <span class="panel-label">Address</span>
+          <strong>{slugPreview || 'Comes from the title'}</strong>
+          <span>Made from the title when you create the note. It doesn’t change after that.</span>
         </div>
         <div>
           <span class="panel-label">Body</span>
           <strong>{wordCount} words</strong>
-          <span>Embedding generation is wired in ADMIN-05.</span>
+          <span>The chat can use the note once it is published.</span>
         </div>
       </div>
 
@@ -416,7 +415,7 @@
         <label class="field-row">
           <span class="field-label">
             <strong>Title *</strong>
-            <small>Headline as it appears in feeds.</small>
+            <small>As readers see it.</small>
           </span>
           <input class="ga-input" bind:value={title} name="title" required placeholder="A clear, specific title" />
         </label>
@@ -424,7 +423,7 @@
         <label class="field-row">
           <span class="field-label">
             <strong>Takeaway</strong>
-            <small>Single-sentence LLM context summary.</small>
+            <small>One sentence. Readers see it under the title, and the chat uses it.</small>
           </span>
           <textarea class="ga-input" bind:value={takeaway} name="takeaway" rows="3" placeholder="What should a reader remember?" ></textarea>
         </label>
@@ -432,7 +431,7 @@
         <div class="field-row">
           <span class="field-label">
             <strong>Category</strong>
-            <small>Canonical list from note-taxonomy.ts.</small>
+            <small>One topic. It gives the note its colour.</small>
           </span>
           <Select
             items={categoryOptions}
@@ -446,7 +445,7 @@
         <div class="field-row">
           <span class="field-label">
             <strong>Tags</strong>
-            <small>Add several tags; stored as text[].</small>
+            <small>Readers can search for them.</small>
           </span>
           <div class="tag-input">
             <div class="tag-list" aria-label="Selected tags">
@@ -458,7 +457,7 @@
                 bind:value={tagDraft}
                 onkeydown={handleTagKeydown}
                 onblur={addTag}
-                placeholder="add tag, press enter"
+                placeholder="Add a tag and press Enter"
                 aria-label="Add tag"
               />
             </div>
@@ -469,11 +468,11 @@
       <section class="body-section" aria-labelledby="body-title">
         <div class="section-heading">
           <p class="eyebrow" id="body-title">Body / Markdown</p>
-          <p>CodeMirror 6 markdown mode</p>
+          <p>Link to another note with {'[[note-address|your words]]'}</p>
         </div>
         <div class="inline-media-tools">
           <label>
-            <span>Upload inline media</span>
+            <span>Add a picture or video to the text</span>
             <input
               class="ga-input"
               type="file"
@@ -482,7 +481,7 @@
             />
           </label>
         <p class="hint">
-            Inline syntax:
+            What it adds to the text, which you can edit:
             <code>{'{{media src="..." type="image|video" align="left|center|wide" caption="..." alt="..."}}'}</code>
           </p>
           {#if inlineUploadStatus !== 'idle'}
@@ -497,7 +496,7 @@
 
     <aside class="editor-sidebar" aria-label="Publication settings">
       <section class="sidebar-card">
-        <p class="eyebrow">Publish state</p>
+        <p class="eyebrow">Publishing</p>
         <div class="sidebar-label-group">
           <span>Status</span>
           <Select
@@ -514,13 +513,13 @@
       </section>
 
       <section class="sidebar-card">
-        <p class="eyebrow">Editorial metadata</p>
+        <p class="eyebrow">Series and cover</p>
         <label>
           <span>Series</span>
           <input class="ga-input" bind:value={series} name="series" placeholder="Optional series name" />
         </label>
         <label>
-          <span>Upload cover media</span>
+          <span>Upload a cover</span>
           <input
             class="ga-input"
             type="file"
@@ -530,7 +529,7 @@
         </label>
         <div class="cover-fields">
           <div class="sidebar-label-group">
-            <span>Media type</span>
+            <span>Cover type</span>
             <Select
               items={mediaTypeOptions}
               bind:value={mediaType}
@@ -539,11 +538,11 @@
             />
           </div>
           <label>
-            <span>Cover media URL</span>
+            <span>Cover address</span>
             <input class="ga-input" bind:value={image} name="image" inputmode="url" placeholder="https://.../cover.png" oninput={handleImageInputChange} />
           </label>
         </div>
-        <p class="hint">Supports JPEG, PNG, SVG, GIF, and MP4. New-note uploads are staged and sent to bucket on create.</p>
+        <p class="hint">Supports JPEG, PNG, SVG, GIF, and MP4. Files upload when you create the note.</p>
         {#if uploadStatus !== 'idle'}
           <p class:success={uploadStatus === 'success'} class:error={uploadStatus === 'error'} class="hint upload-status">
             {uploadMessage}
@@ -552,7 +551,7 @@
       </section>
 
       <section class="sidebar-card checklist">
-        <p class="eyebrow">Preflight</p>
+        <p class="eyebrow">Before you create it</p>
         <span class:complete={title.trim() !== ''}>Title set</span>
         <span class:complete={body.trim() !== ''}>Body set</span>
         <span class:complete={category !== ''}>Category assigned</span>

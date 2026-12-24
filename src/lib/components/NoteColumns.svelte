@@ -2,6 +2,7 @@
   // The latest notes in a column on each side of the home page's chat. The ones an answer used slide
   // into the chat, and the part inside names the section. ChatPane gives this its place and `--reach`,
   // how far they go in, and `--wait`; the page sets `--side`, how wide a column is, and `--gap`.
+  import { tick } from 'svelte';
   import type { AnswerNote, UsedNote } from '$lib/utils/chat-components';
   import { placeInNote, sectionName } from '$lib/utils/chat-format';
   import { chain, withUsedNotes } from '$lib/utils/note-panes';
@@ -29,12 +30,39 @@
       onLeft,
     ).flatMap((slug) => notes.find((note) => note.slug === slug) ?? []),
   );
+
+  // --- Slide in once ---
+  // Below 1240px the columns are hidden, and shown again a pane would repeat its animation.
+
+  let settled = $state.raw<UsedNote[]>([]);
+  const columns: Record<string, HTMLElement | undefined> = $state({});
+
+  $effect(() => {
+    const answered = used;
+    let isStale = false;
+    void tick()
+      .then(() => {
+        const moving = Object.values(columns).flatMap((column) => column?.getAnimations({ subtree: true }) ?? []);
+        return Promise.allSettled(moving.map(({ finished }) => finished));
+      })
+      .then(() => {
+        if (!isStale) settled = answered;
+      });
+    return () => {
+      isStale = true;
+    };
+  });
+
   const usedAs = (slug: string) => used.find((note) => note.slug === slug);
+  const paneClass = ({ slug }: AnswerNote) => [
+    'side-pane',
+    { used: usedAs(slug), still: still || settled.some((note) => note.slug === slug) },
+  ];
 </script>
 
 {#snippet column(side: 'left' | 'right', label: string, notes: AnswerNote[])}
-  <div class={['column', side, { still }]}>
-    <LinkedPanes {notes} {connections} {label} paneClass={({ slug }) => ['side-pane', { used: usedAs(slug) }]}>
+  <div class={['column', side]} bind:this={columns[side]}>
+    <LinkedPanes {notes} {connections} {label} {paneClass}>
       {#snippet pane({ slug, title, publishedAt })}
         {@const use = usedAs(slug)}
         <div class="parts">
@@ -111,7 +139,7 @@
     }
 
     /* Over at once. `none` would only put it off until the next answer. */
-    .still :global(.side-pane.used) {
+    .column :global(.side-pane.used.still) {
       animation-duration: 0s;
       animation-delay: 0s;
     }

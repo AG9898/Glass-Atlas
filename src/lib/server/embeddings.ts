@@ -1,5 +1,6 @@
 import { env } from '$env/dynamic/private';
 import { readProviderError } from './ai/openrouter';
+import { describeError } from './db/describe-error';
 import { replaceNoteChunks, updateNote } from './db/notes';
 
 const DEFAULT_OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1';
@@ -158,7 +159,7 @@ export async function reindexNoteAfterSave(
     return { status: 'current', indexedAt };
   } catch (error) {
     const errorMessage = toErrorMessage(error);
-    console.error(`Failed to refresh semantic index for note "${slug}".`, error);
+    console.error(`Failed to refresh semantic index for note "${slug}":`, describeError(error));
 
     try {
       await updateNote(slug, {
@@ -168,7 +169,7 @@ export async function reindexNoteAfterSave(
         updatedAt: metadata.contentUpdatedAt,
       });
     } catch (statusError) {
-      console.error(`Failed to record semantic index failure for note "${slug}".`, statusError);
+      console.error(`Failed to record semantic index failure for note "${slug}":`, describeError(statusError));
     }
 
     return { status: 'failed', errorMessage };

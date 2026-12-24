@@ -57,15 +57,16 @@ src/
       personality.ts   — personality block (source of truth)
     components/
       ui/
-        Button.svelte
-        Input.svelte
+        ConfirmDialog.svelte — asks before something is deleted
         Select.svelte
+        Sheet.svelte
         index.ts
       LinkedPanes.svelte
       NoteColumns.svelte
       NoteHero.svelte
       NotePane.svelte
       NotePicture.svelte
+      PageHead.svelte  — title, description and share tags of a public page
       PaneMap.svelte
       chat/            — the chat pane, its pieces and the shared conversation
     utils/
@@ -115,8 +116,9 @@ src/
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
-  if (!locals.session) throw redirect(302, '/');
-  return { notes: await getNotes() };
+  const session = await locals.auth();
+  if (!isAuthorSession(session)) redirect(303, '/signin');
+  return { notes: await listNotes() };
 };
 ```
 
@@ -130,7 +132,7 @@ import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 
 export const POST: RequestHandler = async ({ request, locals }) => {
-  if (!locals.session) return json({ error: 'Unauthorized' }, { status: 401 });
+  if (!isAuthorSession(await locals.auth())) return json({ error: 'Unauthorized' }, { status: 401 });
   const body = await request.json();
   const note = await createNote(body);
   return json({ id: note.id, slug: note.slug }); // serialize — never return raw ORM object
@@ -203,11 +205,17 @@ For `POST /api/chat`, keep the request flow ordered as:
 - Topic colour, pane layout and note order come from `src/lib/utils/note-panes.ts`. Don't write a second mapping, place a pane by hand, or edit the generated `map-layouts.ts`. Draw a note's glass with `NotePane.svelte`, and a map of linked notes with `PaneMap.svelte`.
 - The words, sentence and section of a link come from `getNoteConnections()`. Don't write a second way to find sentences (`sentenceStarts()` in `note-connections.ts`) or make section ids anywhere else: `renderMarkdown()` and the connections share `noteMarkdown` in `src/lib/utils/note-markdown.ts`, so a step that changes what a note's text or headings say goes there.
 
-**Auth session** — read from `event.locals.session` (set by `hooks.server.ts`). Never read cookies manually in load functions or endpoints.
+**Auth session** — read with `await event.locals.auth()` (set by `hooks.server.ts`), and check it with `isAuthorSession()` from `src/lib/server/auth/author.ts`: being signed in is not enough. Never read cookies manually in load functions or endpoints.
 
 **Post-sign-in redirect** — the admin guard in `hooks.server.ts` redirects unauthenticated `/admin` visits to `/signin?callbackUrl=<encoded-path>`. The custom sign-in page at `src/routes/signin/` reads `callbackUrl` from the query string (defaulting to `/admin`) and passes it as `redirectTo` to the Auth.js `signIn` action. This ensures the user lands back on the intended admin page after OAuth completes. When calling `signIn()` programmatically, pass `{ redirectTo: '/admin' }` as the options to get the same default behavior.
 
 **Canonical host redirect** — `canonicalHostRedirect` must remain the first request-handling handle in `hooks.server.ts` (only `securityHeaders`, which just decorates the outgoing response, wraps it). It builds the target URL by assigning `pathname`/`search` onto the canonical origin — never by resolving the request path as a relative URL, which lets a protocol-relative path such as `//evil.com/x` escape to another origin. It redirects only `www.glassatlas.dev` to `https://glassatlas.dev` with status `308`, preserving the path and query. Do not redirect localhost or the Railway-provided domain; the latter is the production rollback/diagnostic path.
+
+**Page heads** — every public page sets its title and description with `PageHead.svelte`, which also writes the share tags. The layout adds only what is the same everywhere, and never a description, or a page would have two. `src/tests/page-heads.test.ts` checks both together.
+
+**Deleting** — ask first, with `ui/ConfirmDialog.svelte`. It names what will be deleted, and only its own button submits the form.
+
+**Unused code** — before removing something from `src/lib/server/`, also search `scripts/` and the skills. They load app modules by path while they run, so the type check can't see them.
 
 **Slugs** — always generate via `src/lib/utils/slugify.ts`. Never construct slugs by hand.
 
@@ -404,7 +412,7 @@ export async function getNoteBySlug(slug: string) {
 ```ts
 import { sql } from 'drizzle-orm';
 
-export async function findSimilarNotes(embedding: number[], limit = 5) {
+export async function searchNotesBySimilarity(embedding: number[], limit = 5) {
   return db.execute(
     sql`SELECT id, slug, title, takeaway
         FROM notes
@@ -493,7 +501,7 @@ export async function findSimilarNotes(embedding: number[], limit = 5) {
 
 **Mermaid diagram rendering (server-side, `PUBLIC-05A`)** — ` ```mermaid ` fences render to inline SVG at markdown-render time via `renderMermaidToSvg()` in `src/lib/server/mermaid-render.ts`, called from a dedicated `rehypeRenderMermaidDiagrams` rehype plugin in `src/lib/server/markdown.ts`. That plugin runs before `rehypeRaw`/`rehypeShiki` in the unified pipeline: on success it replaces the `<pre><code class="language-mermaid">` node in place with `<div class="mermaid-diagram">` wrapping the rendered SVG (spliced into the hast tree by `rehype-raw`); on failure (invalid syntax, empty source, or any renderer error) it falls back to the exact same `unhighlighted-code-source` treatment used for plaintext/text/txt fences (shared via `markCodeNodeAsUnhighlighted()`) instead of throwing — a bad diagram never 500s a note page.
 - `renderMermaidToSvg()` never throws; it always resolves `{ ok: true, svg } | { ok: false, error }`. It runs the real `mermaid` package (no mocking/approximating diagram syntax) against a single reusable `jsdom` window, with `SVGElement.prototype.getBBox`/`getComputedTextLength`/`getScreenCTM` added, because jsdom has none of these. `svg-box.ts` works sizes out from the shapes' own attributes and estimates text from its length. Returning a fixed size instead makes boxes overlap and cuts the drawing off. Layout is close, not pixel-perfect — an accepted tradeoff to avoid a headless-browser dependency (Playwright/Puppeteer) for occasional note diagrams.
-- Because mermaid reads `window`/`document`/etc. as ambient globals (there is no dependency-injection seam for a custom document), `mermaid-render.ts` installs those onto `globalThis` immediately before each render and restores the prior values immediately after, in a `try/finally`, and serializes all renders through a single in-process mutex. **Never** leave these globals installed outside of an in-flight render — doing so would make any other server code that branches on `typeof window` (e.g. GSAP) incorrectly think it is running in a browser for the rest of the process lifetime. Do not change this module to cache/leave the jsdom globals installed as a process-wide singleton.
+- Because mermaid reads `window`/`document`/etc. as ambient globals (there is no dependency-injection seam for a custom document), `mermaid-render.ts` installs those onto `globalThis` immediately before each render and restores the prior values immediately after, in a `try/finally`, and serializes all renders through a single in-process mutex. **Never** leave these globals installed outside of an in-flight render — doing so would make any other server code that branches on `typeof window` incorrectly think it is running in a browser for the rest of the process lifetime. Do not change this module to cache/leave the jsdom globals installed as a process-wide singleton.
 - Keep `htmlLabels: false`. HTML labels have no size without a real browser, so they come out empty.
 - `followTheme()` gives every colour in a finished diagram a `light-dark()` pair, the author's own `style` colours included. Set theme colours in `MERMAID_CONFIG`, never with CSS over the SVG. Diagrams shrink to 75% to fit, then scroll.
 - Mermaid renders under `securityLevel: 'strict'`, which sanitizes label content internally; this is why the rendered SVG can be spliced into the hast tree as a `raw` node processed by `rehype-raw` even though `remarkRehype` itself is configured with `allowDangerousHtml: false` for markdown-sourced HTML.
@@ -519,15 +527,15 @@ export async function findSimilarNotes(embedding: number[], limit = 5) {
 
 ## Auth & Security
 
-- Auth.js manages sessions. Session data is attached to `event.locals.session` in `hooks.server.ts`.
+- Auth.js manages sessions. Read the session with `await event.locals.auth()`, which `hooks.server.ts` sets up.
 - The `hooks.server.ts` file guards every route under `/admin` and `/api/admin`. Never add per-route auth checks as a substitute for the hook guard — they can be forgotten.
 - Rate limiting for `/api/chat` is enforced server-side per anonymous browser session cookie (`chat_session`), not per IP. Persist counters in `chat_rate_limits` keyed by SHA-256 hash of the cookie token, tracking `{ message_count, window_start }`. The limit check runs at the top of the `/api/chat` `+server.ts` handler before any embedding or LLM call.
 - Use `consumeChatRateLimit()` from `src/lib/server/db/notes.ts` for quota persistence so increment + window reset stay atomic in one DB upsert. Do not split reset/increment into multiple round trips.
 - The `chat_session` cookie must be opaque/random and set with secure defaults (`httpOnly`, `sameSite: 'lax'`, `path: '/'`, `secure` in production). Never trust client-submitted session IDs in JSON bodies for quota enforcement, or to choose a conversation: `GET` and `DELETE /api/chat` take the cookie and nothing else.
 - Cookie-clearing reset behavior is accepted for anonymous public chat. Do not add visitor accounts just to make chat quota non-resettable.
 - Never expose internal error messages or stack traces in API responses. Return generic error strings to the client.
-- Security response headers are applied to every response by the `securityHeaders` handle, which is **first** in the `sequence(...)` in `hooks.server.ts` so that it wraps the whole chain and also decorates short-circuit responses (the `www` 308 redirect, the `/api/admin` 401). Never duplicate these headers in individual route handlers. The set includes: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`, and `Strict-Transport-Security` (production only). If new security headers are needed, add them to `securityHeaders` — not to individual routes.
-- `adminGuard` in `hooks.server.ts` is the authoritative catch-all for both page and API admin routes. For `/admin/**` it redirects unauthenticated users to sign-in (correct for pages). For `/api/admin/**` it returns `401 JSON` (correct for API clients). `GET /api/admin/media/access-url` is listed in `PUBLIC_API_PATHS` as the sole intentional exception. Any new `/api/admin/*` route added without an entry in `PUBLIC_API_PATHS` is automatically blocked by the hook — individual handler auth checks remain as defence-in-depth but the hook is the guaranteed gate.
+- Security response headers are applied to every response that `handle` returns by the `securityHeaders` handle, which is **first** in the `sequence(...)` in `hooks.server.ts` so that it wraps the whole chain and also decorates short-circuit responses (the `www` 308 redirect, the `/api/admin` 401). Never duplicate these headers in individual route handlers. The set includes: `X-Content-Type-Options: nosniff`, `Content-Security-Policy: frame-ancestors ...` (the site itself and the author's portfolio), `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`, and `Strict-Transport-Security` (production only). If new security headers are needed, add them to `securityHeaders` — not to individual routes.
+- `adminGuard` in `hooks.server.ts` is the authoritative catch-all for both page and API admin routes. For `/admin/**` it redirects unauthenticated users to sign-in (correct for pages). For `/api/admin/**` it returns `401 JSON` (correct for API clients). `GET /api/admin/media/access-url` is listed in `PUBLIC_API_ROUTES` as the sole intentional exception. Any new `/api/admin/*` route added without an entry in `PUBLIC_API_ROUTES` is automatically blocked by the hook — individual handler auth checks remain as defence-in-depth but the hook is the guaranteed gate.
 - `POST /api/chat` enforces a 2 000-character maximum on the `message` field (checked before the quota check) to prevent cost-amplification via oversized inputs. Adjust `MAX_MESSAGE_LENGTH` in `+server.ts` if the limit needs tuning, but keep it well below typical LLM context limits.
 - There is no DB keep-alive ping. The Neon compute is shared with the Techy project (same project/branch, separate `glass_atlas` schema) and a 4-minute `SELECT 1` ping previously kept that shared compute from ever autosuspending, burning Techy's CU-hr quota for both apps. Do not reintroduce a periodic DB ping — see the 2026-07-14 discovery entry in `AGENTS.md` before adding one.
 
@@ -539,7 +547,7 @@ See `docs/TESTING.md` for the full testing guide. Rules that affect code structu
 
 - Write testable functions: pure query helpers in `src/lib/server/db/` are unit-testable without a live DB (mock `db`).
 - Vitest is the only test runner. Do not add Jest.
-- Test files live alongside source files as `*.test.ts`, or in `src/__tests__/` for integration tests.
+- Test files live alongside source files as `*.test.ts`, or in `src/tests/` when they cover several files or a route.
 - Server-only modules must be tested in a Node environment (not a browser/jsdom environment) — set `environment: 'node'` in the Vitest config for those files.
 - Do not write tests that call OpenRouter or Neon in CI — mock those boundaries.
 
@@ -572,7 +580,7 @@ See `docs/TESTING.md` for the full testing guide. Rules that affect code structu
 - Always stream chat responses as SSE (`return new Response(stream, ...)`).
 - Always regenerate the note embedding when `body` changes.
 - Always generate slugs via `src/lib/utils/slugify.ts`.
-- Always check `event.locals.session` in server load functions and endpoints that require auth.
+- Always check `isAuthorSession(await event.locals.auth())` in server load functions and endpoints that require auth.
 - Always load the personality block from `src/lib/server/personality.ts`.
 - Always load the blog writing voice from `docs/VOICE.md` in the authoring skill and scorer.
 - Always persist agent-authored notes through `createNote()` + `reindexNoteAfterSave()` as drafts only.

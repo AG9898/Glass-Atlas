@@ -1,3 +1,4 @@
+import { DrizzleQueryError } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const envMock = vi.hoisted(() => ({
@@ -277,6 +278,22 @@ describe('reindexNoteAfterSave', () => {
       semanticIndexSourceUpdatedAt: contentUpdatedAt,
       updatedAt: contentUpdatedAt,
     });
+  });
+
+  it('keeps the note\'s text out of the log when saving its chunks fails', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ data: [{ embedding: [0.1, 0.2, 0.3] }] }), { status: 200 })),
+    );
+    const failure = new DrizzleQueryError('insert', ['Secret draft words.'], new Error('timed out'));
+    dbNotesMock.replaceNoteChunks.mockRejectedValueOnce(failure);
+    dbNotesMock.updateNote.mockRejectedValueOnce(failure);
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await reindexNoteAfterSave('chunked-note', 'Secret draft words.', metadata);
+
+    expect(errors.mock.calls.map(([, reason]) => reason)).toEqual(Array(2).fill('Database query failed: timed out'));
+    errors.mockRestore();
   });
 
   it('preserves existing vectors and chunks when a chunk embedding fails', async () => {

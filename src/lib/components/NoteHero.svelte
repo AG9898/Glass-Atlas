@@ -57,7 +57,8 @@
     <ul class="hang" aria-label="Linked notes">
       {#each linked.slice(0, MAX_HANGING) as { slug, title, category, words } (slug)}
         <NotePane tag="li" {category} class="hung">
-          <p class="words">{words}</p>
+          <!-- Without words of the author's, `words` is the title, which is right below -->
+          <p class="words">{words === title ? '' : words}</p>
           <a href="/notes/{slug}">{title}</a>
         </NotePane>
       {/each}
@@ -219,6 +220,10 @@
       min-height: 0;
       padding: 2px 44px 12px 14px;
       font-size: 16px;
+    }
+
+    .words:empty {
+      padding-top: 0;
     }
   }
 </style>

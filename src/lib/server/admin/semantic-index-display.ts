@@ -17,8 +17,8 @@ export function getSemanticIndexDisplay(note: Pick<
   if (note.semanticIndexStatus === 'failed') {
     return {
       state: 'failed',
-      label: 'Index failed',
-      summary: 'The note saved, but chat retrieval may still use the previous semantic index.',
+      label: 'Indexing failed',
+      summary: 'The chat leaves this note out, because indexing it failed. Save it again to retry.',
       detail: note.semanticIndexError,
       showWarning: true,
     };
@@ -27,8 +27,8 @@ export function getSemanticIndexDisplay(note: Pick<
   if (note.semanticIndexStatus === 'pending') {
     return {
       state: 'pending',
-      label: 'Index pending',
-      summary: 'The note saved, but chat retrieval may not include the latest content yet.',
+      label: 'Not indexed yet',
+      summary: 'The chat leaves this note out until it is indexed. Saving it again does that.',
       detail: null,
       showWarning: true,
     };
@@ -37,8 +37,8 @@ export function getSemanticIndexDisplay(note: Pick<
   if (isSemanticIndexStale(note.semanticIndexSourceUpdatedAt, note.updatedAt)) {
     return {
       state: 'stale',
-      label: 'Index stale',
-      summary: 'The note saved, but chat retrieval may still use the previous semantic index.',
+      label: 'Index out of date',
+      summary: 'The chat leaves this note out until it is indexed. Saving it again does that.',
       detail: null,
       showWarning: true,
     };
@@ -46,8 +46,8 @@ export function getSemanticIndexDisplay(note: Pick<
 
   return {
     state: 'current',
-    label: 'Index current',
-    summary: 'Chat retrieval is using this saved version.',
+    label: 'Indexed',
+    summary: 'The chat reads this version once the note is published.',
     detail: null,
     showWarning: false,
   };

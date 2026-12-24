@@ -5,6 +5,7 @@
   import { page } from '$app/stores';
   import NotePane from '$lib/components/NotePane.svelte';
   import NotePicture from '$lib/components/NotePicture.svelte';
+  import PageHead from '$lib/components/PageHead.svelte';
   import PaneMap from '$lib/components/PaneMap.svelte';
   import { topicTint } from '$lib/utils/note-panes';
   import { categoryLabel } from '$lib/utils/note-taxonomy';
@@ -131,12 +132,17 @@
   }
 </script>
 
+<PageHead
+  title={onMap ? `${chosen.title} on the notes map` : 'Notes'}
+  description="All my notes, about engineering, architecture and practice. Search by title or tag, or choose a topic."
+/>
+
 <svelte:head>
-  <title>{onMap ? `${chosen.title} on the notes map` : 'Notes'} | Glass Atlas</title>
-  <meta
-    name="description"
-    content="Every note on Glass Atlas, about engineering, architecture and practice. Search by title or tag, or choose a topic."
-  />
+  <!-- The server can't see the hash, and :target only works once the whole page is in. Without this the
+       list shows for a moment before the map. -->
+  <script>
+    if (location.hash === '#map') document.documentElement.classList.add('opens-map');
+  </script>
 </svelte:head>
 
 {#snippet marked(text: string)}
@@ -167,7 +173,7 @@
   {/if}
 {/snippet}
 
-<!-- The server can't see the hash, so until scripts run, CSS shows the map when #map is the target -->
+<!-- Until Svelte runs, `opens-map` shows the map, or without scripts CSS does when #map is the target -->
 <main id="main" tabindex="-1" class={['index', onMap && 'on-map', !browser && 'no-scripts']}>
   <div class="side">
     <h1>Notes</h1>
@@ -352,7 +358,7 @@
   }
 
   /* Showing the map */
-  .index:is(.on-map, .no-scripts:has(#map:target)) {
+  .index:is(.on-map, .no-scripts:has(#map:target), :global(.opens-map) .no-scripts) {
     .results,
     form {
       display: none;

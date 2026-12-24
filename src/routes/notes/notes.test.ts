@@ -1,3 +1,4 @@
+import { DrizzleQueryError } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Note } from '$lib/server/db/notes';
 import { getNoteConnections, listNotes } from '$lib/server/db/notes';
@@ -57,6 +58,16 @@ beforeEach(() => {
 });
 
 describe('/notes load', () => {
+  it('keeps what a visitor searched for out of the error that SvelteKit logs', async () => {
+    vi.mocked(listNotes).mockImplementation(async (filter) => {
+      if (filter?.q) throw new DrizzleQueryError('select', ['%private words%'], new Error('timed out'));
+      return ALL;
+    });
+    const event = { url: new URL('https://glassatlas.dev/notes?q=private+words') };
+    const error = await Promise.resolve(load(event as Parameters<typeof load>[0])).catch((e: unknown) => e);
+    expect(error).toEqual(new Error('Database query failed: timed out'));
+  });
+
   it('passes every filter on together and searches published notes only', async () => {
     const data = await loadPage('?topic=tooling&q=%20agent%20&sort=oldest');
     expect(listNotes).toHaveBeenCalledWith({ status: 'published', topic: 'tooling', q: 'agent' });

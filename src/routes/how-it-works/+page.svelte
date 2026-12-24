@@ -1,10 +1,11 @@
-<svelte:head>
-  <title>How this site works | Glass Atlas</title>
-  <meta
-    name="description"
-    content="How Glass Atlas works: how the notes link, how the chat answers from them, and what the site is built with."
-  />
-</svelte:head>
+<script lang="ts">
+  import PageHead from '$lib/components/PageHead.svelte';
+</script>
+
+<PageHead
+  title="How this site works"
+  description="How Glass Atlas works: how the notes link, how the chat answers from them, and what the site is built with."
+/>
 
 <main id="main" tabindex="-1" class="ga-text-page">
   <h1>How this site works</h1>
@@ -87,7 +88,7 @@
     </div>
   </dl>
 
-  <p class="next">Now try it: <a href="/notes">read the notes</a> or <a href="/">ask the chat</a>.</p>
+  <p class="next">Now try it: <a href="/notes">read the notes</a> or <a href="/ask">ask the chat</a>.</p>
 </main>
 
 <style>

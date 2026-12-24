@@ -256,7 +256,7 @@
   {#if similar.length > 0}
     <section class="after" aria-labelledby="similar-notes">
       <h2 id="similar-notes">Similar notes</h2>
-      <p class="how">Found by the site from what the notes say, not linked by the author.</p>
+      <p class="how">The site found these by comparing the text. I haven’t linked them.</p>
       <ul class="similar">
         {#each similar as { slug, title, category, publishedAt } (slug)}
           <li>
@@ -599,7 +599,7 @@
   .body :global(:not(pre) > code) {
     padding: 0.12em 0.34em;
     background: var(--well);
-    font-size: 0.83em;
+    font-size: max(0.83em, 14.5px);
     overflow-wrap: anywhere;
   }
 

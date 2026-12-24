@@ -83,7 +83,7 @@
     { label: 'Takeaway present', complete: takeaway.trim() !== '' },
     { label: 'Category assigned', complete: category !== '' },
     { label: 'At least 1 tag', complete: tagsValue !== '' },
-    { label: 'Cover image optional', complete: image.trim() === '' || isSupportedCoverUrl(image) },
+    { label: 'Cover, if any, is a supported file', complete: image.trim() === '' || isSupportedCoverUrl(image) },
   ]);
 
   $effect(() => {
@@ -193,12 +193,10 @@
     if (!file) return;
 
     uploadStatus = 'uploading';
-    uploadMessage = 'Requesting upload URL...';
+    uploadMessage = 'Uploading the file...';
 
     try {
       const payload = await uploadMedia(file);
-
-      uploadMessage = 'Uploading file...';
 
       image = payload.imageUrl;
       mediaType = inferMediaTypeFromMime(file.type);
@@ -207,7 +205,7 @@
       input.value = '';
     } catch {
       uploadStatus = 'error';
-      uploadMessage = 'Upload failed. Check bucket credentials/CORS and try again.';
+      uploadMessage = 'The file didn’t upload. Try again.';
     }
   }
 
@@ -249,7 +247,7 @@
     if (!file) return;
 
     inlineUploadStatus = 'uploading';
-    inlineUploadMessage = 'Uploading inline media...';
+    inlineUploadMessage = 'Uploading the file...';
 
     try {
       const payload = await uploadMedia(file);
@@ -265,11 +263,11 @@
 
       body = body.trim() === '' ? `${snippet}\n` : `${body.trimEnd()}\n\n${snippet}\n`;
       inlineUploadStatus = 'success';
-      inlineUploadMessage = `Inserted inline media snippet for ${file.name}`;
+      inlineUploadMessage = `Added ${file.name} to the end of the text.`;
       input.value = '';
     } catch {
       inlineUploadStatus = 'error';
-      inlineUploadMessage = 'Inline upload failed. Check bucket credentials/CORS and try again.';
+      inlineUploadMessage = 'The file didn’t upload. Try again.';
     }
   }
 </script>
@@ -294,7 +292,7 @@
 
       <div class="top-actions">
         <a class="ga-btn ga-btn-ghost ga-btn-lg" href={`/admin/notes/${data.note.slug}/preview`}>Preview</a>
-        <button class="ga-btn ga-btn-ghost ga-btn-lg" type="submit" formaction="?/update">Save draft</button>
+        <button class="ga-btn ga-btn-ghost ga-btn-lg" type="submit" formaction="?/update">Save</button>
         <button class="ga-btn ga-btn-primary ga-btn-lg" type="submit" formaction="?/publish">Publish</button>
       </div>
     </header>
@@ -318,9 +316,9 @@
 
     <section class="editor-meta" aria-label="Note status metadata">
       <div>
-        <span class="panel-label">Slug</span>
+        <span class="panel-label">Address</span>
         <strong>{data.note.slug}</strong>
-        <span>URL-stable; title edits do not change it.</span>
+        <span>It stays the same when you change the title.</span>
       </div>
       <div>
         <span class="panel-label">Body</span>
@@ -328,9 +326,8 @@
         <span>{data.note.semanticIndexDisplay.label}</span>
       </div>
       <div>
-        <span class="panel-label">Version</span>
+        <span class="panel-label">Last saved</span>
         <strong>{new Date(data.note.updatedAt).toLocaleDateString('en')}</strong>
-        <span>Last database update timestamp.</span>
       </div>
     </section>
 
@@ -340,7 +337,7 @@
           <label class="field-row">
             <span class="field-label">
               <strong>Title *</strong>
-              <small>Headline as it appears in the archive.</small>
+              <small>As readers see it.</small>
             </span>
             <input class="ga-input" bind:value={title} name="title" required placeholder="A clear, specific title" />
           </label>
@@ -348,7 +345,7 @@
           <label class="field-row">
             <span class="field-label">
               <strong>Takeaway</strong>
-              <small>Single-sentence context summary.</small>
+              <small>One sentence. Readers see it under the title, and the chat uses it.</small>
             </span>
             <textarea class="ga-input" bind:value={takeaway} name="takeaway" rows="4" placeholder="What should a reader remember?"></textarea>
           </label>
@@ -356,7 +353,7 @@
           <div class="field-row">
             <span class="field-label">
               <strong>Category</strong>
-              <small>Canonical list from note-taxonomy.ts.</small>
+              <small>One topic. It gives the note its colour.</small>
             </span>
             <Select
               items={categoryOptions}
@@ -370,7 +367,7 @@
           <div class="field-row">
             <span class="field-label">
               <strong>Tags</strong>
-              <small>Free-form, snake/kebab-case.</small>
+              <small>Readers can search for them.</small>
             </span>
             <div class="tag-input">
               <div class="tag-list" aria-label="Selected tags">
@@ -382,7 +379,7 @@
                   bind:value={tagDraft}
                   onkeydown={handleTagKeydown}
                   onblur={addTag}
-                  placeholder="add tag, press enter"
+                  placeholder="Add a tag and press Enter"
                   aria-label="Add tag"
                 />
               </div>
@@ -393,11 +390,11 @@
         <section class="body-section" aria-labelledby="body-title">
           <div class="section-heading">
             <p class="eyebrow" id="body-title">Body / Markdown</p>
-            <p>CodeMirror 6 markdown mode</p>
+            <p>Link to another note with {'[[note-address|your words]]'}</p>
           </div>
           <div class="inline-media-tools">
             <label>
-              <span>Upload inline media</span>
+              <span>Add a picture or video to the text</span>
               <input
                 class="ga-input"
                 type="file"
@@ -406,7 +403,7 @@
               />
             </label>
             <p class="hint">
-              Inline syntax:
+              What it adds to the text, which you can edit:
               <code>{'{{media src="..." type="image|video" align="left|center|wide" caption="..." alt="..."}}'}</code>
             </p>
             {#if inlineUploadStatus !== 'idle'}
@@ -421,7 +418,7 @@
 
       <aside class="editor-sidebar" aria-label="Publication settings">
         <section class="sidebar-card">
-          <p class="eyebrow">Publish state</p>
+          <p class="eyebrow">Publishing</p>
           <div class="sidebar-label-group">
             <span>Status</span>
             <Select
@@ -435,17 +432,17 @@
             <span>Published date</span>
             <input class="ga-input" bind:value={publishedAt} name="publishedAt" type="date" />
           </label>
-          <p class="hint">Save draft preserves the current database status. Publish saves these fields and sets status to published.</p>
+          <p class="hint">Save keeps the note as it is now, a draft or published. Publish saves it and makes it public.</p>
         </section>
 
         <section class="sidebar-card">
-          <p class="eyebrow">Editorial metadata</p>
+          <p class="eyebrow">Series and cover</p>
           <label>
             <span>Series</span>
             <input class="ga-input" bind:value={series} name="series" placeholder="Optional series name" />
           </label>
           <label>
-            <span>Upload cover media</span>
+            <span>Upload a cover</span>
             <input
               class="ga-input"
               type="file"
@@ -455,7 +452,7 @@
           </label>
           <div class="cover-fields">
             <div class="sidebar-label-group">
-              <span>Media type</span>
+              <span>Cover type</span>
               <Select
                 items={mediaTypeOptions}
                 bind:value={mediaType}
@@ -464,11 +461,11 @@
               />
             </div>
             <label>
-              <span>Cover media URL</span>
+              <span>Cover address</span>
               <input class="ga-input" bind:value={image} name="image" inputmode="url" placeholder="https://.../cover.png" />
             </label>
           </div>
-          <p class="hint">Supports JPEG, PNG, SVG, GIF, and MP4. Upload sets a private-bucket access URL in this field.</p>
+          <p class="hint">Supports JPEG, PNG, SVG, GIF, and MP4. An upload fills in the address.</p>
           {#if uploadStatus !== 'idle'}
             <p class:success={uploadStatus === 'success'} class:error={uploadStatus === 'error'} class="hint upload-status">
               {uploadMessage}
@@ -476,15 +473,10 @@
           {/if}
         </section>
 
-        <section class="sidebar-card related-card">
-          <p class="eyebrow">Related notes</p>
-          <p class="related-placeholder">Backlinks and wiki-link suggestions are planned for a later editor pass.</p>
-        </section>
-
         <NoteReviewPanel {title} {takeaway} {body} />
 
         <section class="sidebar-card checklist">
-          <p class="eyebrow">Pre-publish checklist</p>
+          <p class="eyebrow">Before you publish</p>
           {#each checklist as item (item.label)}
             <span class:complete={item.complete}>{item.label}</span>
           {/each}
@@ -592,6 +584,7 @@
   .editor-meta {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: stretch;
     margin-top: 1.5rem;
     border: var(--line-std) solid var(--color-line-3);
     background: var(--color-surface-1);
@@ -599,6 +592,7 @@
 
   .editor-meta div {
     display: grid;
+    align-content: start;
     gap: 0.5rem;
     min-width: 0;
     padding: 1.25rem 1.5rem;
@@ -621,8 +615,7 @@
   .sidebar-card span,
   .hint,
   .checklist span,
-  .section-heading p,
-  .related-placeholder {
+  .section-heading p {
     color: var(--color-text-muted);
     font-size: 14.5px;
   }
@@ -782,8 +775,7 @@
     font-size: 16px;
   }
 
-  .hint,
-  .related-placeholder {
+  .hint {
     line-height: 1.5;
   }
 
@@ -793,10 +785,6 @@
 
   .upload-status.error {
     color: var(--color-error);
-  }
-
-  .related-card {
-    background: color-mix(in srgb, var(--color-surface-1) 72%, var(--color-bg));
   }
 
   .checklist span {

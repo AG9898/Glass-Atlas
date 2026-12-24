@@ -89,6 +89,7 @@
   .ga-skip:focus {
     left: 12px;
     top: 12px;
+    outline-color: var(--ink); /* its own text colour would disappear against the page */
   }
 
   /* When the row is too narrow, the name takes two lines. */

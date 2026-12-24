@@ -29,8 +29,8 @@ describe('getNoteQualityWarnings', () => {
 
     expect(warnings).toContainEqual({
       type: 'semantic-index',
-      label: 'Index stale',
-      message: 'The note saved, but chat retrieval may still use the previous semantic index.',
+      label: 'Index out of date',
+      message: 'The chat leaves this note out until it is indexed. Saving it again does that.',
     });
   });
 
@@ -41,8 +41,8 @@ describe('getNoteQualityWarnings', () => {
 
     expect(warnings).toContainEqual({
       type: 'semantic-index',
-      label: 'Index failed',
-      message: 'The note saved, but chat retrieval may still use the previous semantic index.',
+      label: 'Indexing failed',
+      message: 'The chat leaves this note out, because indexing it failed. Save it again to retry.',
     });
   });
 
@@ -51,8 +51,8 @@ describe('getNoteQualityWarnings', () => {
 
     expect(warnings).toContainEqual({
       type: 'semantic-index',
-      label: 'Index pending',
-      message: 'The note saved, but chat retrieval may not include the latest content yet.',
+      label: 'Not indexed yet',
+      message: 'The chat leaves this note out until it is indexed. Saving it again does that.',
     });
   });
 
@@ -65,7 +65,7 @@ describe('getNoteQualityWarnings', () => {
     expect(getNoteQualityWarnings(note({ takeaway: null }))).toContainEqual({
       type: 'missing-takeaway',
       label: 'Missing takeaway',
-      message: 'Add a takeaway so readers and chat retrieval get a concise summary of this note.',
+      message: 'Readers see it under the title, and the chat uses it to say what the note is about.',
     });
   });
 

@@ -11,6 +11,7 @@
   import LinkedPanes from '$lib/components/LinkedPanes.svelte';
   import NoteColumns from '$lib/components/NoteColumns.svelte';
   import NoteHero from '$lib/components/NoteHero.svelte';
+  import PageHead from '$lib/components/PageHead.svelte';
   import { chain } from '$lib/utils/note-panes';
   import { dateInWords, latestDateInWords, numberWord } from '$lib/utils/note-text';
   import type { PageData } from './$types';
@@ -45,12 +46,12 @@
   );
 </script>
 
+<PageHead
+  title="Notes on building software"
+  description="My notes on building software and working with AI agents. Read them, or ask a question and get an answer from them."
+/>
+
 <svelte:head>
-  <title>Glass Atlas | Notes From Practice</title>
-  <meta
-    name="description"
-    content="Grounded engineering notes with live chat and the latest field entries from Glass Atlas."
-  />
   <!-- In another font the questions to try take more lines, and everything below them would jump -->
   <link
     rel="preload"
@@ -65,6 +66,7 @@
   <h1>Notes from a developer who would rather show his work.</h1>
 
   <div id="chat">
+    <h2 class="sr">Chat</h2>
     <ChatPane hideLabel example={home ? home.example : failed ? null : 'loading'}>
       {#snippet beside(used, still)}
         <NoteColumns {latest} {connections} {used} {still} />
@@ -134,6 +136,14 @@
   h3,
   p {
     margin: 0;
+  }
+
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 
   section {

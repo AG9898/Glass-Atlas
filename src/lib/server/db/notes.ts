@@ -320,7 +320,10 @@ export async function deleteNote(slug: string): Promise<void> {
 // Links between notes
 // ---------------------------------------------------------------------------
 
-/** Returns all links from the given note, with their resolved Note objects (or null for forward refs). */
+/**
+ * Returns all links from the given note, with their resolved Note objects (or null for forward refs).
+ * The site itself doesn't call it: the /write-post skill does, to check a draft it saved.
+ */
 export async function getOutlinks(
   slug: string,
 ): Promise<{ link: typeof noteLinks.$inferSelect; note: Note | null }[]> {
@@ -531,11 +534,6 @@ export async function consumeChatRateLimit({
     windowStart: row.windowStart,
     resetAt,
   };
-}
-
-/** @deprecated Use searchNotesBySimilarity instead (ADMIN-01b). */
-export async function findSimilarNotes(embedding: number[], limit = 5): Promise<Note[]> {
-  return searchNotesBySimilarity(embedding, limit);
 }
 
 // ---------------------------------------------------------------------------

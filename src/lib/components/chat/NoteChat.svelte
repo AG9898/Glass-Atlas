@@ -1,6 +1,8 @@
 <script lang="ts">
   // The chat of a note page: beside the note from 1240px, and on narrower screens a bar at the bottom
   // that opens it in a sheet. There is never more than one chat pane in the page.
+  // An answer that arrives while the sheet is closed isn't announced: whoever closed it went back to
+  // reading, and the bar doesn't change for anyone. It is there when the sheet opens.
   import { onMount, type Snippet } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import Sheet from '$lib/components/ui/Sheet.svelte';

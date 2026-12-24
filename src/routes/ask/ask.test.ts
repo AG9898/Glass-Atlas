@@ -59,7 +59,7 @@ describe('/ask without a conversation', () => {
     const { head, body } = show();
     expect(headings(body)).toEqual(['1 What do you want to know?']);
     for (const question of SUGGESTED_QUESTIONS) expect(body).toContain(`>${question}</button>`);
-    expect(body).toContain('Questions and answers are saved for 24 hours, without your name, then deleted.');
+    expect(body).toContain('I keep questions and answers for 24 hours, without your name, then delete them.');
     expect(body).not.toContain('New conversation');
     expect(body.match(/<main id="main" tabindex="-1"/g)).toHaveLength(1);
     expect(head).toContain('<title>Ask the notes | Glass Atlas</title>');
@@ -134,9 +134,10 @@ describe('ways to /ask', () => {
     expect(links.map(([, , rest]) => rest.includes('aria-current="page"'))).toEqual([false, true, false]);
   });
 
-  it('is in the sitemap', async () => {
+  it('is in the sitemap, like How it works', async () => {
     const event = { url: new URL('https://glassatlas.dev/sitemap.xml') };
     const xml = await (await sitemap(event as Parameters<typeof sitemap>[0])).text();
     expect(xml).toContain('<loc>https://glassatlas.dev/ask</loc>');
+    expect(xml).toContain('<loc>https://glassatlas.dev/how-it-works</loc>');
   });
 });

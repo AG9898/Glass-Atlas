@@ -85,23 +85,20 @@ Twelve categories share four colours, so every note has a colour the moment it i
 | `--color-success` | `#2f6b45` | `#8bc9a0` |
 | `--color-warning` | `#7a5a12` | `#d9b566` |
 | `--color-error` | `#a3322c` | `#f09a92` |
-| `--color-info` | `#285f86` | `#8fbfe0` |
 
 ### 2.4 Compatibility names
 
-Admin pages and older components use the `--color-*` names. They stay as aliases so admin keeps working. New public components use the names above.
+Admin pages use the `--color-*` names, as aliases. Public components use the names above. `src/tests/styles.test.ts` fails when a token or shared class in `src/app.css` isn't used.
 
 | Old name | Points to |
 |---|---|
 | `--color-bg` | `--page` |
-| `--color-surface-1`, `--color-surface-2` | `--well` |
+| `--color-surface-1` | `--well` |
 | `--color-line-1`, `--color-line-2` | `--line` |
 | `--color-line-3`, `--color-text`, `--color-text-strong` | `--ink` |
 | `--color-text-muted` | `--soft` |
-| `--color-accent-100`, `-300` and the `accent2` equivalents | `--well` |
-| `--color-accent-500`, `-700`, `-900` and the `accent2` equivalents | `--ink` |
 
-Accent fills are ink, so text on one is `--page`. `-100` and `-300` are the same colour as the surfaces, so they can't mark a state on a `--well` background: use ink, weight or an underline.
+There is no accent colour. A filled state is `--ink` with `--page` text; on a `--well` background, mark a state with ink, weight or an underline.
 
 ### 2.5 Theme switching
 
@@ -117,9 +114,11 @@ Self-hosted `woff2`, `font-display: swap`. Files and licences are in `static/fon
 
 | Token | Family | Use |
 |---|---|---|
-| `--his` | Wittgenstein (variable, with italic), Georgia, serif | The author's words |
-| `--site` | Radio Canada Big (variable), system-ui, sans-serif | The site and the model |
+| `--his` | Wittgenstein (variable, with italic), Wittgenstein Fallback, Georgia, serif | The author's words |
+| `--site` | Radio Canada Big (variable), Radio Canada Big Fallback, system-ui, sans-serif | The site and the model |
 | `--code` | Commit Mono, ui-monospace, monospace | Code |
+
+The two Fallback families are Georgia and Arial with their size and line height adjusted to our fonts, so that lines break in the same places while a font loads and nothing jumps. Change them together with the font.
 
 | Role | Desktop | Phone |
 |---|---|---|
@@ -168,7 +167,7 @@ A thin rule, then **How it works** and any small links, underlined and 44px tall
 
 - Filled button: `--ink` background, `--page` text, 600 weight. Hover underlines.
 - Outline button: 1px border. Hover inverts inside the chat and thickens elsewhere.
-- Delete button: outline in `--color-error`. Hover fills it, with `--page` text.
+- Delete button: outline in `--color-error`. Hover fills it, with `--page` text. It always opens a dialog that names what goes and offers Keep it first.
 - Shared classes: `.ga-btn` with `-primary`, `-ghost`, `-accent` (outline on `--well`) and `-danger`; `.ga-input`; `.ga-select-*`, all in `src/app.css`.
 - Focus: 3px solid outline in the current text colour, offset 3px. Never remove it.
 - Text fields and selects: borderless with a 3px ink underline. In an open select, the highlighted option is ink with `--page` text and the chosen one is bold with a check mark.
@@ -202,7 +201,7 @@ It is the same conversation everywhere.
 Heading, question box, suggested questions, then the answer: the question as a heading, the text, an optional component, the notes used, and follow-up suggestions. On home and note pages the newest answer is on top and earlier ones fold up below it. On `/ask` messages run in order. Home and note pages link to `/ask` at the bottom of the pane.
 
 - The notes used stick out of the chat pane's edge. The part inside names the section; the part outside names the note.
-- Under every question box, one line says that questions and answers are saved for 24 hours without a name. Once there is a conversation it can be deleted there, after a second question.
+- Under every question box, one line says that I keep questions and answers for 24 hours, without a name, and then delete them. Once there is a conversation it can be deleted there, after a second question.
 
 ### 4.3 States
 
@@ -289,7 +288,7 @@ Reasons in a reading path and point names in Compare are the model's words, so t
 - How it works, Sign in and the error page share `.ga-text-page` (`src/app.css`): one column as wide as a note's body, a heading of `clamp(40px, 5vw, 64px)`, no panes.
 - How it works: serif, because it is the author speaking. Explains notes, chat, stack and architecture. The stack is a list with 1px rules. No limits or privacy detail.
 - Sign in: one sentence on who it is for, and the GitHub button. A failed sign-in says so in `--color-error` above the button, and a refused account gets its own sentence.
-- Error page: what happened in plain words, then buttons. Not found has a question box in the chat's colours, which answers on home, and links to Notes. A failure offers Try again and Notes.
+- Error page: what happened in plain words, then buttons. Not found has a question box in the chat's colours, which answers on Ask, and links to Notes. A failure offers Try again and Notes.
 
 ### Admin (`/admin/**`)
 
@@ -306,7 +305,7 @@ Layout and behaviour do not change in this redesign. Admin takes the new tokens,
 - **Links to notes:** the linked note's tint behind the words, 600 weight. Other links are underlined.
 - **Blockquote:** a pane in the note's own tint, 25px.
 - **Lists:** small tinted rectangles as bullets; sans numerals.
-- **Code:** `--well` background, a bar with the language or filename and Copy and Wrap buttons. No border. Code is ink and comments are `--soft`; no other colours.
+- **Code:** never under 14.5px, `--well` background, a bar with the language or filename and Copy and Wrap buttons. No border. Code is ink and comments are `--soft`; no other colours.
 - **Diagrams:** rendered Mermaid in greys on `--well`, scrollable sideways inside its own box. Colours the author set stay, with a dark version made from them. A diagram that fails shows its source.
 - **Tables:** 3px rule under the header, 1px between rows, scroll inside their own box.
 - **Media:** JPEG, PNG, SVG, GIF and MP4 only. Images use `<img>`; MP4 uses `<video controls preload="metadata">` with no autoplay. Uploaded media is served from `/api/admin/media/access-url?key=...`.

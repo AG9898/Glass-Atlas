@@ -48,7 +48,7 @@ The project is designed for deploy-on-push hosting (Railway), Neon Postgres + pg
 ```text
 src/
   lib/server/      # DB, chat orchestration, embeddings, personality, storage
-  lib/components/  # UI components (chat, cards, editors, nav)
+  lib/components/  # UI components (chat, note panes, editor, nav)
   lib/utils/       # slugify, taxonomy, wiki-link, preview utilities
   routes/          # pages + API endpoints
   hooks.server.ts  # auth/session guard rails

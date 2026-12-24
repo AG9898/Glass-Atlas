@@ -28,6 +28,7 @@ export const GET: RequestHandler = async ({ url }) => {
     urlEntry(`${siteUrl}/`),
     urlEntry(`${siteUrl}/ask`),
     urlEntry(`${siteUrl}/notes`),
+    urlEntry(`${siteUrl}/how-it-works`),
     ...publishedNotes.map((note) => urlEntry(`${siteUrl}/notes/${note.slug}`)),
   ];
 

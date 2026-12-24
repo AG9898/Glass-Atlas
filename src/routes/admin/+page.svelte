@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ConfirmDialog } from '$lib/components/ui';
   import type { ActionData, PageData } from './$types';
 
   let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -6,7 +7,8 @@
   const dateFormatter = new Intl.DateTimeFormat('en', {
     year: 'numeric',
     month: 'short',
-    day: '2-digit',
+    day: 'numeric',
+    timeZone: 'UTC', // as on the site
   });
 
   function formatPublishedDate(note: PageData['notes'][number]): string {
@@ -23,9 +25,8 @@
 <main id="main" tabindex="-1" class="admin-shell" aria-labelledby="admin-title">
   <section class="admin-header">
     <div>
-      <p class="eyebrow">Control room</p>
       <h1 id="admin-title">Notes</h1>
-      <p class="lede">Review drafts, published notes, and editing entry points from one linear list.</p>
+      <p class="lede">All notes, newest first, drafts included.</p>
     </div>
 
     <a class="ga-btn ga-btn-primary ga-btn-md new-note" href="/admin/notes/new">New note</a>
@@ -37,18 +38,17 @@
 
   {#if data.notes.length === 0}
     <section class="empty-state" aria-label="No notes">
-      <p class="eyebrow">No rows</p>
-      <h2>No notes have been created yet.</h2>
-      <p>Start with a draft, then publish once the note is ready for the public archive.</p>
-      <a class="ga-btn ga-btn-accent ga-btn-md" href="/admin/notes/new">Create first note</a>
+      <h2>No notes yet.</h2>
+      <p>Start with a draft and publish it when it is ready.</p>
+      <a class="ga-btn ga-btn-accent ga-btn-md" href="/admin/notes/new">Write the first note</a>
     </section>
   {:else}
     <section class="notes-table" aria-label="Admin notes list">
-      <div class="table-head" role="row">
+      <div class="table-head">
         <span>No.</span>
         <span>Title</span>
         <span>Status</span>
-        <span>Index</span>
+        <span>For the chat</span>
         <span>Published</span>
         <span>Actions</span>
       </div>
@@ -77,10 +77,18 @@
 
           <div class="row-actions">
             <a class="ga-btn ga-btn-ghost ga-btn-md" href={`/admin/notes/${note.slug}/edit`}>Edit</a>
-            <form method="POST" action="?/delete">
-              <input type="hidden" name="slug" value={note.slug} />
-              <button class="ga-btn ga-btn-danger ga-btn-md" type="submit">Delete</button>
-            </form>
+            <ConfirmDialog
+              label="Delete"
+              title="Delete “{note.title}”?"
+              confirmLabel="Delete note"
+              cancelLabel="Keep it"
+              action="?/delete"
+              fields={{ slug: note.slug }}
+            >
+              {note.status === 'published'
+                ? 'It disappears from the site, and links to it stop working.'
+                : 'It is a draft, so nothing changes on the site.'} This can’t be undone.
+            </ConfirmDialog>
           </div>
         </article>
       {/each}
@@ -103,12 +111,6 @@
     border-top: var(--line-strong) solid var(--color-line-3);
     border-bottom: var(--line-std) solid var(--color-line-3);
     padding: 2rem 0;
-  }
-
-  .eyebrow {
-    margin: 0 0 0.75rem;
-    color: var(--color-text-muted);
-    font-size: 16px;
   }
 
   h1,

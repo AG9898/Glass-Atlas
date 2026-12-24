@@ -14,10 +14,10 @@
 
   let box = $state<QuestionBox>();
 
-  /** The answer arrives on the home page. It is on its way before that page is. */
+  /** The answer arrives on the chat's own page. It is on its way before that page is. */
   function ask(question: string) {
     void conversation.ask(question);
-    void goto('/#chat');
+    void goto('/ask');
   }
 </script>
 

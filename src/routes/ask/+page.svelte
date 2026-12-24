@@ -1,16 +1,17 @@
 <script lang="ts">
   import FullChat from '$lib/components/chat/FullChat.svelte';
+  import PageHead from '$lib/components/PageHead.svelte';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
 </script>
 
+<PageHead
+  title="Ask the notes"
+  description="Ask a question about building software and get an answer from my notes, with links to the ones it used."
+/>
+
 <svelte:head>
-  <title>Ask the notes | Glass Atlas</title>
-  <meta
-    name="description"
-    content="Ask a question about building software and get an answer from the notes on Glass Atlas, with links to the ones it used."
-  />
   <!-- As on home: the text would jump when this font replaces another -->
   <link
     rel="preload"

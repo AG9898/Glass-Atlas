@@ -7,7 +7,6 @@ Once the project is built, run tests with these commands:
 ```bash
 npm test                # Vitest in watch mode (development)
 npm run test:run        # Run once, exit (CI / pre-commit)
-npm run test:coverage   # Generate coverage report
 npm run lint            # TypeScript type-check + ESLint
 npm run check           # SvelteKit sync + svelte-check for .svelte files
 npm run build           # SvelteKit production build (smoke check)
@@ -23,7 +22,6 @@ All test commands assume dependencies are installed (`npm install`) and a `.env`
 |---|---|---|
 | Test runner | Vitest | Runs all unit and integration tests |
 | Mocking | `vi.mock`, `vi.fn`, `vi.spyOn` | Isolate modules from external services |
-| Coverage | Vitest built-in (`v8`) | Line/branch coverage reports |
 | Type checking | `tsc --noEmit` (via `npm run lint`) + `svelte-check` (via `npm run check`) | Catches TypeScript and Svelte component errors before test run |
 | HTTP mocking | `Request` constructor (Web API) | Simulate SvelteKit route handler calls |
 
@@ -117,6 +115,8 @@ There is no browser test suite in the repo. Drive the installed Chrome from your
 - **Signed in and signed out.** `AUTH_BYPASS=TRUE` in `.env.local` signs you in under `npm run dev`. Start it with `AUTH_BYPASS=FALSE npm run dev` to see the signed-out site, and check both: the header is wider when signed in.
 - **Contents.** Click every link and check that the heading lands and its link is marked, including short sections at the end, repeated headings and a contents list longer than the window. Then scroll from top to bottom: every section should be marked in order.
 - **Admin.** Never save, publish, delete, upload or run a review against the real server. Stop every request that isn't a GET in the browser and answer it with a made-up reply. To show a loading state, hold a request and then abort it yourself: closing the page releases held requests to the server. Make the dev server refuse outside requests too, as a second stop. For a form message, return the page's own HTML with `form: null` replaced by the action's result. Replace drafts' text before taking screenshots. Check failed, pending and stale indexes, an empty list, the open select, and the editor's search box, completion list and selection, all in dark too. Tab backwards on the edit page as well: no field may stop under the sticky bar.
+- **Web fonts.** Load note pages with a slow connection (150 ms, 1.6 Mbit/s) at 360 and 390px and measure layout shift. It should be 0 when the font arrives; the fallback faces in `src/app.css` are what keeps it there.
+- **Sign-in on the built server.** The build loads another copy of `@auth/core` than the unit tests. Preload a `fetch` that answers as GitHub (`/login/oauth/access_token`, `/user`, `/user/emails`), then sign in as the author and as a stranger, and sign out.
 - **`/signin`** submits itself to GitHub on load. Use `/signin?error=1` to look at the page with its failed message, and `/signin?error=AccessDenied` for a refused account; for the normal state, replace `HTMLFormElement.prototype.requestSubmit` before the page loads.
 - **Data.** A gitignored `.env.local` may hold a working `DATABASE_URL`, and it points at production. Page loads only read, but starting the server deletes expired chat messages (`init` in `src/hooks.server.ts`). For edge cases that today's notes don't cover, return fixtures from the read helpers in `src/lib/server/db/notes.ts`. The safest way leaves the repo alone: a Vite config outside it, with a small plugin that swaps those functions as the file loads (`vite dev --config <path>`). If you edit the file instead, revert before committing. Never leave a debug hook, fixture or temporary route in the tree.
 
@@ -124,13 +124,13 @@ There is no browser test suite in the repo. Drive the installed Chrome from your
 
 ## Test File Inventory
 
-This table starts empty and is filled in as test files are added to the project. Add a row for every new `.test.ts` file when you create it.
+Add a row for every new `.test.ts` file when you create it.
 
 | Test file | Module under test | What it covers |
 |---|---|---|
 | `src/lib/server/db/notes.test.ts` | `src/lib/server/db/notes.ts` | Mocked Drizzle coverage for note-level similarity, semantic related-notes (`getRelatedNotes`), chunk replace/search helpers, citation tracking, natural-language lexical term extraction/query filtering, `getOpenNote` (the exact SQL condition that keeps drafts out, and no embedding for a stale index), and `getNoteConnections` reading published notes only, plus the one being previewed |
 | `src/lib/server/db/chat-messages.test.ts` | `src/lib/server/db/chat-messages.ts`, `describe-error.ts` | The real Drizzle queries against an in-memory stand-in for the table, matched word for word: visitors kept apart, order, 24-hour cut-off on reads even when deletion fails; with fake time, the expiry timer being set, moved, cleared and never polling, clean-up after a restart, a save racing a deletion, growing waits after failures, answers to questions from before the visitor started over, and not keeping the process alive; error text without query parameters |
-| `src/lib/server/embeddings.test.ts` | `src/lib/server/embeddings.ts` | Mocked OpenRouter embedding requests, section/paragraph chunk ordering, metadata payload template stability, missing key handling, HTTP failure handling, malformed payload rejection, and `reindexNoteAfterSave()` success/note-failure/chunk-failure preservation behavior |
+| `src/lib/server/embeddings.test.ts` | `src/lib/server/embeddings.ts` | Mocked OpenRouter embedding requests, section/paragraph chunk ordering, metadata payload template stability, missing key handling, HTTP failure handling, malformed payload rejection, and `reindexNoteAfterSave()` success/note-failure/chunk-failure preservation behavior, and no note text in the log when a save fails |
 | `src/lib/server/ai/openrouter.test.ts` | `src/lib/server/ai/openrouter.ts` | Mocked OpenRouter chat-completion coverage for primary request shape, default Nemotron/free-router model selection, thinking turned off for the default model only, fallback on rate limits, provider failures, and timeouts, fallback retry on an in-band SSE `error` event and on a zero-visible-content stream completion, fallback retry after a stalled stream (inactivity timeout), the first-text limit against streams that keep sending keep-alive lines, blank data, reasoning or white space (request cancelled, response time counted, same limit for the fallback, never applied once text has started), graceful close without retry when an in-band error arrives after content has already streamed, logged provider detail plus rejection when both primary and fallback fail, fallback failure details, missing-key/body errors, base URL fallback, and visible-content-only SSE filtering that drops reasoning deltas, the limit on the next text once an answer has started, and stopping (request dropped at once, nothing logged, no fallback) |
 | `src/lib/server/admin/semantic-index-display.test.ts` | `src/lib/server/admin/semantic-index-display.ts` | Pure mapping coverage for current, pending, stale timestamp, missing source timestamp, and failed semantic index display state used by admin list/editor warnings |
 | `src/lib/server/admin/quality-warnings.test.ts` | `src/lib/server/admin/quality-warnings.ts` | Pure mapping coverage for `getNoteQualityWarnings()` (stale/failed/pending semantic index reuse via `getSemanticIndexDisplay()`, missing/blank takeaway, zero parsed wiki-links, weak-title heuristic, multi-warning ordering) and the deterministic `isWeakTitle()` heuristic (blank, too-short, single-word, placeholder-pattern, and accepted-title cases), exercised through the server module's re-exports of the client-safe helper |
@@ -151,12 +151,17 @@ This table starts empty and is filled in as test files are added to the project.
 | `src/lib/utils/note-markdown.test.ts` | `src/lib/utils/note-markdown.ts` | `readHeadings`: ids and words as on the page, headings in quotes and code left out, and whether text comes first |
 | `src/lib/utils/timeline.test.ts` | `src/lib/utils/timeline.ts` | Days at their true distance, buttons that never overlap or leave the line, and the second row, for crowds anywhere on the line and widths from 264 to 894px |
 | `src/lib/utils/note-text.test.ts` | `src/lib/utils/note-text.ts` | Word counts, reading time, numbers as words, minutes and dates in words, and splitting text around search matches (letter case, repeated matches, punctuation) |
-| `src/routes/notes/notes.test.ts` | `src/routes/notes/+page.server.ts` | Filters passed on together, empty and unknown values, order, linked colours from real links (once per pair, including notes the filters leave out), topic counts, the matching tag, every published note and link for the map whatever the filters are, and no bodies or embeddings in the page data |
+| `src/routes/notes/notes.test.ts` | `src/routes/notes/+page.server.ts` | Filters passed on together, empty and unknown values, order, linked colours from real links (once per pair, including notes the filters leave out), topic counts, the matching tag, every published note and link for the map whatever the filters are, no bodies or embeddings in the page data, and no search words in the error that gets logged |
 | `src/routes/home/home.test.ts` | `src/routes/home/+server.ts` | Permanent redirect to `/`, query string kept, and no redirect to another site from the query |
 | `src/routes/node-view/node-view.test.ts` | `src/routes/node-view/+server.ts` | Permanent redirect to `/notes#map`, with the query string kept in front of the hash |
 | `src/tests/admin-author-only.test.ts` | `src/auth.ts`, `src/hooks.server.ts`, `src/lib/server/auth/author.ts` | Only the author reaches the admin. Runs the real hooks and Auth.js with only GitHub faked: the author gets in, another account with the same username is refused and sent to `/signin`, older and foreign sessions are rejected, and the guard holds without the callbacks and against encoded addresses such as `/%61dmin` |
 | `src/tests/auth-redirect.test.ts` | `src/hooks.server.ts`, `src/routes/signin/+page.server.ts` | Canonical www-to-apex redirect with path/query preservation, Railway/local exemptions, protocol-relative open-redirect containment, and security headers on the 308; `buildSigninRedirectUrl` pure helper; sign-in load callbackUrl defaults and pass-through |
 | `src/tests/text-pages.test.ts` | `/how-it-works`, `/signin`, `+error.svelte` | Server-rendered HTML: one `<main id="main">` each; 404, missing note and failure texts with their links; the error's own message never shown; `redirectTo` passed through and the failed sign-in message; How it works names no model, limit or storage time |
+| `src/tests/page-heads.test.ts` | `PageHead.svelte`, `+layout.svelte`, every public page | Each public page, together with the layout, has exactly one title, description, share title, share description and share address; `/notes` opened at `#map` is marked before it is drawn, so the list never shows first |
+| `src/tests/styles.test.ts` | `src/app.css`, every `.svelte` file | No token or shared class that nothing uses, and no `var()` that nothing sets |
+| `src/tests/admin-list.test.ts` | `src/routes/admin/` | The list gets no note bodies or embeddings, and Delete opens a question instead of sending the form |
+| `src/tests/skill-imports.test.ts` | `.claude/skills/`, `.codex/skills/`, `scripts/` | What skills load from the app while they run still exists |
+| `src/lib/components/note-hero.test.ts` | `src/lib/components/NoteHero.svelte` | A linked note's title shows once when the author wrote no other words for the link |
 | `src/tests/server-start.test.ts` | `src/hooks.server.ts` | Expired chat messages are deleted once at server start, without waiting, and only when a database is configured |
 | `src/tests/api-admin-notes-review.test.ts` | `src/routes/api/admin/notes/review/+server.ts` | Auth guard (401), payload validation (400 for missing/invalid fields), SSE success path, upstream 429/503 pass-through, and service-error handling (502/503) |
 | `src/lib/utils/note-review.test.ts` | `src/lib/utils/note-review.ts` | Review trigger payload POST shape, stream callback transitions (`onStart`/`onChunk`/`onComplete`), and explicit upstream 429/503 error handling |
@@ -272,22 +277,7 @@ For the streaming response, asserting that `response.body` is a `ReadableStream`
 
 ### Testing auth guards
 
-Mock the Auth.js session helper to return `null` (unauthenticated) and assert the handler returns a redirect or 401.
-
-```ts
-import { vi, expect, test } from 'vitest';
-import { GET } from '$routes/admin/+page.server';
-
-vi.mock('@auth/sveltekit', () => ({
-  getServerSession: vi.fn().mockResolvedValue(null),
-}));
-
-test('unauthenticated GET /admin redirects to login', async () => {
-  const response = await GET({ request: new Request('http://localhost/admin') } as any);
-  expect(response.status).toBe(302);
-  expect(response.headers.get('location')).toContain('/login');
-});
-```
+`adminGuard` in `src/hooks.server.ts` is the check that matters. Call it with an event whose `locals.auth()` gives no session, another account, or the author, and with ordinary and encoded addresses. `src/tests/admin-author-only.test.ts` has the pattern.
 
 ### Testing admin split-pane live preview
 

@@ -24,7 +24,7 @@
       return error.message;
     }
 
-    return 'Unable to run review right now.';
+    return 'The review didn’t work. Try again in a minute.';
   }
 
   async function runReview(): Promise<void> {
@@ -35,7 +35,7 @@
 
     if (!hasRequiredFields()) {
       reviewStatus = 'error';
-      reviewError = 'Title, takeaway, and body are required before running review.';
+      reviewError = 'The review needs a title, a takeaway and some text.';
       return;
     }
 
@@ -71,7 +71,7 @@
 
 <section class="review-card" aria-label="Manual note review">
   <p class="heading">Review</p>
-  <p class="hint">Run a manual critique from the current unsaved title, takeaway, and body.</p>
+  <p class="hint">An AI model comments on the title, takeaway and text as they are now, saved or not.</p>
   <button type="button" class="ga-btn ga-btn-ghost ga-btn-lg review-button" onclick={runReview} disabled={reviewInFlight}>
     {#if reviewInFlight}
       Reviewing…
@@ -81,7 +81,7 @@
   </button>
 
   {#if reviewStatus === 'loading' || reviewStatus === 'streaming'}
-    <p class="review-state" role="status">Streaming critique…</p>
+    <p class="review-state" role="status">The review is on its way.</p>
   {/if}
 
   {#if reviewError}

@@ -597,3 +597,6 @@ The server can't know the window's width, so a note page sends the chat's column
 
 ### 2026-12-23 — Chrome can skip a CSS transition while a page is loading
 Home's used notes were a transition, and in about a third of fast loads they jumped into place without moving, with or without `@starting-style`; a keyframe animation started every time. For a slide that must happen, use a keyframe animation, and skip it with a `0s` duration, because taking `animation: none` away again replays it. `docs/GSAP.md` is now `docs/MOTION.md`; older entries here still use the old name.
+
+### 2026-12-23 — Skills use app code that nothing in `src/` calls
+`getOutlinks()` looks unused, but the `/write-post` skill loads it by path while it runs, so neither the type check nor a search of `src/` finds it. Search `scripts/`, `.claude/skills/` and `.codex/skills/` before removing anything exported from `src/lib/`. `src/tests/skill-imports.test.ts` now checks the skills' imports.

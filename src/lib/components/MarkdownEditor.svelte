@@ -90,7 +90,6 @@
   <div class="markdown-editor__pane markdown-editor__pane--source">
     <div class="markdown-editor__pane-header">
       <span>Markdown source</span>
-      <span>CodeMirror 6</span>
     </div>
     <div
       class="markdown-editor__body"
@@ -113,7 +112,7 @@
         <span class="markdown-editor__preview-badge">Live</span>
       {/if}
     </div>
-    <div class="markdown-editor__preview prose" aria-label="Markdown preview" aria-live="polite">
+    <div class="markdown-editor__preview prose" role="region" aria-label="Preview">
       <!-- eslint-disable-next-line svelte/no-at-html-tags -->
       {@html previewHtml}
     </div>
@@ -127,12 +126,8 @@
     grid-template-columns: 1fr var(--line-std) 1fr;
     min-height: 28rem;
     border: var(--line-std) solid var(--color-line-2);
-    background: var(--color-surface-2);
-    color: var(--color-text);
-  }
-
-  :global(.dark) .markdown-editor {
     background: var(--color-surface-1);
+    color: var(--color-text);
   }
 
   /* ── Vertical divider between panes ─────────────────────────────────────── */
@@ -221,10 +216,6 @@
     color: var(--color-text-muted);
     font-family: var(--site);
     font-size: 14.5px;
-  }
-
-  :global(.dark) .markdown-editor__body :global(.cm-gutters) {
-    background: color-mix(in srgb, var(--color-surface-2) 44%, transparent);
   }
 
   .markdown-editor__body :global(.cm-activeLine),
@@ -329,7 +320,7 @@
   }
 
   .markdown-editor__preview :global(a) {
-    color: var(--color-accent-700);
+    color: var(--ink);
     text-decoration: underline;
     text-underline-offset: 2px;
   }
@@ -372,8 +363,8 @@
     font-size: 14.5px;
   }
 
-  :global(.dark) .markdown-editor__preview :global(code) {
-    background: color-mix(in srgb, var(--color-surface-2) 80%, transparent);
+  .markdown-editor__preview :global(sup) {
+    font-size: 14.5px;
   }
 
   .markdown-editor__preview :global(pre) {
@@ -382,10 +373,6 @@
     padding: 1em;
     overflow-x: auto;
     margin: 0 0 0.875em;
-  }
-
-  :global(.dark) .markdown-editor__preview :global(pre) {
-    background: var(--color-surface-2);
   }
 
   .markdown-editor__preview :global(pre code) {

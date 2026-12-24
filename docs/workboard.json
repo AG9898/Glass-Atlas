@@ -3444,7 +3444,7 @@
       "id": "POLISH-09B",
       "title": "Final check of the whole site",
       "description": "Go through the finished site as a visitor would and fix what is wrong. Cover every public page and chat state, keyboard and screen-reader use, contrast on overlaps, phones, slow connections and speed against the old site. Remove leftover code, styles, packages, tokens and doc paragraphs from the old design, including the retired paragraphs in CONVENTIONS.md and the Phase 8 Target section if it is empty. Write a short report of what was checked, what was fixed, and anything the author must do before launch.",
-      "status": "todo",
+      "status": "done",
       "priority": "high",
       "group_id": "POLISH",
       "depends_on": [

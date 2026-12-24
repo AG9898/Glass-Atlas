@@ -89,21 +89,21 @@ export const actions: Actions = {
     const values = readValues(await request.formData());
 
     if (values.title === '') {
-      return fail(400, { message: 'A title is required before creating a note.', values });
+      return fail(400, { message: 'The note needs a title before it can be created.', values });
     }
 
     if (values.body === '') {
-      return fail(400, { message: 'A markdown body is required before creating a note.', values });
+      return fail(400, { message: 'The note needs some text before it can be created.', values });
     }
 
     const slug = slugify(values.title);
     if (slug === '') {
-      return fail(400, { message: 'The title must include at least one slug-safe character.', values });
+      return fail(400, { message: 'The title needs at least one letter or number.', values });
     }
 
     const existingNote = await getNoteBySlug(slug);
     if (existingNote) {
-      return fail(409, { message: `A note already exists for slug "${slug}".`, values });
+      return fail(409, { message: `There is already a note at /notes/${slug}. Change the title.`, values });
     }
 
     const note = await createNote({

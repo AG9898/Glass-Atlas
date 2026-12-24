@@ -42,8 +42,8 @@
 </script>
 
 {#if warnings.length > 0}
-  <section class="quality-warnings" aria-label="Note quality warnings" role="status">
-    <p class="eyebrow">Quality warnings</p>
+  <section class="quality-warnings" aria-label="Worth checking" role="status">
+    <p class="eyebrow">Worth checking</p>
     <ul>
       {#each warnings as warning (warning.type)}
         <li>

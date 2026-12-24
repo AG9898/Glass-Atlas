@@ -1,3 +1,4 @@
+import { describeError } from '$lib/server/db/describe-error';
 import { getNoteConnections, listNotes } from '$lib/server/db/notes';
 import { CATEGORIES } from '$lib/utils/note-taxonomy';
 import { countWords, readingMinutes } from '$lib/utils/note-text';
@@ -13,7 +14,12 @@ export const load: PageServerLoad = async ({ url }) => {
   const [published, found, connections] = await Promise.all([
     listNotes({ status: 'published' }),
     topic || q
-      ? listNotes({ status: 'published', topic: topic || undefined, q: q || undefined })
+      ? listNotes({ status: 'published', topic: topic || undefined, q: q || undefined }).catch(
+          (error: unknown) => {
+            // SvelteKit logs it, and the original holds the words the visitor searched for.
+            throw new Error(describeError(error));
+          },
+        )
       : null,
     getNoteConnections(),
   ]);

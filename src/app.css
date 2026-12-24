@@ -29,6 +29,59 @@
   font-display: swap;
 }
 
+/* What a visitor may see for a moment before those load, scaled to the same widths and line heights,
+   so that nothing moves when they do. Bold letters are narrower, so they have their own scale. */
+@font-face {
+  font-family: "Wittgenstein Fallback";
+  src: local("Georgia");
+  font-weight: 400 600;
+  size-adjust: 102.4%;
+  ascent-override: 104%;
+  descent-override: 42.5%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Wittgenstein Fallback";
+  src: local("Georgia Bold"), local("Georgia-Bold");
+  font-weight: 700 900;
+  size-adjust: 91.4%;
+  ascent-override: 116.5%;
+  descent-override: 47.6%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Wittgenstein Fallback";
+  src: local("Georgia Italic"), local("Georgia-Italic");
+  font-weight: 400 900;
+  font-style: italic;
+  size-adjust: 101%;
+  ascent-override: 105.5%;
+  descent-override: 43.1%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Radio Canada Big Fallback";
+  src: local("Arial"), local("Roboto");
+  font-weight: 400 500;
+  size-adjust: 100.1%;
+  ascent-override: 99.4%;
+  descent-override: 30.5%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Radio Canada Big Fallback";
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Roboto Bold");
+  font-weight: 600 700;
+  size-adjust: 94.5%;
+  ascent-override: 105.2%;
+  descent-override: 32.3%;
+  line-gap-override: 0%;
+}
+
 /* Design tokens (docs/styleguide.md section 2). Each colour is written once:
    light-dark() picks the value from color-scheme, which follows the system
    until src/app.html or the theme switch puts .light or .dark on <html>. */
@@ -87,11 +140,10 @@
   --color-success: light-dark(#2f6b45, #8bc9a0);
   --color-warning: light-dark(#7a5a12, #d9b566);
   --color-error: light-dark(#a3322c, #f09a92);
-  --color-info: light-dark(#285f86, #8fbfe0);
 
   /* Type: serif is the author, sans is the site and the model */
-  --his: "Wittgenstein", Georgia, serif;
-  --site: "Radio Canada Big", system-ui, sans-serif;
+  --his: "Wittgenstein", "Wittgenstein Fallback", Georgia, serif;
+  --site: "Radio Canada Big", "Radio Canada Big Fallback", system-ui, sans-serif;
   --code: "Commit Mono", ui-monospace, monospace;
 
   /* How the three moments move (docs/MOTION.md). PaneMap.svelte repeats it for its script. */
@@ -100,28 +152,15 @@
   /* Space at either side of the page */
   --gut: 40px;
 
-  /* Compatibility names for admin and older components. New public
-     components use the names above. Accent fills are ink, so text on one
-     must be --page. */
+  /* Older names, for admin only. Everything else uses the names above. */
   --color-bg: var(--page);
   --color-surface-1: var(--well);
-  --color-surface-2: var(--well);
   --color-line-1: var(--line);
   --color-line-2: var(--line);
   --color-line-3: var(--ink);
   --color-text-strong: var(--ink);
   --color-text: var(--ink);
   --color-text-muted: var(--soft);
-  --color-accent-100: var(--well);
-  --color-accent-300: var(--well);
-  --color-accent-500: var(--ink);
-  --color-accent-700: var(--ink);
-  --color-accent-900: var(--ink);
-  --color-accent2-100: var(--well);
-  --color-accent2-300: var(--well);
-  --color-accent2-500: var(--ink);
-  --color-accent2-700: var(--ink);
-  --color-accent2-900: var(--ink);
   --line-thin: 1px;
   --line-std: 2px;
   --line-strong: 4px;
@@ -241,11 +280,6 @@ select {
 }
 
 @layer components {
-  .ga-focus-ring:focus-visible {
-    outline: 3px solid currentColor;
-    outline-offset: 3px;
-  }
-
   .ga-btn {
     display: inline-flex;
     align-items: center;
@@ -260,12 +294,6 @@ select {
     line-height: 1.3;
     text-decoration: none;
     cursor: pointer;
-  }
-
-  .ga-btn-sm {
-    min-height: 36px;
-    padding: 5px 12px;
-    font-size: 14.5px;
   }
 
   .ga-btn-md {
@@ -320,19 +348,6 @@ select {
     cursor: not-allowed;
   }
 
-  .ga-label {
-    display: block;
-    margin-bottom: 0.5rem;
-    color: var(--soft);
-    font-family: var(--site);
-    font-size: 16px;
-  }
-
-  .ga-input-field {
-    display: grid;
-    gap: 0.5rem;
-  }
-
   .ga-input {
     width: 100%;
     border: 0;
@@ -359,22 +374,6 @@ select {
     padding: 0 12px;
     font-weight: 600;
     cursor: pointer;
-  }
-
-  .ga-input-error {
-    border-bottom-color: var(--color-error);
-  }
-
-  .ga-field-hint {
-    margin: 0;
-    font-size: 14.5px;
-    color: var(--soft);
-  }
-
-  .ga-field-error {
-    margin: 0;
-    font-size: 14.5px;
-    color: var(--color-error);
   }
 
   /* --- Bits-UI Select / ga-select ---
@@ -417,7 +416,7 @@ select {
   }
 
   .ga-select-chevron {
-    font-size: 0.9rem;
+    font-size: 14.5px;
     flex-shrink: 0;
     transition: transform 120ms ease;
   }
@@ -466,7 +465,7 @@ select {
   }
 
   .ga-select-indicator {
-    font-size: 0.9rem;
+    font-size: 14.5px;
     line-height: 1;
     flex-shrink: 0;
   }
@@ -598,7 +597,7 @@ select {
   }
 
   .ga-code-block__body code {
-    font-size: 0.83em;
+    font-size: 14.5px;
   }
 
   /* Shiki writes its dark theme inline, for one background only. Code here is ink on --well in

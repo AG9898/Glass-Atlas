@@ -73,6 +73,8 @@ Prefer a local wrapper pattern over raw route-level Bits usage:
 - Keep behavior from Bits; add only style and app-specific API shape.
 - Centralize shared classes/token mappings in wrapper components or helper utilities.
 
+The wrappers are `Select.svelte` and `ConfirmDialog.svelte` (Bits `AlertDialog`: "Are you sure?" before a form is sent). Plain buttons and fields need no wrapper: use `.ga-btn` and `.ga-input`.
+
 ---
 
 ## 4) Styling Contract With Style Guide

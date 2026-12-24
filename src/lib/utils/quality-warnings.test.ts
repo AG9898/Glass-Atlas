@@ -19,7 +19,7 @@ describe('getContentQualityWarnings', () => {
     expect(getContentQualityWarnings(note({ takeaway: null }))).toContainEqual({
       type: 'missing-takeaway',
       label: 'Missing takeaway',
-      message: 'Add a takeaway so readers and chat retrieval get a concise summary of this note.',
+      message: 'Readers see it under the title, and the chat uses it to say what the note is about.',
     });
   });
 

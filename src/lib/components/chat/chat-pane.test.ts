@@ -54,7 +54,7 @@ beforeEach(() => {
 
 describe('chat pane', () => {
   it('says what is saved before anything is asked, and offers to delete only what exists', () => {
-    expect(show()).toContain('Questions and answers are saved for 24 hours, without your name, then deleted.');
+    expect(show()).toContain('I keep questions and answers for 24 hours, without your name, then delete them.');
     expect(show()).not.toContain('Delete this conversation now');
     expect(show(answered())).toContain('Delete this conversation now');
   });

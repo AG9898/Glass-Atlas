@@ -20,8 +20,8 @@ describe('semantic index display mapping', () => {
 
     expect(display).toEqual({
       state: 'current',
-      label: 'Index current',
-      summary: 'Chat retrieval is using this saved version.',
+      label: 'Indexed',
+      summary: 'The chat reads this version once the note is published.',
       detail: null,
       showWarning: false,
     });
@@ -36,10 +36,10 @@ describe('semantic index display mapping', () => {
 
     expect(display).toMatchObject({
       state: 'stale',
-      label: 'Index stale',
+      label: 'Index out of date',
       showWarning: true,
     });
-    expect(display.summary).toContain('chat retrieval may still use the previous semantic index');
+    expect(display.summary).toContain('The chat leaves this note out until it is indexed');
   });
 
   it('marks missing source timestamps as pending for current-looking rows', () => {
@@ -47,7 +47,7 @@ describe('semantic index display mapping', () => {
 
     expect(display).toMatchObject({
       state: 'stale',
-      label: 'Index stale',
+      label: 'Index out of date',
       showWarning: true,
     });
   });
@@ -62,7 +62,7 @@ describe('semantic index display mapping', () => {
 
     expect(display).toMatchObject({
       state: 'failed',
-      label: 'Index failed',
+      label: 'Indexing failed',
       detail: 'OpenRouter quota exceeded',
       showWarning: true,
     });
@@ -73,7 +73,7 @@ describe('semantic index display mapping', () => {
 
     expect(display).toMatchObject({
       state: 'pending',
-      label: 'Index pending',
+      label: 'Not indexed yet',
       showWarning: true,
     });
   });

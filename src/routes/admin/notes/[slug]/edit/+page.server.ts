@@ -71,8 +71,8 @@ async function requireNote(slug: string) {
 }
 
 function validate(values: EditFormValues): string | null {
-  if (values.title === '') return 'A title is required before saving a note.';
-  if (values.body === '') return 'A markdown body is required before saving a note.';
+  if (values.title === '') return 'The note needs a title before it can be saved.';
+  if (values.body === '') return 'The note needs some text before it can be saved.';
   return null;
 }
 
@@ -136,7 +136,7 @@ export const actions: Actions = {
       contentUpdatedAt: note.updatedAt,
     });
 
-    return { message: 'Draft saved.', saved: true };
+    return { message: 'Saved.', saved: true };
   },
 
   publish: async ({ params, request }) => {

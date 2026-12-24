@@ -66,10 +66,12 @@ src/
       NoteHero.svelte
       NotePane.svelte
       NotePicture.svelte
-      PageHead.svelte  — title, description and share tags of a public page
+      PageHead.svelte  — title, description, share tags and structured data of a public page
       PaneMap.svelte
+      WhoWritesThis.svelte — the introduction at the end of home
       chat/            — the chat pane, its pieces and the shared conversation
     utils/
+      site.ts             — this site's address, and the author's name and links
       slugify.ts
       note-taxonomy.ts    — canonical category list
       wiki-links.ts       — parseWikiLinks, renderWikiLinks, remarkWikiLinks, stripWikiLinks (client-safe, server-safe)
@@ -213,7 +215,9 @@ For `POST /api/chat`, keep the request flow ordered as:
 
 **Canonical host redirect** — `canonicalHostRedirect` must remain the first request-handling handle in `hooks.server.ts` (only `securityHeaders`, which just decorates the outgoing response, wraps it). It builds the target URL by assigning `pathname`/`search` onto the canonical origin — never by resolving the request path as a relative URL, which lets a protocol-relative path such as `//evil.com/x` escape to another origin. It redirects only `www.glassatlas.dev` to `https://glassatlas.dev` with status `308`, preserving the path and query. Do not redirect localhost or the Railway-provided domain; the latter is the production rollback/diagnostic path.
 
-**Page heads** — every public page sets its title and description with `PageHead.svelte`, which also writes the share tags. The layout adds only what is the same everywhere, and never a description, or a page would have two. `src/tests/page-heads.test.ts` checks both together.
+**Page heads** — every public page sets its title and description with `PageHead.svelte`, which also writes the share tags. The layout adds only what is the same everywhere, and never a description, or a page would have two. Structured data goes in through its `data`, which takes care of a title that could end the tag. `src/tests/page-heads.test.ts` checks both together.
+
+**The author** — name, email and links come from `AUTHOR` in `src/lib/utils/site.ts`, and `siteUrl()` there gives this site's address. The links must be the ones the portfolio publishes; `src/tests/author.test.ts` compares them.
 
 **Deleting** — ask first, with `ui/ConfirmDialog.svelte`. It names what will be deleted, and only its own button submits the form.
 

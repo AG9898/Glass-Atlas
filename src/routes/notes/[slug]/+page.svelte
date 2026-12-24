@@ -1,12 +1,26 @@
 <script lang="ts">
   import NoteDetail from '$lib/components/NoteDetail.svelte';
   import PageHead from '$lib/components/PageHead.svelte';
+  import { AUTHOR_DATA, siteUrl } from '$lib/utils/site';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
+
+  const description = $derived(data.note.takeaway || data.note.title);
 </script>
 
-<PageHead title={data.note.title} description={data.note.takeaway || data.note.title} />
+<PageHead
+  title={data.note.title}
+  {description}
+  data={{
+    '@type': 'BlogPosting',
+    headline: data.note.title,
+    description,
+    datePublished: data.note.publishedAt?.toISOString(),
+    url: `${siteUrl()}/notes/${data.note.slug}`,
+    author: AUTHOR_DATA,
+  }}
+/>
 
 <svelte:head>
   <!-- In another font a long title takes more lines, and everything below it would jump -->

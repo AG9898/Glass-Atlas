@@ -59,12 +59,53 @@ describe('the head of a public page', () => {
       expect(count(head, new RegExp(`<meta ${name}`, 'g')), name).toBe(1);
     }
     expect(head).toContain(`<meta property="og:url" content="https://glassatlas.dev${path}"`);
+    expect(head).toMatch(/<title>[^<]+ \| Glass Atlas by Aden Guo<\/title>/);
+    expect(head).toContain('<meta name="author" content="Aden Guo"');
+    expect(head).toContain('<meta property="og:site_name" content="Glass Atlas by Aden Guo"');
   });
 
   it('says about a note what the author says', () => {
     const [, page, data] = PAGES[4];
     expect(headOf(page, data)).toContain('<meta name="description" content="What the note says."');
-    expect(headOf(page, data)).toContain('<title>Docs | Glass Atlas</title>');
+    expect(headOf(page, data)).toContain('<title>Docs | Glass Atlas by Aden Guo</title>');
+  });
+});
+
+describe('what a page says for search engines', () => {
+  const [home, ask, , , note] = PAGES;
+  const dataOf = ([, page, data]: (typeof PAGES)[number], more = {}) => {
+    const found = headOf(page, { ...data, ...more }).match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g);
+    return found?.map((tag) => JSON.parse(tag.replace(/<\/?script[^>]*>/g, '')));
+  };
+  const author = { '@type': 'Person', name: 'Aden Guo', url: 'https://adenguo.com' };
+
+  it('names the author of the site on home, and of the note on a note', () => {
+    expect(dataOf(home)).toEqual([
+      expect.objectContaining({ '@type': 'WebSite', url: 'https://glassatlas.dev/', author: expect.objectContaining(author) }),
+    ]);
+    const publishedAt = new Date('2026-06-08T12:00:00Z');
+    expect(dataOf(note, { note: { ...NOTE, publishedAt } })).toEqual([
+      expect.objectContaining({
+        '@type': 'BlogPosting',
+        headline: 'Docs',
+        description: 'What the note says.',
+        datePublished: '2026-06-08T12:00:00.000Z',
+        url: 'https://glassatlas.dev/notes/docs',
+        author: expect.objectContaining(author),
+      }),
+    ]);
+    expect(dataOf(ask)).toBeUndefined();
+  });
+
+  it('gives no date for a note without one, and lets no title end the tag', () => {
+    const title = '</script><script>alert(1)</script>';
+    const [data] = dataOf(note, { note: { ...NOTE, title } }) ?? [];
+    expect(data.headline).toBe(title);
+    expect(data).not.toHaveProperty('datePublished');
+  });
+
+  it('introduces the author in the description of home', () => {
+    expect(headOf(home[1], home[2])).toContain('<meta name="description" content="I’m Aden Guo, and this is my blog.');
   });
 });
 

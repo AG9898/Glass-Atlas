@@ -4,6 +4,7 @@
   import NotePane from '$lib/components/NotePane.svelte';
   import { categoryLabel } from '$lib/utils/note-taxonomy';
   import { dateInWords } from '$lib/utils/note-text';
+  import { ABOUT_AUTHOR_ID, AUTHOR } from '$lib/utils/site';
   import type { Snippet } from 'svelte';
 
   type Props = {
@@ -39,6 +40,8 @@
       >
       {#if note.takeaway}<p class="take">{note.takeaway}</p>{/if}
       <p class="facts">
+        <!-- Home, where the title is a link, has said it already -->
+        {#if !href}<a href="/#{ABOUT_AUTHOR_ID}" rel="author">By {AUTHOR.name}</a>{/if}
         {#if note.publishedAt}
           <time datetime={note.publishedAt}>{dateInWords(note.publishedAt)}</time>
         {:else}

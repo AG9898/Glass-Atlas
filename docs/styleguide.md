@@ -12,8 +12,8 @@ Related: [MOTION.md](MOTION.md) (motion), [bits-ui.md](bits-ui.md) (interactive 
 
 ## 1) The Idea
 
-- **One material.** A note is a flat, rectangular pane of tinted glass. The tint is its topic. Nothing else on the site is tinted this way.
-- **Overlap means a link.** Two panes overlap only when one note links to the other, and the overlap carries the linking words. Notes that don't link never touch. Never overlap panes for decoration. Compare in the chat is the one exception (section 4.4).
+- **One material.** A note is a flat, rectangular pane of tinted glass. The tint is its topic. Nothing else on the site is tinted this way, except the logo and the introduction on home, which has the logo's colours.
+- **Overlap means a link.** Two panes overlap only when one note links to the other, and the overlap carries the linking words. Notes that don't link never touch. Never overlap panes for decoration. Compare in the chat (section 4.4) and the introduction on home (section 5) are the only exceptions.
 - **One exception: the chat.** The chat is the only large solid surface: graphite on the light page, and a slightly lighter graphite on the dark page, where only the question boxes and a question's own box on `/ask` are light. This is what marks the chat as the special part of the site.
 - **Answers visibly use notes.** The notes an answer used run into the chat pane, and the overlap names the section that was used.
 - **Two voices.** Serif is the author's own words (titles, takeaways, note bodies, quotes, linking words). Sans is the site and the model (navigation, controls, chat answers, dates).
@@ -247,12 +247,16 @@ Reasons in a reading path and point names in Compare are the model's words, so t
 
 ### Home (`/`)
 
+- The heading says who is speaking: "I’m Aden Guo, a developer who would rather show the work." One line under it says that this is a blog and what it is about, in the serif at 20px (18px on a phone), in `--soft`. The chat stays in the first screen at every width.
 - Chat in the middle. The latest seven published notes sit in columns on both sides, ordered so neighbours link where possible. If an answer uses an older note, it takes the place of the oldest unused one.
 - Used notes slide into the chat from the sides, and the part inside names the section. An answer can use up to seven, so a column can hold only used notes; the chat pane grows to fit them.
 - Each column is 212px wide with 22px to the chat, and a used note reaches 122px into it. The newest note is at the top left.
 - Before a visitor has asked anything, the pane shows an answer the chat gave earlier, labelled "An example". A visitor with a conversation sees that instead, never the example first.
 - Below: the latest note as a large pane with up to three notes it links with hanging off its lower edge.
 - Below 1240px the side columns and the large pane are replaced by a stack of overlapping panes under the chat, the takeaway on the first two only. The used notes then stick out of the chat pane as in section 4.2.
+- **Who writes this** ends the page (`WhoWritesThis.svelte`, at `/#who-writes-this`): two panes that overlap as in the logo, amber with two short paragraphs in the serif, then blue with the links to the portfolio, email, GitHub and LinkedIn in the sans. They have the same thin edge as a note's pane.
+  - The overlap is empty, 72px wide, and the blue pane sits 36px lower. Below 900px they stand one above the other, with a 36px overlap and the blue pane 28px in from the left. The overlap stands for the logo, not for a link, so nothing goes in it.
+  - No phone number, and no address the portfolio doesn't publish.
 - With no notes, or when they can't be loaded, one line says so and the chat still works.
 - Fully automatic. Publishing a note is the only step.
 
@@ -268,8 +272,8 @@ Reasons in a reading path and point names in Compare are the model's words, so t
 
 ### Note page (`/notes/[slug]`)
 
-- The note's own pane: title, takeaway, date, reading time and topic, with up to three linked notes hanging off its lower edge. Each overlap holds the author's link words. On a phone they sit inside the pane and stick out on the right.
-  - A title over 70 characters is set smaller. A note without a date says "No date recorded".
+- The note's own pane: title, takeaway, "By Aden Guo", date, reading time and topic, with up to three linked notes hanging off its lower edge. Each overlap holds the author's link words. On a phone they sit inside the pane and stick out on the right.
+  - A title over 70 characters is set smaller. A note without a date says "No date recorded". The author's name comes first in that line and links to the introduction on home; the large pane on home leaves it out.
 - Contents and a reading-progress strip in the note's tint on the left, body in the middle (640px measure), chat on the right from 1240px.
   - The current section is bold in the contents. Below 900px it is not shown; the contents are in the bar at the bottom. In the draft preview, and without scripts, they fold into one line above the body instead. A note with nothing to choose between has none.
   - A first heading that repeats the title is hidden, and the text before the first section is called "Opening".
@@ -326,7 +330,7 @@ Layout and behaviour do not change in this redesign. Admin takes the new tokens,
 
 ## 8) Do Not Ship
 
-- Overlaps that don't stand for a link, or tinted panes for things that aren't notes.
+- Overlaps that don't stand for a link, or tinted panes for things that aren't notes, beyond the exceptions in section 1.
 - A second large solid surface competing with the chat, or a light pane on the dark page.
 - Rounded corners, shadows, blur, gradients or background patterns.
 - Splash screens, page-transition overlays, smooth-scroll takeover, or motion that delays reading.

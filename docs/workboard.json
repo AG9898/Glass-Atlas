@@ -3791,7 +3791,7 @@
       "id": "PUBLIC-10",
       "title": "Say whose blog this is",
       "description": "The home page never names its author. Introduce them in the heading, add a short section at the bottom of the home page, and name them on each note. The approved mock-up is _work/home-intro/. There is no separate page.",
-      "status": "todo",
+      "status": "done",
       "priority": "high",
       "group_id": "PUBLIC",
       "depends_on": [],

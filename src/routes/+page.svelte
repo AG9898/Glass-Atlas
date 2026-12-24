@@ -7,13 +7,16 @@
 </script>
 
 <script lang="ts">
+  import { tick } from 'svelte';
   import ChatPane from '$lib/components/chat/ChatPane.svelte';
   import LinkedPanes from '$lib/components/LinkedPanes.svelte';
   import NoteColumns from '$lib/components/NoteColumns.svelte';
   import NoteHero from '$lib/components/NoteHero.svelte';
   import PageHead from '$lib/components/PageHead.svelte';
+  import WhoWritesThis from '$lib/components/WhoWritesThis.svelte';
   import { chain } from '$lib/utils/note-panes';
   import { dateInWords, latestDateInWords, numberWord } from '$lib/utils/note-text';
+  import { ABOUT_AUTHOR_ID, AUTHOR_DATA, siteUrl } from '$lib/utils/site';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
@@ -26,15 +29,26 @@
     let isStale = false;
     void data.home
       .catch(() => null) // the connection broke off
-      .then((loaded) => {
+      .then(async (loaded) => {
         if (isStale) return;
+        const author = authorOnScreen();
         if (loaded) home = remembered = loaded;
         failed = !loaded;
+        await tick();
+        author?.scrollIntoView();
       });
     return () => {
       isStale = true;
     };
   });
+
+  /** Someone who came for the last section stays there. The notes go above it, and not every browser holds on. */
+  function authorOnScreen(): Element | undefined {
+    if (location.hash !== `#${ABOUT_AUTHOR_ID}`) return;
+    const section = document.getElementById(ABOUT_AUTHOR_ID);
+    const { top = 0, bottom = 0 } = section?.getBoundingClientRect() ?? {};
+    if (section && bottom > 0 && top < window.innerHeight) return section;
+  }
 
   const latest = $derived(home?.latest ?? []);
   const connections = $derived(home?.connections ?? []);
@@ -48,7 +62,8 @@
 
 <PageHead
   title="Notes on building software"
-  description="My notes on building software and working with AI agents. Read them, or ask a question and get an answer from them."
+  description="I’m Aden Guo, and this is my blog. I write about building software and working with AI agents. Read the notes, or ask a question and get an answer from them."
+  data={{ '@type': 'WebSite', name: 'Glass Atlas', url: `${siteUrl()}/`, author: AUTHOR_DATA }}
 />
 
 <svelte:head>
@@ -63,7 +78,8 @@
 </svelte:head>
 
 <main id="main" tabindex="-1">
-  <h1>Notes from a developer who would rather show his work.</h1>
+  <h1>I’m Aden Guo, a developer who would rather show the work.</h1>
+  <p class="intro">This is my blog. I write about building software and working with AI agents.</p>
 
   <div id="chat">
     <h2 class="sr">Chat</h2>
@@ -118,6 +134,8 @@
       <p class="loading" aria-busy="true">Loading the notes.</p>
     {/if}
   </section>
+
+  <WhoWritesThis />
 </main>
 
 <style>
@@ -128,7 +146,7 @@
   }
 
   h1 {
-    margin: 4px 0 22px;
+    margin: 4px 0 0;
     font-size: 38px;
   }
 
@@ -136,6 +154,12 @@
   h3,
   p {
     margin: 0;
+  }
+
+  .intro {
+    margin: 14px 0 26px;
+    color: var(--soft);
+    font: 400 20px/1.45 var(--his);
   }
 
   .sr {
@@ -239,8 +263,13 @@
 
   @media (max-width: 899px) {
     h1 {
-      margin: 10px 0 20px;
+      margin-top: 10px;
       font-size: 31px;
+    }
+
+    .intro {
+      margin: 12px 0 20px;
+      font-size: 18px;
     }
 
     h2 {

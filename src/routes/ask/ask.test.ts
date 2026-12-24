@@ -62,7 +62,7 @@ describe('/ask without a conversation', () => {
     expect(body).toContain('I keep questions and answers for 24 hours, without your name, then delete them.');
     expect(body).not.toContain('New conversation');
     expect(body.match(/<main id="main" tabindex="-1"/g)).toHaveLength(1);
-    expect(head).toContain('<title>Ask the notes | Glass Atlas</title>');
+    expect(head).toContain('<title>Ask the notes | Glass Atlas by Aden Guo</title>');
     expect(head).toMatch(/<meta name="description" content="[^"]{50,160}"/);
   });
 

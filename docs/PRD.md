@@ -1,11 +1,11 @@
 # PRD — Glass Atlas
 
-> **Status** (2026-12-23)
+> **Status** (2026-12-24)
 >
 > | Track | State |
 > |---|---|
-> | Shipped | Phases 1–8 |
-> | In progress | Phase 9 — the chat knows the portfolio, and runs the assistant on it |
+> | Shipped | Phases 1–9 |
+> | Built, not live yet | Smoother chat answers, and windows and light or dark on request for the assistant on adenguo.com |
 
 ---
 

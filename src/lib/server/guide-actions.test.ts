@@ -184,6 +184,18 @@ describe('requests for the windows and the theme', () => {
     expect(comesAlone({ type: 'close', app: 'bfr' })).toBe(false);
   });
 
+  it('close the Home window like any other, and nothing when no window is in front', () => {
+    const home = { place: { app: 'home' } };
+    const closing = { reply: 'Closing Home.', action: { type: 'close', app: 'home' }, links: [] };
+    for (const message of ['close it', 'close this', 'close home']) expect(command(message, home)).toEqual(closing);
+    expect(command('close home', { place: BFR })).toEqual(closing);
+
+    const nothing = { reply: "There's no window to close here.", action: null, links: [] };
+    for (const message of ['close it', 'close this']) expect(command(message)).toEqual(nothing);
+    expect(command('close it', { ...home, view: 'page' })).toEqual(nothing);
+    expect(command('close home', { ...home, view: 'page', hasDesktop: false })).toEqual(nothing);
+  });
+
   it.each(['close everything', 'close BFR and Cloo', 'minimise it', 'hide everything', 'make it bigger', 'tidy up'])(
     '"%s" gets a sentence and no action where there are no windows',
     (message) => {

@@ -184,7 +184,7 @@ export function readCommand(
     const [app, second] = 'apps' in windows ? windows.apps : [];
     const isOne = 'apps' in windows && !second;
     if (type === 'close' && isOne) {
-      if (!isDesktop || !app || app === 'home') return say("There's no window to close here.");
+      if (!isDesktop || !app) return say("There's no window to close here.");
       return say(`Closing ${labelOf(content, app)}.`, { type, app });
     }
     if (!isDesktop) return noWindowsTo(type);

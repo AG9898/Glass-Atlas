@@ -24,6 +24,8 @@
           {#each used as { slug, title }, i (slug)}{i === 0 ? '' : i === used.length - 1 ? ' and ' : ', '}<a
               href="/notes/{slug}">{title}</a
             >{/each}.
+        {:else if exchange.extras?.portfolio?.isSource}
+          From my portfolio.
         {/if}
         <button type="button" onclick={() => onpick(exchange)}>Bring this answer back</button>
       </p>

@@ -609,3 +609,9 @@ The Neon HTTP driver has no interactive transactions, so a check in one query an
 
 ### 2026-12-24 — The guide's hidden block comes first, the chat's comes last
 The chat's `<<<atlas` block may arrive after the text, but the guide must send its action before the text ends, so its model writes `<<<{…}>>>` on the first line. `guide-block.ts` hides anything that starts with `<<<`, a code fence or `{`, and what it has shown can never be taken back, so test a change one character at a time. An id from the model is only a lookup key: actions and links are rebuilt from the content file in `guide-actions.ts`.
+
+### 2026-12-24 — In a frame on another site, the chat has no memory
+The `chat_session` cookie is `SameSite=Lax`, so inside the portfolio's Glass Atlas window every question comes from a new visitor: no follow-ups, no saved conversation, and a 409 from `/api/chat/handoff`. Check anything that depends on the cookie there too, and give links to adenguo.com `target="_blank"`, because the portfolio refuses to be framed.
+
+### 2026-12-24 — A project's name in a note doesn't mean the note is about it
+Notes mention Cloo once in passing, and "weather" or "buddy" are ordinary words, so neither the search nor a name match alone can tell whether notes or the portfolio should answer. `chat-portfolio.ts` counts mentions in the found notes and lets the notes win in doubt. Print its choices before trusting a change to its word lists.

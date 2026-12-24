@@ -33,7 +33,8 @@
 </script>
 
 <p class="notice">
-  I keep questions and answers for 24 hours, without your name, then delete them.
+  I keep questions and answers for 24 hours, without your name, then delete them. If you continue on my
+  portfolio, it gets a copy, deleted after the same 24 hours.
   {#if step !== 'idle'}
     <span class="ask" role="group" aria-labelledby={id}>
       <span {id}>

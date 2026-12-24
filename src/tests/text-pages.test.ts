@@ -100,7 +100,15 @@ describe('How it works', () => {
     }
   });
 
-  it('leaves out limits and how long messages are kept', () => {
+  it('says what continuing on the portfolio copies, and when that is deleted', () => {
+    const words = text.replace(/\s+/g, ' ');
+    expect(words).toContain('your conversation is copied to my portfolio');
+    expect(words).toContain('deleted from both places at the same time, a day after it was sent');
+    expect(words).toContain('the copy stays until then');
+    expect(words).not.toContain('my published notes are all it gets');
+  });
+
+  it('leaves out limits, and the details of the chat’s storage notice', () => {
     expect(text).not.toMatch(/\b(50|fifty|24|hours?|limits?|quota|cookies?|anonymous)\b/i);
   });
 });

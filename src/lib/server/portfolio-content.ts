@@ -84,6 +84,20 @@ export async function getPortfolioContent(): Promise<PortfolioContent | null> {
   return lastGood;
 }
 
+/**
+ * The same, for someone who can do without: after `waitMs` it is the copy in memory, or null. The read
+ * goes on, for the next question.
+ */
+export async function getPortfolioContentWithin(waitMs: number): Promise<PortfolioContent | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const waited = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, waitMs);
+  });
+  await Promise.race([getPortfolioContent(), waited]);
+  clearTimeout(timer);
+  return lastGood;
+}
+
 async function readAgain(): Promise<void> {
   try {
     const { content, dropped } = checkContent(await fetchJson());

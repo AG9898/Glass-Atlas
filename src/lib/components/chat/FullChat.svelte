@@ -100,7 +100,10 @@
     {#if isOpening}
       <div class="front">
         <h1>What do you want to know?</h1>
-        <p class="intro">Answers come from the notes on this site, and show which ones they used.</p>
+        <p class="intro">
+          Answers come from the notes on this site, and show which ones they used. Questions about my work are
+          answered from my portfolio.
+        </p>
         {@render noScript()}
         <ul class="needs-script" aria-label="Questions to try">
           {#each SUGGESTED_QUESTIONS as question (question)}

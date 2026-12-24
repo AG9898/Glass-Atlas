@@ -19,7 +19,7 @@ export type Exchange = {
   text: string;
   /** The notes that were found for the question. Usually there before the text. */
   sources: FoundNote[];
-  /** Null until the answer is complete, and for answers that aren't based on notes. */
+  /** Null until the answer is complete, and for answers that aren't based on notes or the portfolio. */
   extras: AnswerExtras | null;
   /**
    * What the visitor chose in the answer's component, counted from 0: a point in Compare, a note in
@@ -43,6 +43,8 @@ export type ExchangeState =
   | 'unreachable';
 
 const LONG_WAIT_MS = 3000;
+/** The longest a visitor who goes on to the portfolio waits for the code. */
+const HANDOFF_WAIT_MS = 2000;
 /** Tells the other tabs that the conversation was deleted. Holds a time, and nothing about the visitor. */
 const DELETED_KEY = 'chat-deleted';
 
@@ -169,6 +171,35 @@ export class Conversation {
     return true;
   }
 
+  /**
+   * A one-time code that opens a copy of this conversation on adenguo.com. Null when there is none
+   * within two seconds. Only for the address of the link: never keep it, show it or log it.
+   */
+  async makeHandoffCode(): Promise<string | null> {
+    const request = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const waited = new Promise<null>((resolve) => {
+      timer = setTimeout(() => {
+        request.abort();
+        resolve(null);
+      }, HANDOFF_WAIT_MS);
+    });
+    const code = await Promise.race([this.#fetchHandoffCode(request.signal).catch(() => null), waited]);
+    clearTimeout(timer);
+    return code;
+  }
+
+  async #fetchHandoffCode(signal: AbortSignal): Promise<string | null> {
+    // The answer with the link in it may still be on its way into the database. One that is being
+    // written now isn't waited for: leaving the page stops it.
+    if (!this.#running) await this.#saved;
+    if (signal.aborted) return null;
+    const response = await fetch('/api/chat/handoff', { method: 'POST', signal });
+    if (!response.ok) return null;
+    const { code } = Object(await response.json()) as { code?: unknown };
+    return typeof code === 'string' && code !== '' ? code : null;
+  }
+
   /** Read marks belong to the conversation: they go with the last reading path that has the note. */
   #dropOldMarks(): void {
     this.readMarks.keepOnly(
@@ -293,6 +324,7 @@ function describeOutcome({ state, extras }: Exchange): string {
     case 'done': {
       const titles = extras?.used.map(({ title }) => title) ?? [];
       const ready = `Answer ready${describeComponent(extras?.component)}.`;
+      if (extras?.portfolio?.isSource) return `${ready} From my portfolio.`;
       return titles.length > 0 ? `${ready} From ${listInWords(titles)}.` : ready;
     }
     case 'cut-short':

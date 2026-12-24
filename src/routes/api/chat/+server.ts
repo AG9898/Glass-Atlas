@@ -9,6 +9,13 @@ import {
   type AssembledContext,
 } from '$lib/server/chat';
 import { buildExtras, describeFound, holdBackBlock, textBeforeBlock } from '$lib/server/chat-components';
+import {
+  buildPortfolioMessages,
+  findPortfolioUse,
+  linkToPortfolio,
+  prepareForPortfolio,
+  type PortfolioUse,
+} from '$lib/server/chat-portfolio';
 import { buildFixedSteer, buildNoteIndex, createLinkCheck } from '$lib/server/chat-steer';
 import type { ChatMessage } from '$lib/server/ai/openrouter';
 import { ANSWER_REMINDER, COMPONENT_PROMPT, SYSTEM_PROMPT } from '$lib/server/personality';
@@ -92,7 +99,7 @@ function buildSocialReply(intent: SocialIntent): string {
 const SUGGESTED_PROMPT_REPLY = [
   'Happy to answer this one specifically, since transparency is the point of the build.',
   "This site is a SvelteKit app (Svelte 5) running on Railway. Notes live in Neon Postgres, and every note gets embedded into pgvector at save time. When you ask something here, the site embeds your question, runs a similarity search over chunks of my notes, and hands only the best-matching excerpts to an open model through OpenRouter, which streams the answer back.",
-  "The important part is what the model is *not* allowed to do: it never sees full note bodies, and it never answers from its own training data. If retrieval can't find enough coverage in what I've written, the chat says so instead of guessing. When an answer does land, the notes it drew from are shown next to it.",
+  "The important part is what the model is *not* allowed to do: it never sees full note bodies, and it never answers from its own training data. If retrieval can't find enough coverage in what I've written, the chat says so instead of guessing. When an answer does land, the notes it drew from are shown next to it. Questions about my projects and work are answered from the text of my portfolio instead.",
   'The full walkthrough is on [How It Works](/how-it-works), and the notes themselves document the build as it goes.',
 ].join('\n\n');
 
@@ -100,12 +107,12 @@ function isSuggestedPrompt(message: string): boolean {
   return normalizeMessage(message) === normalizeMessage(SUGGESTED_CHAT_PROMPT);
 }
 
-/** What an answer that is based on notes has besides its text. */
+/** What an answer that is based on notes, or on the portfolio, has besides its text. */
 type Grounding = {
   /** The notes that were found. Known before the answer. */
   sources: FoundNote[];
   /** Called once, after the last of the text. */
-  finish: () => AnswerExtras;
+  finish: (answer: string) => AnswerExtras;
 };
 
 /** The note the visitor is reading. Anything but a published note's slug gives null, without a trace. */
@@ -259,8 +266,8 @@ export const POST: RequestHandler = async ({ request, cookies, url, platform }) 
   ) => {
     const surroundings = grounding && {
       first: grounding.sources.length > 0 ? [{ sources: grounding.sources }] : [],
-      finish: () => {
-        const extras = grounding.finish();
+      finish: (answer: string) => {
+        const extras = grounding.finish(answer);
         return { event: extras, saved: { sources: grounding.sources, ...extras } };
       },
     };
@@ -289,12 +296,16 @@ export const POST: RequestHandler = async ({ request, cookies, url, platform }) 
 
   /**
    * Like `askModel`, for an answer based on `evidence`. The sources are ready at once. `otherwise` is
-   * what to say when the model gives no answer.
+   * what to say when the model gives no answer. `portfolio` is the project the question names.
    */
   const askWithEvidence = (
     messages: ChatMessage[],
     { evidence, citedNotes }: Pick<AssembledContext, 'evidence' | 'citedNotes'>,
-    { earlierQuestions = [], otherwise }: { earlierQuestions?: string[]; otherwise?: string } = {},
+    {
+      earlierQuestions = [],
+      otherwise,
+      portfolio = null,
+    }: { earlierQuestions?: string[]; otherwise?: string; portfolio?: PortfolioUse | null } = {},
   ): Response => {
     let block: string | null = null;
     const answer = askModel(messages, evidence.published, (held) => {
@@ -308,7 +319,10 @@ export const POST: RequestHandler = async ({ request, cookies, url, platform }) 
     const asked = [...earlierQuestions, message];
     return reply(answer, {
       sources: describeFound(evidence, found),
-      finish: () => buildExtras(block, evidence, found, asked),
+      finish: (written) => {
+        const link = portfolio && linkToPortfolio(portfolio, written);
+        return { ...buildExtras(block, evidence, found, asked), ...(link && { portfolio: link }) };
+      },
     });
   };
 
@@ -363,6 +377,8 @@ export const POST: RequestHandler = async ({ request, cookies, url, platform }) 
   // "Thanks" says nothing about what a follow-up refers to.
   const previous = exchanges.filter(({ question }) => !detectSocialIntent(question)).pop() ?? null;
 
+  prepareForPortfolio();
+
   // Embedding the query calls OpenRouter, so an expired key or an outage
   // surfaces here before the LLM call is ever attempted.
   let assembledCtx: Awaited<ReturnType<typeof assembleContext>>;
@@ -379,8 +395,31 @@ export const POST: RequestHandler = async ({ request, cookies, url, platform }) 
   }
   const { context, citedSlugs } = assembledCtx;
 
+  // --- 5b. Portfolio lane: a question about the author's work that the notes don't answer ---
+  const isCovered = hasSufficientCoverage(assembledCtx);
+  const { tier } = assembledCtx.confidence;
+  const portfolio = await findPortfolioUse(message, {
+    tier: isCovered && tier !== 'low' ? tier : null,
+    notes: published.filter(({ slug }) => citedSlugs.includes(slug)),
+    exchanges,
+    previous,
+    hasOpenNote: openNote !== null,
+  });
+  if (portfolio?.isSource) {
+    const answer = askModel(buildPortfolioMessages(portfolio.content, message, exchanges), []);
+    return reply(answer, {
+      sources: [],
+      finish: (written) => ({
+        used: [],
+        component: null,
+        suggestions: [],
+        portfolio: linkToPortfolio(portfolio, written) ?? undefined,
+      }),
+    });
+  }
+
   // --- 6. Confidence gate: when no note covers the question, only point to nearby ones ---
-  if (!hasSufficientCoverage(assembledCtx)) {
+  if (!isCovered) {
     const index = await listPublishedNoteCatalog().catch((err: unknown) => {
       console.error('[chat] Failed to load the note index:', describeError(err));
       return [];
@@ -429,5 +468,5 @@ export const POST: RequestHandler = async ({ request, cookies, url, platform }) 
 
   // --- 9. Stream the LLM response ---
   const earlierQuestions = exchanges.map(({ question }) => question);
-  return askWithEvidence(messages, assembledCtx, { earlierQuestions });
+  return askWithEvidence(messages, assembledCtx, { earlierQuestions, portfolio });
 };

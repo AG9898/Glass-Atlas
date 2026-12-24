@@ -37,6 +37,16 @@ describe('recentExchanges', () => {
     );
   });
 
+  it('remembers the page of an answer from the portfolio, but not a link under one from notes', () => {
+    const link = { label: 'BFR', url: 'https://adenguo.com/bfr' };
+    const answered = (isSource: boolean): SavedChatMessage => ({
+      ...message('assistant', 'Yes.'),
+      extras: { sources: [], used: [], component: null, suggestions: [], portfolio: { ...link, isSource } },
+    });
+    const exchanges = recentExchanges([message('user', 'A'), answered(true), message('user', 'B'), answered(false)]);
+    expect(exchanges.map(({ portfolioUrl }) => portfolioUrl)).toEqual([link.url, undefined]);
+  });
+
   it('cuts each earlier answer to 800 characters and leaves shorter ones alone', () => {
     const [long, exact] = recentExchanges(conversation([5, 5000], [5, 800]));
 

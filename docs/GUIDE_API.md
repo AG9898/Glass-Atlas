@@ -2,7 +2,7 @@
 
 The contract between Glass Atlas and the assistant on [adenguo.com](https://adenguo.com) (the "guide"). Glass Atlas answers; the portfolio shows the answer and acts on it. Why it is split this way: [DECISIONS.md](DECISIONS.md) RESOLVED-37. What the portfolio does with an action is in that repository's `docs/ARCHITECTURE.md`, "The Guide".
 
-Status: built on both sides, not live yet. What's left on Glass Atlas is `CHAT-11D` and `CHAT-11E`. A change to a shape here must reach both repositories.
+Status: built on both sides, not live yet. What's left on Glass Atlas is `CHAT-11E`. A change to a shape here must reach both repositories.
 
 ---
 
@@ -20,9 +20,17 @@ Status: built on both sides, not live yet. What's left on Glass Atlas is `CHAT-1
 |---|---|
 | `POST /api/guide` | Asks a question. Body: `{ message, view, hasDesktop, place }`, where `view` is `desktop` or `page` and `place` is `{ app, section? }` or null. All four are required, and `message` has 1 to 500 characters. A `place` that isn't in the content file counts as the nearest one that is, or none. Streams the answer. |
 | `GET /api/guide` | The conversation, oldest first: `{ messages: [{ role, content, at, action?, links? }] }`. `role` is `user` or `assistant`. `at` is when the question was sent (ISO 8601), the same for it and its answer, so a copy in the tab can expire together with the saved one. The portfolio doesn't call this at present. |
-| `DELETE /api/guide` | Starts over and returns 204. The message count stays. |
-| `POST /api/guide/handoff` | Body `{ code }`. Returns `{ token, messages }` once, with messages as in `GET`, at their original times. An unknown, used or expired code gets the same 404. The new token replaces any the tab had. |
+| `DELETE /api/guide` | Starts over and returns 204. The message count stays. After an exchange, the portfolio may also send it with the token the tab had before, to remove that conversation. |
+| `POST /api/guide/handoff` | Body `{ code }`. Returns `{ token, messages }` once, with messages as in `GET`: `at` is ISO 8601 and is the original time. An unknown, used or expired code gets the same 404. The new token replaces any the tab had. |
 | `POST /api/chat/handoff` | Glass Atlas only, with the chat cookie. Returns `{ code }` for the visitor's conversation, 409 when there is none to hand over, and 403 to a request from another site. |
+
+## The link that brings a conversation
+
+An answer on Glass Atlas can end with a link to a page of the portfolio. Its address is `site` and the app's `path` from the content file, such as `https://adenguo.com/bfr`.
+
+- An ordinary press asks for a code first and goes to `https://adenguo.com/bfr#handoff=<code>`. Browsers never send the part after `#`, so the code stays out of the portfolio's request log. The portfolio takes the code out of the address before anything else runs.
+- Without a code within two seconds, the visitor goes to the plain address. A new tab or window always gets the plain address, and so does a browser without scripts.
+- Inside the portfolio's Glass Atlas window the link opens a new window, because the portfolio can't be framed. The chat's cookie doesn't reach that frame, so there is no conversation to bring along.
 
 ## The answer's stream
 

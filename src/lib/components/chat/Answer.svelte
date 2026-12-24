@@ -5,6 +5,7 @@
   import AnswerText from './AnswerText.svelte';
   import { conversation, isRunning, notesOf, type Exchange } from './conversation.svelte';
   import FoundPassages from './FoundPassages.svelte';
+  import PortfolioLink from './PortfolioLink.svelte';
   import QuestionChips from './QuestionChips.svelte';
   import { SUGGESTED_QUESTIONS } from './suggested-questions';
   import UsedNotes from './UsedNotes.svelte';
@@ -132,6 +133,7 @@
 
     {#if exchange.state === 'done'}
       {#key exchange.id}<AnswerComponent {exchange} isNew={arrivedId === exchange.id} />{/key}
+      {#if exchange.extras?.portfolio}<PortfolioLink link={exchange.extras.portfolio} />{/if}
     {/if}
 
     {#if hasNoNotes}

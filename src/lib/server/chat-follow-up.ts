@@ -12,7 +12,11 @@ export type PreviousQuestion = {
   notes: Pick<AnswerNote, 'slug' | 'title'>[];
 };
 
-export type Exchange = PreviousQuestion & { answer: string };
+export type Exchange = PreviousQuestion & {
+  answer: string;
+  /** For an answer that came from the portfolio: the page there that it was about. */
+  portfolioUrl?: string;
+};
 
 /**
  * The end of a saved conversation, oldest first, within the limits above.
@@ -33,8 +37,14 @@ export function recentExchanges(messages: SavedChatMessage[]): Exchange[] {
     // Some models refuse a blank message.
     if (!asked.content.trim()) continue;
     const { extras } = answered;
-    const { used, sources } = extras && 'sources' in extras ? extras : { used: [], sources: [] };
-    exchanges.unshift({ question: asked.content, answer, notes: used.length > 0 ? used : sources });
+    const { used, sources, portfolio } =
+      extras && 'sources' in extras ? extras : { used: [], sources: [], portfolio: undefined };
+    exchanges.unshift({
+      question: asked.content,
+      answer,
+      notes: used.length > 0 ? used : sources,
+      ...(portfolio?.isSource && { portfolioUrl: portfolio.url }),
+    });
   }
   return exchanges;
 }

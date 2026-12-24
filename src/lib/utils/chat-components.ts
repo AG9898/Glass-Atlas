@@ -32,7 +32,7 @@ export type UsedNote = AnswerNote & { section: AnswerSection };
 
 /**
  * What comes after an answer's text: the last event of its stream, also saved with it. Answers that
- * aren't based on notes have none.
+ * aren't based on notes or on the portfolio have none.
  */
 export type AnswerExtras = {
   /** The notes the answer used. When the model didn't say, the ones that were found for it. */
@@ -40,6 +40,18 @@ export type AnswerExtras = {
   component: AnswerComponent | null;
   /** Up to two questions to ask next, as the visitor would send them. */
   suggestions: string[];
+  /** Where to go on, for an answer about the author's work. */
+  portfolio?: PortfolioLink;
+};
+
+/** A page on adenguo.com, from the content file the portfolio publishes. */
+export type PortfolioLink = {
+  /** What the page is about: "BFR". */
+  label: string;
+  /** Its plain address. A code for the conversation is only made when the visitor goes there. */
+  url: string;
+  /** The answer came from the portfolio, not from notes. */
+  isSource: boolean;
 };
 
 /** A saved answer to show before a visitor has asked anything. */

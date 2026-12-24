@@ -6,11 +6,13 @@ import type {
   AnswerNote,
   AnswerSection,
   FoundNote,
+  PortfolioLink,
   Quote,
 } from './chat-components';
 import { isSafeNoteSlug } from './chat-format';
 import type { NoteConnection } from './note-connections';
 import { MAX_MAP_NOTES } from './note-panes';
+import { isLocalhost, isPortfolioOrigin } from './portfolio-link';
 
 /** As in src/lib/server/chat-components.ts. */
 const MAX_STEPS = 20;
@@ -77,15 +79,29 @@ export function readFoundNotes(value: unknown): FoundNote[] {
 
 /** What comes after an answer's text, or null when `value` isn't that. */
 export function readExtras(value: unknown): AnswerExtras | null {
-  const { used, component, suggestions } = fieldsOf(value);
+  const { used, component, suggestions, portfolio } = fieldsOf(value);
   if (!Array.isArray(used)) return null;
+  const link = readPortfolioLink(portfolio);
   return {
     used: readNotes(used).map(([note, fields]) => ({ ...note, section: readSection(fields.section) })),
     component: readComponent(component),
     suggestions: Array.isArray(suggestions)
       ? suggestions.filter((question) => typeof question === 'string' && question !== '')
       : [],
+    ...(link && { portfolio: link }),
   };
+}
+
+/** A link to one page of the portfolio, or null. Localhost counts only when this site runs there too. */
+function readPortfolioLink(value: unknown): PortfolioLink | null {
+  const { label, url, isSource } = fieldsOf(value);
+  if (!isText(label) || typeof url !== 'string' || !URL.canParse(url)) return null;
+  const { origin, pathname } = new URL(url);
+  // Nothing but a site and a path, so that no other part can sneak in.
+  if (!isPortfolioOrigin(origin, isLocalhost(globalThis.location?.hostname)) || origin + pathname !== url) {
+    return null;
+  }
+  return { label, url, isSource: isSource === true };
 }
 
 /**

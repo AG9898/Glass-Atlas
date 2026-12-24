@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AnswerExtras, FoundNote } from './chat-components';
+import { withHandoffCode } from './portfolio-link';
 import { readChatStream, readExtras, readFoundNotes, type ChatEvent } from './chat-stream';
 
 const NOTE = {
@@ -109,6 +110,48 @@ describe('what an answer comes with', () => {
       component: null,
       suggestions: ['Why?'],
     });
+  });
+});
+
+describe('the link to the portfolio', () => {
+  const LINK = { label: 'BFR', url: 'https://adenguo.com/bfr', isSource: true };
+  const read = (portfolio: unknown) =>
+    readExtras({ used: [], component: null, suggestions: [], portfolio })?.portfolio;
+
+  it('is read, and an answer without one has none', () => {
+    expect(read(LINK)).toEqual(LINK);
+    expect(read({ ...LINK, isSource: 'yes' })).toEqual({ ...LINK, isSource: false });
+    expect(readExtras({ used: [], component: null, suggestions: [] })).not.toHaveProperty('portfolio');
+  });
+
+  it.each([
+    'https://adenguo.com.evil.example/bfr',
+    'https://adenguo.com@evil.example/bfr',
+    'http://adenguo.com/bfr',
+    'https://user:pass@adenguo.com/bfr',
+    'https://adenguo.com/bfr?handoff=x',
+    'https://adenguo.com/bfr#handoff=x',
+    'javascript:alert(1)',
+    '//adenguo.com/bfr',
+    '',
+    3,
+  ])('is dropped with the address %j', (url) => {
+    expect(read({ ...LINK, url })).toBeUndefined();
+    expect(read({ ...LINK, label: '' })).toBeUndefined();
+  });
+
+  it('goes to localhost only from localhost', () => {
+    const local = { ...LINK, url: 'http://localhost:4321/bfr' };
+    expect(read(local)).toBeUndefined();
+    vi.stubGlobal('location', { hostname: 'glassatlas.dev' });
+    expect(read(local)).toBeUndefined();
+    vi.stubGlobal('location', { hostname: 'localhost' });
+    expect(read(local)).toEqual(local);
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps its page when it gets a code', () => {
+    expect(withHandoffCode(LINK.url, 'a-B_9')).toBe('https://adenguo.com/bfr#handoff=a-B_9');
   });
 });
 

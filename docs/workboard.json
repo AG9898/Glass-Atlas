@@ -3684,7 +3684,7 @@
       "id": "CHAT-11D",
       "title": "Answer questions about the author's work on Glass Atlas, and hand over to the portfolio",
       "description": "The chat on this site may answer from the content file when a question is about the author's projects, work or studies, and then shows one link that continues on adenguo.com at that project. Notes stay first: if they cover the question, the answer is as it is today, and the link is added only when the answer is really about one of the projects. The link is an ordinary link to the project's page; pressing it creates a code first and adds it to the address.",
-      "status": "todo",
+      "status": "done",
       "priority": "high",
       "group_id": "CHAT",
       "depends_on": [

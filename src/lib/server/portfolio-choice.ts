@@ -31,7 +31,7 @@ const MAX_REMEMBERED_APPS = 3;
 const SHORT_QUESTION_WORDS = 3;
 
 /** These describe the author, not a project, so a question that names one is rarely only about it. */
-const GENERAL_APPS = new Set(['home', 'projects', 'about', 'contact', 'cv']);
+export const GENERAL_APPS = new Set(['home', 'projects', 'about', 'contact', 'cv']);
 /** Names that are ordinary words. They count after one of the words below, or before "page". */
 const ORDINARY_NAMES = new Set(['about', 'home', 'resume']);
 
@@ -48,11 +48,19 @@ const IGNORED = new Set([
 const ASKS_FOR_CONTACT =
   /\b(contact|e ?mail|phone number|linkedin|hire|hiring|salary|compensation|availability|freelance|interview|get in touch|reach (you|out))\b|\bare you (available|open|looking|free)\b|\b(how much|what) do you (charge|earn|make|cost)\b/;
 
+type Topic = {
+  asks: RegExp;
+  places: PortfolioSectionRef[];
+  /** The app to continue at, for a topic that is about the author and nothing else. */
+  page?: string;
+};
+
 /** What a question is after when its words aren't the ones the pages use. */
-const TOPICS: { asks: RegExp; places: PortfolioSectionRef[] }[] = [
+const TOPICS: Topic[] = [
   {
     asks: /\b(jobs?|career|employ(er|ed|ment)|(work|professional) (history|experience)|company|day job|current role|your (role|experience|background))\b|\b(where|who) (do|did|have|are) you (currently )?work|\bwhat do you do( now| currently| today| these days| at work| for (work|a living))?$/,
     places: [{ app: 'cv', section: 'experience' }],
+    page: 'cv',
   },
   {
     asks: /\b(degree|university|college|school|education|graduated?|qualifications?)\b|\byou (study|studied|major)\b|\byour (studies|major|background)\b/,
@@ -60,19 +68,23 @@ const TOPICS: { asks: RegExp; places: PortfolioSectionRef[] }[] = [
       { app: 'cv', section: 'education' },
       { app: 'about', section: 'my-path' },
     ],
+    page: 'cv',
   },
   {
     asks: /\b(skills?|(programming )?languages?|technologies|tech stack)\b|\b(do|can) you (know|use|code|program)\b|\bare you good (at|with)\b|\bis (he|aden) good (at|with)\b|\byou (ever )?(used|worked with)\b|\b(experience|familiar|comfortable) with\b/,
     places: [{ app: 'cv', section: 'skills' }],
+    page: 'cv',
   },
   {
     asks: ASKS_FOR_CONTACT,
     places: [{ app: 'contact', section: 'paths' }],
+    page: 'contact',
   },
   {
     // Says which projects have public source.
     asks: /\b(git ?hub|open source|source code|repos?|repositor(y|ies))\b|\bthe code\b/,
     places: [{ app: 'contact', section: 'paths' }],
+    page: 'contact',
   },
   {
     asks: /\b(projects|portfolio|your work(?! (experience|history)))\b|\b(what|anything|something|things?)\b(?=.*\byou( ve)? (built|made|shipped|worked on)\b)/,
@@ -80,6 +92,7 @@ const TOPICS: { asks: RegExp; places: PortfolioSectionRef[] }[] = [
       { app: 'projects', section: 'all' },
       { app: 'cv', section: 'projects' },
     ],
+    page: 'projects',
   },
   {
     // The numbers are in the resume.
@@ -88,6 +101,7 @@ const TOPICS: { asks: RegExp; places: PortfolioSectionRef[] }[] = [
       { app: 'cv', section: 'projects' },
       { app: 'cv', section: 'experience' },
     ],
+    page: 'projects',
   },
   {
     asks: /\b(about (you|yourself|aden)|who are you|who is aden|introduce yourself|interests? you|interested in)\b/,
@@ -95,6 +109,7 @@ const TOPICS: { asks: RegExp; places: PortfolioSectionRef[] }[] = [
       { app: 'about', section: 'about' },
       { app: 'about', section: 'my-path' },
     ],
+    page: 'about',
   },
   {
     // Glass Atlas describes its search without these words.
@@ -214,6 +229,24 @@ export function asksToCompare(question: string): boolean {
 /** How to reach the author, or what only they can say: pay, and when they are free. */
 export function asksForContact(question: string): boolean {
   return ASKS_FOR_CONTACT.test(normalize(question));
+}
+
+export function asksHowItIsMade(question: string): boolean {
+  return ASKS_HOW_IT_IS_MADE.test(normalize(question));
+}
+
+/**
+ * For a question about the author's work, studies, skills or how to reach them: the app that is about
+ * that, and the words of the question that aren't. Null for any other question. It goes by the words
+ * alone, so "skills" for agents count too: the caller has to look at `rest`.
+ */
+export function findAuthorTopic(question: string): { page: string; rest: string[] } | null {
+  const words = normalize(question).trim();
+  const matching = TOPICS.filter(({ asks, page }) => page && asks.test(words));
+  const topic = matching.find(({ page }) => page === 'contact' && asksForContact(question)) ?? matching[0];
+  if (!topic?.page) return null;
+  const rest = matching.reduce((left, { asks }) => left.replace(asks, ' '), words);
+  return { page: topic.page, rest: rest.split(' ').filter((word) => word !== '' && !FILLER.has(word)) };
 }
 
 function asksHowTheSiteIsMade(question: string): boolean {

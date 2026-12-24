@@ -561,3 +561,86 @@ describe('the component of an answer', () => {
     expect(chat.pickedId).toBeUndefined();
   });
 });
+
+describe('going on at the portfolio', () => {
+  /** Answers POST /api/chat/handoff with `reply`, and everything else as before. */
+  function onHandoff(reply: (signal: AbortSignal) => Promise<Response>) {
+    const others = fetch as unknown as (url: string, init?: RequestInit) => Promise<Response>;
+    const requested = vi.fn(reply);
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+      url === '/api/chat/handoff' && init?.method === 'POST' ? requested(init.signal!) : others(url, init),
+    );
+    return requested;
+  }
+
+  it('gets a code, once the last answer is saved', async () => {
+    const requested = onHandoff(async () => Response.json({ code: 'abc' }));
+    void chat.ask('Tell me about BFR');
+    await settle();
+    server.replies[0].send(text('I built it.'), EXTRAS, DONE);
+    await settle();
+    const code = chat.makeHandoffCode();
+    await settle();
+    expect(requested).not.toHaveBeenCalled(); // the stream stays open until the answer is saved
+    server.replies[0].end();
+    expect(await code).toBe('abc');
+  });
+
+  it('does not wait for an answer that is still being written', async () => {
+    onHandoff(async () => Response.json({ code: 'abc' }));
+    void chat.ask('Another question');
+    await settle();
+    expect(await chat.makeHandoffCode()).toBe('abc');
+  });
+
+  it('gives up after two seconds, and cancels the request', async () => {
+    let signal: AbortSignal | undefined;
+    onHandoff((given) => {
+      signal = given;
+      return new Promise(() => {});
+    });
+    const settled = vi.fn();
+    void chat.makeHandoffCode().then(settled);
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(settled).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(settled).toHaveBeenCalledWith(null);
+    expect(signal!.aborted).toBe(true);
+  });
+
+  it.each([
+    ['there is no conversation', async () => Response.json({ error: 'None', code: 'x' }, { status: 409 })],
+    ['the request fails', async () => Promise.reject(new TypeError('offline'))],
+    ['the reply has no code', async () => Response.json({ code: 5 })],
+    ['the reply is not JSON', async () => new Response('<html>')],
+  ])('goes on without a code when %s', async (_, reply) => {
+    onHandoff(reply);
+    expect(await chat.makeHandoffCode()).toBeNull();
+  });
+
+  it('says that an answer came from the portfolio, and keeps its link after a reload', async () => {
+    const extras = {
+      used: [],
+      component: null,
+      suggestions: [],
+      portfolio: { label: 'BFR', url: 'https://adenguo.com/bfr', isSource: true },
+    };
+    void chat.ask('Tell me about BFR');
+    await settle();
+    server.replies[0].send(text('I built it.'), extras, DONE);
+    await settle();
+    expect(chat.announcement).toBe('Answer ready. From my portfolio.');
+
+    server.onLoad(async () =>
+      Response.json({
+        messages: [
+          { role: 'user', content: 'Tell me about BFR', noteSlug: null, extras: null },
+          { role: 'assistant', content: 'I built it.', noteSlug: null, extras: { sources: [], ...extras } },
+        ],
+      }),
+    );
+    const next = new Conversation();
+    await next.load();
+    expect(next.exchanges[0].extras).toEqual(extras);
+  });
+});

@@ -25,6 +25,9 @@ vi.mock('$lib/server/personality', () => ({
   ANSWER_REMINDER: 'Test reminder.',
 }));
 
+// The portfolio's content can't be read here. What it adds is in portfolio.test.ts.
+vi.mock('$lib/server/portfolio-content', () => ({ getPortfolioContentWithin: async () => null }));
+
 vi.mock('$lib/server/db', () => ({ db: {} }));
 vi.mock('$lib/server/db/notes', async (importOriginal) => ({
   buildLexicalSearchTerms: (await importOriginal<typeof import('$lib/server/db/notes')>())

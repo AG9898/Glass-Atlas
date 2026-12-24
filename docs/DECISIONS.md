@@ -25,7 +25,8 @@ Tracks open questions and resolved design decisions for Glass Atlas.
 
 - Notes stay the source for what the author thinks. The content file is the source for what the author has built and where they have worked. An answer never mixes in general knowledge.
 - Project pages, project lists and a resume page still don't belong on this site.
-- A conversation moves by a one-time code in the link, and is copied rather than shared.
+- A conversation moves by a one-time code after the `#` of the link, which no server gets to see, and is copied rather than shared.
+- Code decides which of the two answers, before the model is asked. In doubt, the notes do.
 - Both sites share the limit of 50 messages a day once a conversation has been handed over.
 
 **Why:** Visitors ask the chat about the author's work, and the portfolio is the better place to show it. One backend means one model key and one limit. A code in the link works in Safari, which blocks cookies between two sites.

@@ -107,6 +107,38 @@ describe('chat pane', () => {
     expect(html).not.toContain('here is what it found');
   });
 
+  describe('the link to the portfolio', () => {
+    const portfolio = { label: 'BFR', url: 'https://adenguo.com/bfr', isSource: true };
+    const nothing = { used: [], component: null, suggestions: [] };
+
+    it('is a plain link under an answer that says where it comes from, without notes', () => {
+      const html = show(answered({ sources: [], extras: { ...nothing, portfolio } }));
+      expect(html.match(/adenguo\.com/g)).toHaveLength(1);
+      expect(html).toMatch(/<a[^>]* href="https:\/\/adenguo\.com\/bfr"[^>]*>Continue on my portfolio: BFR\u2060<svg/);
+      expect(html).toContain('This answer comes from my portfolio.');
+      expect(html).not.toContain('From these notes');
+      expect(html).not.toContain('See all notes');
+    });
+
+    it('does not claim an answer that came from notes', () => {
+      const { extras } = answered();
+      const html = show(answered({ extras: { ...extras!, portfolio: { ...portfolio, isSource: false } } }));
+      expect(html).toContain('Continue on my portfolio: BFR');
+      expect(html).toContain('From these notes');
+      expect(html).not.toContain('This answer comes from');
+    });
+
+    it('leaves an earlier, folded answer with only where it came from', () => {
+      const html = show(answered({ sources: [], extras: { ...nothing, portfolio } }), answered());
+      expect(html).toContain('From my portfolio.');
+      expect(html).not.toContain('adenguo.com');
+    });
+
+    it('is said in the storage notice, with how long the copy is kept', () => {
+      expect(show()).toContain('If you continue on my portfolio, it gets a copy, deleted after the same 24 hours.');
+    });
+  });
+
   it('offers other questions, and the notes, when no note covers the question', () => {
     const html = show(exchange({ text: 'No note on that.', sources: [] }));
     expect(html).toContain('See all notes');

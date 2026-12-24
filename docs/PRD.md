@@ -97,7 +97,7 @@ See DECISIONS.md RESOLVED-37 and [GUIDE_API.md](GUIDE_API.md).
 | 9 | A note leads to others | Open a linked note; notes the author linked and similar notes are shown after the body, labelled separately |
 | 10 | Admin editor quality checks warn without blocking | Open an imperfect draft; warnings appear, but save and publish remain available |
 | 11 | Technical diagrams/code blocks are readable and usable | Open a note with Mermaid and code fences; diagram renders and code controls work |
-| 12 | `/how-it-works` explains the site without portfolio framing or privacy/quota detail | Open `/how-it-works` without auth; page loads, covers notes/chat/stack/architecture, and omits rate-limit/privacy specifics |
+| 12 | `/how-it-works` explains the site without portfolio framing or quota detail | Open `/how-it-works` without auth; page loads, covers notes/chat/stack/architecture, says what continuing on the portfolio copies and when that is deleted, and omits the message limit |
 | 13 | The Notes map explains how notes link | Open `/notes#map`; choose notes, press an overlap and read the linking sentence; confirm `/node-view` redirects there |
 | 14 | A new note needs no design work | Publish a note; it takes a topic colour and appears on home, in the list and on the map with no code change |
 | 15 | The conversation follows the visitor | Ask on home, open `/ask` and a note page, reload; the conversation is there. After 24 hours it is gone |

@@ -201,7 +201,8 @@ It is the same conversation everywhere.
 Heading, question box, suggested questions, then the answer: the question as a heading, the text, an optional component, the notes used, and follow-up suggestions. On home and note pages the newest answer is on top and earlier ones fold up below it. On `/ask` messages run in order. Home and note pages link to `/ask` at the bottom of the pane.
 
 - The notes used stick out of the chat pane's edge. The part inside names the section; the part outside names the note.
-- Under every question box, one line says that I keep questions and answers for 24 hours, without a name, and then delete them. Once there is a conversation it can be deleted there, after a second question.
+- **The link to the portfolio** is one quiet row at 16px, right under the text and any component: "Continue on my portfolio: BFR" in the pane's text colour, underlined, at least 43px tall, with the small outside-link arrow. Before it, in the softer colour, "This answer comes from my portfolio." when that is where it comes from; then there are no notes. One link at most. Never a card, a button or a banner. A folded earlier answer only says "From my portfolio."
+- Under every question box, a short text says that I keep questions and answers for 24 hours, without a name, and then delete them, and that my portfolio gets a copy for the same time if the visitor continues there. Once there is a conversation it can be deleted there, after a second question.
 
 ### 4.3 States
 
@@ -210,6 +211,7 @@ Heading, question box, suggested questions, then the answer: the question as a h
 | Empty | The question box and suggested questions |
 | Waiting | A thin moving bar; matched notes appear before the answer when known. After a few seconds: still working, with a way to stop |
 | Answered | Text, optional component, used notes |
+| Answered from the portfolio | Text, that it comes from my portfolio, and the link. No notes and no suggestions |
 | Not covered | Says so plainly. No panes overlap. Suggests questions the notes can answer |
 | Stopped or cut short | What there is of the answer, that it isn't saved, and a way to ask again |
 | Unavailable | Says the model didn't answer and shows matching passages if the search worked |
@@ -286,7 +288,7 @@ Reasons in a reading path and point names in Compare are the model's words, so t
   - The question box is docked at the bottom across the pane, with the line on what is saved and New conversation under it. New conversation asks before it deletes.
   - The newest question is at the top of the window when the page opens. Text that arrives never moves what is on screen.
 - How it works, Sign in and the error page share `.ga-text-page` (`src/app.css`): one column as wide as a note's body, a heading of `clamp(40px, 5vw, 64px)`, no panes.
-- How it works: serif, because it is the author speaking. Explains notes, chat, stack and architecture. The stack is a list with 1px rules. No limits or privacy detail.
+- How it works: serif, because it is the author speaking. Explains notes, chat, stack and architecture. The stack is a list with 1px rules. Says what continuing on the portfolio copies and when it is deleted. No message limit.
 - Sign in: one sentence on who it is for, and the GitHub button. A failed sign-in says so in `--color-error` above the button, and a refused account gets its own sentence.
 - Error page: what happened in plain words, then buttons. Not found has a question box in the chat's colours, which answers on Ask, and links to Notes. A failure offers Try again and Notes.
 

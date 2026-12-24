@@ -4,14 +4,14 @@
 
 <PageHead
   title="How this site works"
-  description="How Glass Atlas works: how the notes link, how the chat answers from them, and what the site is built with."
+  description="How Glass Atlas works: how the notes link, how the chat answers questions, and what the site is built with."
 />
 
 <main id="main" tabindex="-1" class="ga-text-page">
   <h1>How this site works</h1>
   <p>
-    Glass Atlas is where I publish my notes on building software. You can read them, or ask the chat, which answers
-    from them.
+    Glass Atlas is where I publish my notes on building software. You can read them, or ask the chat about
+    them, or about my work.
   </p>
 
   <h2>The notes</h2>
@@ -32,9 +32,10 @@
 
   <h2>The chat</h2>
   <p>
-    The chat talks like me, but it’s an AI model, and my published notes are all it gets to answer from. When you ask
-    something, the site looks for the parts of my notes that come closest to your question and sends them to the
-    model along with it. The model is told to answer from those parts and nothing else it knows.
+    The chat talks like me, but it’s an AI model. It gets my published notes to answer from, and the text of my
+    portfolio when you ask about my work. When you ask something, the site looks for the parts of my notes that come
+    closest to your question and sends them to the model along with it. The model is told to answer from those parts
+    and nothing else it knows.
   </p>
   <p>
     An answer based on my notes shows which ones it used, each with a link to the note and to the section that came
@@ -42,6 +43,18 @@
     can also ask a follow-up, because the last few messages go to the model too.
   </p>
   <p>It can still get things wrong. If an answer and a note disagree, go with the note.</p>
+
+  <h2>Questions about my work</h2>
+  <p>
+    My notes rarely say where I work, what I studied or what a project is built with.
+    <a href="https://adenguo.com">My portfolio</a> does, so the model gets the matching parts of its text for those
+    questions. The answer says that it comes from there and links to the page it’s about.
+  </p>
+  <p>
+    If you follow that link, your conversation is copied to my portfolio, so you can go on where you were. Every
+    message is deleted from both places at the same time, a day after it was sent. If you delete the conversation here
+    before that, the copy stays until then.
+  </p>
 
   <h2>From a saved note to an answer</h2>
   <ol>

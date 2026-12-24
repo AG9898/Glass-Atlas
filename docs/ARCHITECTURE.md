@@ -45,6 +45,8 @@ The server is a persistent Bun process. In-memory state survives between request
 - `db/chat-messages.ts` — a visitor's saved conversation: `listChatMessages()`, `saveChatExchange()`, `deleteChatMessages()`, and `deleteExpiredChatMessages()` with its timer (see [Conversations](#conversations)); `saveHandoffCode()`, `exchangeHandoffCode()` and `findLimitSessionHash()` for the guide (see [Handoffs to the portfolio](#handoffs-to-the-portfolio))
 - `chat-session.ts` — the tokens, their hashing, the chat's cookie, and `consumeMessage()` with the daily limit. Shared by the chat and the guide
 - `guide-session.ts` — who may call `/api/guide` and who is asking: `forGuide()` wraps every guide route with the origin check and its CORS headers, `answerPreflight` is their `OPTIONS`, `readGuideSessionHash()` reads the `Authorization` header, and `consumeGuideMessage()` counts a message against the right limit
+- `portfolio-content.ts` — `getPortfolioContent()`, the checked content file of adenguo.com, or null without a good copy; `hasPlace()`, whether an app, section and spot exist (see [What the guide answers from](#what-the-guide-answers-from))
+- `portfolio-choice.ts` — `choosePortfolioText()`, the parts of that file that a question needs, ready for a prompt; `findNamedApps()`, the apps a text names
 - `db/describe-error.ts` — `describeError()`, an error as text that is safe to log. Drizzle puts a failed query's parameters in its message, which for the chat are the visitor's words
 - `chat-follow-up.ts` — `recentExchanges()` cuts a saved conversation to what the model may see; `readQuestion()` decides in code whether a question points back, has a subject of its own, or is about the open note
 - `chat.ts` — `assembleContext(question, { previous, openNote, published })` finds the evidence for a question (see [Follow-ups and the open note](#follow-ups-and-the-open-note)). Each search runs semantic and lexical/topic retrieval in parallel, fuses candidates (semantic-first, lexical support/fill, capped at 5 notes), and assembles a compact context block per note; never injects full note bodies. Context labels frame snippets as evidence to paraphrase/synthesize, not prose to copy: assistant answers should paraphrase and connect retrieved chunks conversationally unless the user asks for a quote. `citedNotes` lists the notes used, as `{ slug, title }`; what the visitor sees of them is filled in by `chat-components.ts`.
@@ -320,6 +322,20 @@ A visitor can take their conversation to the guide on adenguo.com. The two sites
 - **Unused codes** stop working after five minutes. They are deleted when the next code is made, when the visitor starts over, and with the clean-up of expired messages and at server start. They have no timer of their own, which would wake the database.
 - **Guide tokens** are hashed with a prefix, so a guide token and a chat cookie never open each other's conversation.
 
+### What the guide answers from
+
+The portfolio publishes its content as one file, described in [GUIDE_API.md](GUIDE_API.md#the-content-file). `portfolio-content.ts` keeps a checked copy in memory. Nothing uses it yet; `POST /api/guide` will.
+
+`choosePortfolioText()` picks what goes in the prompt, without any request, because every question would wait for it. It returns the text, the apps the question names, the apps it is about, and the sections in the text.
+
+- **The limit** is 10,000 characters, about 2,500 tokens. The whole file is about 14,000 tokens, which the free models read slowly and use badly. If a file ever fits the limit, all of it is sent.
+- **Always:** one line for each app with its id, summary and section ids. When nothing fits the question, that is all, and `sections` is empty.
+- **What a question is about:** the apps it names. Without a name, "this" is the open app, and "it", a question of three words or fewer, or one without a subject goes on about the app last talked about. "How does it compare to Cloo?" is about both.
+- **An app the question is about** gets its sections until its part of the room is full, best match first. Compared apps get equal parts, and a small one leaves the rest of its part to the others.
+- **Other questions** are matched by their words against every section. Rare words and words in a section's name count more. No section gets more than 1,700 characters, so several apps fit.
+- **`TOPICS`** covers what visitors ask in other words than the pages use: work, studies, skills, contact and pay, projects, the author. It names sections by id, and one that no longer exists is skipped.
+- **A section that is too long** keeps its first line and the whole lines that match best, with their headings, and is marked "Shortened".
+
 ### The chat pane
 
 Everything is in `src/lib/components/chat/`, in layers that don't know the ones above them:
@@ -589,6 +605,7 @@ The second view of `/notes`: one note and the notes it links with, in `PaneMap.s
 | Neon PostgreSQL | Primary database (notes, chat messages and limits, auth tables) | Yes | Accessed via Neon serverless HTTP driver; pgvector extension required for embedding storage and cosine similarity search |
 | Railway Storage Buckets | First-party note media object storage | Yes | Private-only buckets; media served via presigned URLs by default; browser upload requires bucket CORS configuration for app origins |
 | OpenRouter API | LLM completions (streaming) + embedding generation | Yes | Default chat model: `nvidia/nemotron-3-ultra-550b-a55b:free` then `nvidia/nemotron-3.5-super-vl:free`, then `openrouter/free`; embedding model: `text-embedding-3-small` (vector dimension: 1536) |
+| adenguo.com | The content file the guide answers from | Only for the guide | Read once a day; see [What the guide answers from](#what-the-guide-answers-from) |
 | GitHub OAuth | Admin authentication provider | Yes | Only the author's GitHub account is permitted; OAuth app credentials stored as environment variables |
 | Railway | Hosting, persistent Bun HTTP server | Yes | Auto-deploys on push to `main` via GitHub integration; Hobby plan (~$5/mo) |
 

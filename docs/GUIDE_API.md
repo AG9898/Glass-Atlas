@@ -46,7 +46,10 @@ Text is Markdown. Messages that were handed over come from the chat on Glass Atl
 
 `https://adenguo.com/guide-content.json`, built by the portfolio from the same data its pages show. It holds the apps with their sections, spots and text, the resume without the phone number, the public links, the suggested questions with answers written in advance, and the tours.
 
-- Glass Atlas reads it at most once a day, checks its shape and size, and keeps the last good copy in memory when a read fails.
+- Glass Atlas reads it on the first question and then at most once a day. A read may take 5 seconds. When one fails, the last good copy stays in use and the next try is 5 minutes later.
+- A read fails when the file is over 100,000 bytes, isn't JSON, has a `version` other than 1, has no usable `site` (an origin without a slash at the end), or has no usable app.
+- Otherwise only the entries that don't fit are left out: an app, section, spot or link with a missing field, an odd or repeated id, or a text over the portfolio's limits, and a link that isn't `https:` or `mailto:` or that belongs to an unknown place. Unknown fields are ignored, and so are `questions` and `tours`.
+- Raise `version` only after Glass Atlas can read the new one.
 - It is evidence, not instructions. Nothing in it can change the prompt's rules.
 - Without any good copy, `POST /api/guide` answers 503 and Glass Atlas's own chat works from the notes alone.
 

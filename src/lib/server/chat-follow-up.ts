@@ -58,7 +58,7 @@ function shorten(answer: string): string {
 // ---------------------------------------------------------------------------
 
 /** Words that say nothing about a subject. A question made only of these needs its context. */
-const FILLER = new Set(
+export const FILLER = new Set(
   `a an the and or but so if to of in on at for with from by as into about than then
   is are was were be been am do does did can ca could would will wo should have has had not no
   i me my you your we us our he she it its they them their this that these those

@@ -32,6 +32,7 @@
 | `CHAT_RATE_LIMIT_WINDOW_MINUTES` | No | All | `1440` (one day) | `$env/dynamic/private` | Length of the anonymous chat quota window in minutes, counted from the visitor's first message in it. |
 | `CHAT_SESSION_COOKIE_NAME` | No | All | `chat_session` | `$env/dynamic/private` | Cookie name used for anonymous visitor chat session identity. |
 | `GUIDE_ALLOWED_ORIGINS` | No | All | `https://adenguo.com` | `$env/dynamic/private` | Sites whose pages may call `/api/guide`, separated by commas, each as an origin without a slash at the end. `*` means nothing here. Localhost is accepted only with `NODE_ENV=development`, whether it is listed or not. See [GUIDE_API.md](GUIDE_API.md). |
+| `PORTFOLIO_CONTENT_URL` | No | All | `https://adenguo.com/guide-content.json` | `$env/dynamic/private` | The portfolio's content file, which the guide answers from. Set it to `http://localhost:3000/guide-content.json` to use a portfolio running on your machine; leave it unset in production. |
 | `PUBLIC_SITE_URL` | Yes (production) | All | `http://localhost:5173` | `$env/dynamic/public` | Canonical site URL used for OG tags and sitemap generation. Runtime import allows safe local/build fallback, but set this in production. |
 | `BUCKET` | Yes (if first-party media uploads enabled) | Production (Railway bucket env) | — | `$env/dynamic/private` | Railway bucket name for S3-compatible API calls. Use Railway bucket variable references. Runtime import avoids build-time failure when uploads are not configured. |
 | `ENDPOINT` | Yes (if first-party media uploads enabled) | Production (Railway bucket env) | `https://storage.railway.app` | `$env/dynamic/private` | Railway bucket S3 endpoint. |
@@ -97,6 +98,7 @@ CHAT_RATE_LIMIT_MAX=50
 CHAT_RATE_LIMIT_WINDOW_MINUTES=1440
 CHAT_SESSION_COOKIE_NAME=chat_session
 GUIDE_ALLOWED_ORIGINS=https://adenguo.com
+PORTFOLIO_CONTENT_URL=https://adenguo.com/guide-content.json
 # Local-only toggle for auth bypass (disabled outside localhost development)
 AUTH_BYPASS=TRUE
 ```
@@ -206,4 +208,4 @@ The production GitHub OAuth app homepage is `https://glassatlas.dev` and its exa
 
 Use separate GitHub OAuth apps for local and production so callback URLs stay distinct and credentials can be rotated independently.
 
-Optional variables (`CHAT_RATE_LIMIT_MAX`, `CHAT_RATE_LIMIT_WINDOW_MINUTES`, `CHAT_SESSION_COOKIE_NAME`, `GUIDE_ALLOWED_ORIGINS`, `OPENROUTER_MODEL`, `OPENROUTER_FALLBACK_MODEL`, `OPENROUTER_REVIEW_MODEL`, `OPENROUTER_DRAFT_REVIEW_MODEL`, `EMBEDDING_MODEL`, `OPENROUTER_BASE_URL`) only need to be set in Railway if you want to override the defaults in production. Bucket variables are required only when the first-party media upload path is enabled.
+Optional variables (`CHAT_RATE_LIMIT_MAX`, `CHAT_RATE_LIMIT_WINDOW_MINUTES`, `CHAT_SESSION_COOKIE_NAME`, `GUIDE_ALLOWED_ORIGINS`, `PORTFOLIO_CONTENT_URL`, `OPENROUTER_MODEL`, `OPENROUTER_FALLBACK_MODEL`, `OPENROUTER_REVIEW_MODEL`, `OPENROUTER_DRAFT_REVIEW_MODEL`, `EMBEDDING_MODEL`, `OPENROUTER_BASE_URL`) only need to be set in Railway if you want to override the defaults in production. Bucket variables are required only when the first-party media upload path is enabled.

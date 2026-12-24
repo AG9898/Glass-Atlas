@@ -3606,7 +3606,7 @@
       "id": "CHAT-11B",
       "title": "Read the portfolio's content file",
       "description": "Load the content file described in docs/GUIDE_API.md, check it, keep it in memory, and choose the parts that matter for a question. No model call in this task. The file comes from the portfolio task V3_001; use a copy of its real output as the test fixture. Send everything to the model if it fits a set size, otherwise a short index of all apps plus the full text of the ones that match the question, the open app and the recent conversation.",
-      "status": "todo",
+      "status": "done",
       "priority": "high",
       "group_id": "CHAT",
       "depends_on": [

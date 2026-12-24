@@ -606,3 +606,6 @@ Nemotron 3 Ultra answered every request with `404` while OpenRouter still listed
 
 ### 2026-12-24 — Steps that must happen together need one SQL statement
 The Neon HTTP driver has no interactive transactions, so a check in one query and a write in the next can both succeed for two requests. `exchangeHandoffCode()` puts an update, an insert and a select in one statement with Drizzle's `$with`. Drizzle's `insert().select()` wants every column, so the `id` has to come from `nextval()`.
+
+### 2026-12-24 — The guide's hidden block comes first, the chat's comes last
+The chat's `<<<atlas` block may arrive after the text, but the guide must send its action before the text ends, so its model writes `<<<{…}>>>` on the first line. `guide-block.ts` hides anything that starts with `<<<`, a code fence or `{`, and what it has shown can never be taken back, so test a change one character at a time. An id from the model is only a lookup key: actions and links are rebuilt from the content file in `guide-actions.ts`.

@@ -45,8 +45,11 @@ The server is a persistent Bun process. In-memory state survives between request
 - `db/chat-messages.ts` — a visitor's saved conversation: `listChatMessages()`, `saveChatExchange()`, `deleteChatMessages()`, and `deleteExpiredChatMessages()` with its timer (see [Conversations](#conversations)); `saveHandoffCode()`, `exchangeHandoffCode()` and `findLimitSessionHash()` for the guide (see [Handoffs to the portfolio](#handoffs-to-the-portfolio))
 - `chat-session.ts` — the tokens, their hashing, the chat's cookie, and `consumeMessage()` with the daily limit. Shared by the chat and the guide
 - `guide-session.ts` — who may call `/api/guide` and who is asking: `forGuide()` wraps every guide route with the origin check and its CORS headers, `answerPreflight` is their `OPTIONS`, `readGuideSessionHash()` reads the `Authorization` header, and `consumeGuideMessage()` counts a message against the right limit
+- `guide.ts` — what the guide says without a model, and the messages for the model; `guide-actions.ts` — reads commands, and decides or checks the one action and the links; `guide-block.ts` — hides and reads the line the model writes first (see [How the guide answers](#how-the-guide-answers))
 - `portfolio-content.ts` — `getPortfolioContent()`, the checked content file of adenguo.com, or null without a good copy; `hasPlace()`, whether an app, section and spot exist (see [What the guide answers from](#what-the-guide-answers-from))
 - `portfolio-choice.ts` — `choosePortfolioText()`, the parts of that file that a question needs, ready for a prompt; `findNamedApps()`, the apps a text names
+- `answer-stream.ts` — how an answer gets to the visitor, for the chat and the guide: `startReply()` gives `askModel()` and `send()`, which share whether the visitor is still there and whether the answer broke off; the event order, saving, and `checkAnswerLinks()`
+- `small-talk.ts` — `detectSocialIntent()`, messages that are only small talk. Each site has its own replies
 - `db/describe-error.ts` — `describeError()`, an error as text that is safe to log. Drizzle puts a failed query's parameters in its message, which for the chat are the visitor's words
 - `chat-follow-up.ts` — `recentExchanges()` cuts a saved conversation to what the model may see; `readQuestion()` decides in code whether a question points back, has a subject of its own, or is about the open note
 - `chat.ts` — `assembleContext(question, { previous, openNote, published })` finds the evidence for a question (see [Follow-ups and the open note](#follow-ups-and-the-open-note)). Each search runs semantic and lexical/topic retrieval in parallel, fuses candidates (semantic-first, lexical support/fill, capped at 5 notes), and assembles a compact context block per note; never injects full note bodies. Context labels frame snippets as evidence to paraphrase/synthesize, not prose to copy: assistant answers should paraphrase and connect retrieved chunks conversationally unless the user asks for a quote. `citedNotes` lists the notes used, as `{ slug, title }`; what the visitor sees of them is filled in by `chat-components.ts`.
@@ -80,7 +83,7 @@ A separate authoring lane lets the author direct an agent to write a full note i
 - `POST /api/chat` — public; accepts `{ message, noteSlug? }` (`message` max 2 000 characters, rejected with 400 otherwise; `noteSlug` is the note the visitor is reading, and anything but a published note's slug is ignored without saying so); reads/sets an anonymous `chat_session` cookie, enforces 50 messages a day per anonymous browser session (past that, a 429 with `{ error, limit, resetAt }`, `resetAt` being an ISO time), serves the author-curated showcase reply when the message is an exact case-insensitive match for the suggested prompt (`SUGGESTED_CHAT_PROMPT` in `chat-format.ts`, "How does this site work?" — a static, factually accurate description of the stack and grounding contract, same trust level as the /how-it-works page; added because the notes corpus does not document the site's own build, so the real RAG path answers this thinly), serves an allowlisted social-intent reply for lightweight small-talk turns (greeting/thanks/capability/identity prompts), serves a **catalog answer** for allowlisted questions about the collection itself (most recent note, how many notes, what topics exist) by querying note metadata directly instead of running retrieval, otherwise embeds query, runs hybrid retrieval, and streams either an index-grounded steer or a normal grounded LLM answer via SSE. An answer based on notes comes with its sources, and may show a component; see [The stream](#the-stream) and [Answer components](#answer-components). The curated, social and not-covered replies are text only, and the not-covered reply says plainly that no note covers the question. A finished answer is then saved.
 - `GET /api/chat` and `DELETE /api/chat` — public; return or delete the caller's own saved messages, chosen by the cookie alone (see [Conversations](#conversations)). Neither counts towards the message limit.
 - `POST /api/chat/handoff` — public, for this site's own pages; returns `{ code }` for the caller's conversation (see [Handoffs to the portfolio](#handoffs-to-the-portfolio))
-- `GET` and `DELETE /api/guide`, `POST /api/guide/handoff` — for the guide on adenguo.com only; its conversation, starting over, and exchanging a code. The contract is [GUIDE_API.md](GUIDE_API.md). `POST /api/guide`, which answers a question, isn't built yet
+- `POST`, `GET` and `DELETE /api/guide`, `POST /api/guide/handoff` — for the guide on adenguo.com only; an answer (see [How the guide answers](#how-the-guide-answers)), its conversation, starting over, and exchanging a code. The contract is [GUIDE_API.md](GUIDE_API.md)
 - `POST /api/admin/media/upload-url` — admin-only; accepts `{ filename, contentType }`; validates MIME allowlist (`image/jpeg`, `image/png`, `image/svg+xml`, `image/gif`, `video/mp4`) and returns a short-lived presigned `PUT` URL for direct browser upload to Railway Buckets
 - `GET /api/admin/media/access-url?key=...` — public redirect endpoint; converts a stored object key into a short-lived presigned `GET` URL so bucket objects remain private while note media stays embeddable from stable app URLs
 - `POST /api/admin/notes/review` — admin-only; accepts `{ title, takeaway, body }` from current editor state (new or edit page); calls `ai/review.ts`; streams critique via SSE; does not read from or write to the database; free-tier OpenRouter model; returns `429` or `503` transparently when the model is unavailable
@@ -237,7 +240,7 @@ A model that fails before any readable text is left out for five minutes (`MODEL
 - **When a limit passes** before the first text, the request is cancelled and the next model is asked. If the last one runs out of time too, the reply is the one described above for when every model fails.
 - **Longest wait:** 54 seconds from the first model request: 12, 12 and 30. So the last resort always has its full time within a minute. Counting the message, loading the conversation and searching the notes come before that and have no limit of their own.
 - **After the first text** there is no limit on the whole answer, so a long one is never cut off for its length. The limit on the next text ends an answer that hangs while keep-alive lines still arrive. It is as long as the one for the first text because the model may think again halfway, and only time spent waiting for the model counts, not a slow reader.
-- **A visitor who stops or leaves** ends the request to OpenRouter. On Node the stream is cancelled at once. Bun doesn't report it, so `watchVisitor()` checks every half second whether the connection still has a remote address.
+- **A visitor who stops or leaves** ends the request to OpenRouter. On Node the stream is cancelled at once. Bun doesn't report it, so `watchVisitor()` in `answer-stream.ts` checks every half second whether the connection still has a remote address.
 
 **Links.** The model writes them, so `createLinkCheck()` goes over the text of every answer as it streams. A link to a published note goes through; any other keeps its words and loses the link. All other square brackets are dropped. A link waits until it is complete. If the published notes can't be loaded, the answer has no links, no component and no suggestions.
 
@@ -300,7 +303,7 @@ The model is asked once per message, plus the usual retry with the second model.
 
 The server keeps each visitor's conversation for 24 hours. The chat pane loads it, and `POST /api/chat` uses the recent part of it for follow-ups.
 
-- **Table `chat_messages`** in the `glass_atlas` schema: `id`, `session_hash`, `role` (`user` or `assistant`), `content`, `note_slug` (the published note that was open, on both the question and the answer, or null), `extras` (JSON: `{ sources, used, component, suggestions }`, exactly as sent, or null for an answer without them), `created_at`. Indexed on (`session_hash`, `created_at`) and on `created_at`. All access goes through `db/chat-messages.ts`. The Techy project has its own `public.chat_messages`; the two are unrelated.
+- **Table `chat_messages`** in the `glass_atlas` schema: `id`, `session_hash`, `role` (`user` or `assistant`), `content`, `note_slug` (the published note that was open, on both the question and the answer, or null), `extras` (JSON: `{ sources, used, component, suggestions }`, exactly as sent, or `{ action, links }` for the guide's own answers, or null for an answer without them), `created_at`. Indexed on (`session_hash`, `created_at`) and on `created_at`. All access goes through `db/chat-messages.ts`. The Techy project has its own `public.chat_messages`; the two are unrelated.
 - **Identity** is the `chat_session` cookie, which lasts a year. Only its hash is stored.
 - **Saving:** the question and its answer are saved together, in one statement, when the answer finishes. Both rows get the time the question was sent, so they stay together and expire together. This covers every kind of answer, including the curated, social, catalog and not-covered ones. The stream stays open while saving, for 3 seconds at most. A save that fails is logged without message text and never changes the answer.
 - **What isn't saved:** an answer that fails, comes back empty, is cut short by the provider, or is stopped by the visitor, whether by the button or by leaving the site.
@@ -324,7 +327,7 @@ A visitor can take their conversation to the guide on adenguo.com. The two sites
 
 ### What the guide answers from
 
-The portfolio publishes its content as one file, described in [GUIDE_API.md](GUIDE_API.md#the-content-file). `portfolio-content.ts` keeps a checked copy in memory. Nothing uses it yet; `POST /api/guide` will.
+The portfolio publishes its content as one file, described in [GUIDE_API.md](GUIDE_API.md#the-content-file). `portfolio-content.ts` keeps a checked copy in memory.
 
 `choosePortfolioText()` picks what goes in the prompt, without any request, because every question would wait for it. It returns the text, the apps the question names, the apps it is about, and the sections in the text.
 
@@ -335,6 +338,29 @@ The portfolio publishes its content as one file, described in [GUIDE_API.md](GUI
 - **Other questions** are matched by their words against every section. Rare words and words in a section's name count more. No section gets more than 1,700 characters, so several apps fit.
 - **`TOPICS`** covers what visitors ask in other words than the pages use: work, studies, skills, contact and pay, projects, the author. It names sections by id, and one that no longer exists is skipped.
 - **A section that is too long** keeps its first line and the whole lines that match best, with their headings, and is marked "Shortened".
+- **How the portfolio itself was made** isn't in the file. A question about that gets no section, because its words would only find how the projects were made.
+
+### How the guide answers
+
+`POST /api/guide`, in this order. It uses the chat's models, limits and stream; see [The stream](#the-stream).
+
+1. **Check** the body (400), the content file (503) and the message limit (429, or 503). The file comes before the count, so an outage costs a visitor nothing.
+2. **Small talk** gets a fixed reply. Asked who answers, it says that it is an AI.
+3. **A plain command** is done without a model: open one place or two, switch view, close a window. It is one only if nothing is left after the verb, the names and filler words, so "close BFR and tell me about Cloo" goes to the model.
+4. **A clear question** has its action decided in code, and sent before the model is asked: a comparison of two apps, or how to reach the author, which includes pay and availability.
+5. **The model** answers from `choosePortfolioText()`, the last turns and the place on screen, with `GUIDE_PROMPT` and `GUIDE_REMINDER`. There is no search, so no embedding request. When the question isn't about an app, it also gets the titles of up to 50 published notes, only to offer them as links.
+
+**The first line.** Before its answer the model writes `<<<{"covered":true,"open":"bfr/scaling","links":["bfr-site"]}>>>`, or `"compare"` with two places in place of `"open"`. It comes first, unlike the chat's block, because the site should open something while the answer is still being read. `guide-block.ts` hides it from the visitor:
+
+- Anything from `<<<`, a code fence or `{` to its end is hidden, wherever it is. An answer of a few sentences has no use for those.
+- Only a block before the text counts. Code fences, missing marks and missing last brackets are accepted. One that breaks off is hidden up to the answer, or up to the end.
+- `isReadable` uses the same function, so a model that writes only this line is followed by the next model.
+
+**The action.** Every place the model names is looked up in the content file. An unknown app or section drops the action, and an unknown spot is left out. When the line is missing, or its action was dropped, the best section opens if the question is about exactly one app. `"covered":false` opens nothing, and neither does "don't open anything".
+
+**The links** are ids from the content file's list, or published notes. The model never sees an address, and the text itself goes through `createLinkCheck([])`, which leaves no link in it. An answer that says something isn't on here gets the email address as well.
+
+**What can't be changed by text.** The rules are in the system message and at the very end. The visitor's words are quoted. Content, titles, earlier turns and the question can still persuade a small model to write something odd, but the only things it can cause are a valid place being opened and a listed link.
 
 ### The chat pane
 

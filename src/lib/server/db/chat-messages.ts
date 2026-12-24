@@ -1,7 +1,7 @@
 import { and, asc, eq, gt, isNotNull, lte, min, sql } from 'drizzle-orm';
 import { describeError } from './describe-error';
 import { db } from './index';
-import { chatHandoffs, chatMessages, type ChatMessageExtras, type ChatMessageRow } from './schema';
+import { chatHandoffs, chatMessages, type ChatMessageRow } from './schema';
 
 const LIFETIME_MS = 24 * 60 * 60 * 1000;
 
@@ -37,7 +37,7 @@ export async function saveChatExchange(exchange: {
   sessionHash: string;
   question: string;
   answer: string;
-  extras: ChatMessageExtras | null;
+  extras: ChatMessageRow['extras'];
   noteSlug: string | null;
   askedAt: Date;
 }): Promise<void> {
@@ -122,7 +122,7 @@ export async function saveHandoffCode(sessionHash: string, codeHash: string): Pr
 export async function exchangeHandoffCode(
   codeHash: string,
   guideSessionHash: string,
-): Promise<Pick<SavedChatMessage, 'role' | 'content'>[] | null> {
+): Promise<Pick<SavedChatMessage, 'role' | 'content' | 'createdAt'>[] | null> {
   const used = db.$with('used').as(
     db
       .update(chatHandoffs)
@@ -170,7 +170,7 @@ export async function exchangeHandoffCode(
   const messages = rows.flatMap(({ message }) => message ?? []);
   // Covers messages another instance saved, as in listChatMessages().
   if (messages.length > 0) setTimer(messages[0].createdAt.getTime() + LIFETIME_MS);
-  return messages.map(({ role, content }) => ({ role, content }));
+  return messages;
 }
 
 /** The session whose message limit a guide session uses: the visitor's who handed over, or its own. */

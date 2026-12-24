@@ -64,10 +64,21 @@ export async function consumeGuideMessage(guideSessionHash: string): Promise<Cha
   return consumeMessage(await findLimitSessionHash(guideSessionHash));
 }
 
-/** Messages as the guide gets them. It has no note pages, so a link to a note becomes its words. */
-export function toGuideMessages(messages: Pick<SavedChatMessage, 'role' | 'content'>[]) {
-  return messages.map(({ role, content }) => ({
-    role,
-    content: role === 'assistant' ? stripWikiLinks(content) : content,
-  }));
+/**
+ * Messages as the guide gets them, with what an answer of its own did and offered. It has no note
+ * pages, so a link to a note becomes its words. The time lets its own copy expire with this one.
+ */
+export function toGuideMessages(
+  messages: (Pick<SavedChatMessage, 'role' | 'content' | 'createdAt'> & Partial<Pick<SavedChatMessage, 'extras'>>)[],
+) {
+  return messages.map(({ role, content, extras, createdAt }) => {
+    const { action, links = [] } = extras && 'links' in extras ? extras : {};
+    return {
+      role,
+      content: role === 'assistant' ? stripWikiLinks(content) : content,
+      at: createdAt.toISOString(),
+      ...(action && { action }),
+      ...(links.length > 0 && { links }),
+    };
+  });
 }

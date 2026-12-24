@@ -285,17 +285,20 @@ describe('handing a conversation over to the guide', () => {
     (await chat.listChatMessages(hash)).map((message) => message.content);
 
   it('copies the conversation once, with everything it had', async () => {
+    const first = new Date();
     await save('visitor-1', 'First');
     await vi.advanceTimersByTimeAsync(MINUTE);
+    const second = new Date();
     await save('visitor-1', 'Second', null, 'note-a');
     await save('visitor-2', 'Someone else');
+    await vi.advanceTimersByTimeAsync(MINUTE);
     await chat.saveHandoffCode('visitor-1', 'code-1');
 
     expect(await chat.exchangeHandoffCode('code-1', 'guide-1')).toEqual([
-      { role: 'user', content: 'First' },
-      { role: 'assistant', content: 'Answer to: First' },
-      { role: 'user', content: 'Second' },
-      { role: 'assistant', content: 'Answer to: Second' },
+      { role: 'user', content: 'First', createdAt: first },
+      { role: 'assistant', content: 'Answer to: First', createdAt: first },
+      { role: 'user', content: 'Second', createdAt: second },
+      { role: 'assistant', content: 'Answer to: Second', createdAt: second },
     ]);
     expect(await chat.listChatMessages('guide-1')).toEqual(await chat.listChatMessages('visitor-1'));
     expect(await chat.exchangeHandoffCode('code-1', 'guide-2')).toBeNull();

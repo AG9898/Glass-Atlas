@@ -17,13 +17,14 @@ const PORTFOLIO = 'https://adenguo.com';
 const TOKEN = 'a'.repeat(32);
 const CODE = 'c'.repeat(32);
 const HASH = /^[a-f0-9]{64}$/;
+const ASKED_AT = new Date('2026-12-24T08:15:30.000Z');
 const SAVED = [
-  { role: 'user' as const, content: 'What is [[this]]?', noteSlug: null, extras: null, createdAt: new Date() },
-  { role: 'assistant' as const, content: 'See [[a-note|my note]].', noteSlug: null, extras: null, createdAt: new Date() },
+  { role: 'user' as const, content: 'What is [[this]]?', noteSlug: null, extras: null, createdAt: ASKED_AT },
+  { role: 'assistant' as const, content: 'See [[a-note|my note]].', noteSlug: null, extras: null, createdAt: ASKED_AT },
 ];
 const SHOWN = [
-  { role: 'user', content: 'What is [[this]]?' },
-  { role: 'assistant', content: 'See my note.' },
+  { role: 'user', content: 'What is [[this]]?', at: '2026-12-24T08:15:30.000Z' },
+  { role: 'assistant', content: 'See my note.', at: '2026-12-24T08:15:30.000Z' },
 ];
 
 let db: Awaited<ReturnType<typeof importMocks>>['db'];

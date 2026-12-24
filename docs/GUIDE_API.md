@@ -2,7 +2,7 @@
 
 The contract between Glass Atlas and the assistant on [adenguo.com](https://adenguo.com) (the "guide"). Glass Atlas answers; the portfolio shows the answer and acts on it. Why it is split this way: [DECISIONS.md](DECISIONS.md) RESOLVED-37. What the portfolio does with an action is in that repository's `docs/ARCHITECTURE.md`, "The Guide".
 
-Status: agreed, being built (`CHAT-11A` to `CHAT-11E`). A change to a shape here must reach both repositories.
+Status: built on both sides, not live yet. What's left on Glass Atlas is `CHAT-11D` and `CHAT-11E`. A change to a shape here must reach both repositories.
 
 ---
 
@@ -10,7 +10,7 @@ Status: agreed, being built (`CHAT-11A` to `CHAT-11E`). A change to a shape here
 
 - The two sites are different domains, and browsers restrict cookies between them. The guide uses no cookies. It sends `Authorization: Bearer <token>`, a random token of the same kind as the chat cookie, which only its own browser tab storage holds.
 - A question without a valid token gets a new one, and so does an exchanged code. `GET` and `DELETE` never issue one: without a valid token there is no conversation, so they answer with an empty list and 204. Only a hash of the token is stored.
-- Requests are accepted only from the origins in `GUIDE_ALLOWED_ORIGINS` (default `https://adenguo.com`). Any other origin, or none, gets no CORS headers and a 403. Never `*`. Any port on localhost is accepted when Glass Atlas runs with `NODE_ENV=development`, and never otherwise.
+- Requests are accepted only from the origins in `GUIDE_ALLOWED_ORIGINS` (default `https://adenguo.com`). Any other origin, or none, gets no CORS headers and a 403, which a browser reports as a site it can't reach. Never `*`. Any port on localhost is accepted when Glass Atlas runs with `NODE_ENV=development`, and never otherwise.
 - Send bodies with `Content-Type: application/json`. Every route answers the browser's preflight. Don't send credentials: they aren't allowed, and the browser would block the answer.
 - `glassatlas.dev`'s own chat and its cookie work as before and are not reachable from the portfolio.
 
@@ -18,10 +18,10 @@ Status: agreed, being built (`CHAT-11A` to `CHAT-11E`). A change to a shape here
 
 | Request | What it does |
 |---|---|
-| `POST /api/guide` | Asks a question. Body: `{ message, view, hasDesktop, place }`, where `view` is `desktop` or `page` and `place` is `{ app, section? }` or null. Streams the answer. |
-| `GET /api/guide` | The conversation, oldest first: `{ messages: [{ role, content, action?, links? }] }`. `role` is `user` or `assistant`. |
+| `POST /api/guide` | Asks a question. Body: `{ message, view, hasDesktop, place }`, where `view` is `desktop` or `page` and `place` is `{ app, section? }` or null. All four are required, and `message` has 1 to 500 characters. A `place` that isn't in the content file counts as the nearest one that is, or none. Streams the answer. |
+| `GET /api/guide` | The conversation, oldest first: `{ messages: [{ role, content, at, action?, links? }] }`. `role` is `user` or `assistant`. `at` is when the question was sent (ISO 8601), the same for it and its answer, so a copy in the tab can expire together with the saved one. The portfolio doesn't call this at present. |
 | `DELETE /api/guide` | Starts over and returns 204. The message count stays. |
-| `POST /api/guide/handoff` | Body `{ code }`. Returns `{ token, messages }` once, with messages as in `GET`. An unknown, used or expired code gets the same 404. The new token replaces any the tab had. |
+| `POST /api/guide/handoff` | Body `{ code }`. Returns `{ token, messages }` once, with messages as in `GET`, at their original times. An unknown, used or expired code gets the same 404. The new token replaces any the tab had. |
 | `POST /api/chat/handoff` | Glass Atlas only, with the chat cookie. Returns `{ code }` for the visitor's conversation, 409 when there is none to hand over, and 403 to a request from another site. |
 
 ## The answer's stream
@@ -32,7 +32,15 @@ Server-sent events, in this order:
 2. `{ action: {...} }`, at most one, as soon as it is known and before the text ends.
 3. Text, in the same `choices` format as `/api/chat`.
 4. `{ links: [{ label, url }] }`, if there are any.
-5. `[DONE]`, or `{ error: { message } }` when there is no answer or it was cut short.
+5. `[DONE]`, or `{ error: { message } }` when there is no answer or it was cut short. An action can come before an error.
+
+Only a finished answer is saved, with its action and links. The stream closes once it is, so a next question or a `DELETE` should wait for that. A save that takes over 3 seconds doesn't keep it open any longer, and the portfolio waits 5 at most.
+
+How the portfolio reads it:
+
+- An action without text is a complete answer. `[DONE]` with neither is no answer.
+- `links` without any text are ignored.
+- It gives up after 75 seconds without a byte. The models take 12 + 12 + 30 seconds at most until the first text, and 30 between two texts. Keep both well under that.
 
 Errors before the stream: 400 for a bad body, 403 for the origin, 429 with `{ limit, resetAt }`, 503 when something it needs is down. The other requests use the same codes. An exchange that failed with a 503 hasn't used up its code, so it can be tried again.
 
@@ -40,7 +48,13 @@ Text is Markdown. Messages that were handed over come from the chat on Glass Atl
 
 ## Actions
 
-`open`, `compare`, `view`, `close` and `tour`, with the fields in the portfolio's action table. Glass Atlas sends an action only if every app, section and spot in it is in the content file. Links are offered as buttons and never open by themselves. They come from the content file's link list, or are published notes on `glassatlas.dev`.
+`open`, `compare`, `view`, `close` and `tour`, with the fields in the portfolio's action table. Glass Atlas sends an action only if every app, section and spot in it is in the content file.
+
+- **`view` and `close`** are sent only when the visitor's message is that request and nothing else. `close` is never sent on the page, and `view: "desktop"` never without `hasDesktop`. `close` can name a window that isn't open: only the portfolio knows which ones are.
+- **`open`** isn't sent for the place the visitor already has in front of them, unless they asked for it or it adds a section or spot.
+- **`tour`** is never sent. The portfolio starts its tours itself, with its own words. If this ever changes, the text has to repeat the first stop's `say`.
+
+Links are offered as buttons and never open by themselves. They come from the content file's link list, or are published notes on `glassatlas.dev`. Glass Atlas sends three at most, and the portfolio shows four at most. A `url` is exactly as in the content file, with the email link's subject: the portfolio drops any other `mailto:`.
 
 ## The content file
 
@@ -56,6 +70,6 @@ Text is Markdown. Messages that were handed over come from the chat on Glass Atl
 ## Limits and privacy
 
 - 50 messages a day. A conversation that was handed over keeps counting against the visitor's Glass Atlas limit. Suggested questions and tours are answered from the content file by the portfolio and cost nothing.
-- One question makes one model request, plus the usual fallbacks.
+- One question makes one model request, plus the usual fallbacks. Small talk and plain commands ("open BFR", "close it") make none, but every message counts.
 - A handoff **copies** the conversation. The code works once, for five minutes, and only its hash is stored. Messages keep their original time, so a copy is also gone 24 hours after each message was sent. Starting over on one site leaves the other's copy, and cancels a code that wasn't used yet.
 - Logs never hold message text, tokens or codes.

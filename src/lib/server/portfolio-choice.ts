@@ -45,6 +45,9 @@ const IGNORED = new Set([
   compare compared comparison versus vs difference differences different similar`.split(/\s+/),
 ]);
 
+const ASKS_FOR_CONTACT =
+  /\b(contact|e ?mail|phone number|linkedin|hire|hiring|salary|compensation|availability|freelance|interview|get in touch|reach (you|out))\b|\bare you (available|open|looking|free)\b|\b(how much|what) do you (charge|earn|make|cost)\b/;
+
 /** What a question is after when its words aren't the ones the pages use. */
 const TOPICS: { asks: RegExp; places: PortfolioSectionRef[] }[] = [
   {
@@ -63,7 +66,7 @@ const TOPICS: { asks: RegExp; places: PortfolioSectionRef[] }[] = [
     places: [{ app: 'cv', section: 'skills' }],
   },
   {
-    asks: /\b(contact|e ?mail|phone number|linkedin|hire|hiring|salary|compensation|availability|freelance|interview|get in touch|reach (you|out))\b|\bare you (available|open|looking|free)\b|\b(how much|what) do you (charge|earn|make|cost)\b/,
+    asks: ASKS_FOR_CONTACT,
     places: [{ app: 'contact', section: 'paths' }],
   },
   {
@@ -107,10 +110,13 @@ const TOPICS: { asks: RegExp; places: PortfolioSectionRef[] }[] = [
   },
 ];
 
+const ASKS_HOW_IT_IS_MADE =
+  /\b(built|made|written|build|runs?|run) (with|in|on|using)\b|\b(tech|technolog(y|ies)|stack|framework|architecture|languages?|under the hood|host(ed|ing)?)\b|\bhow (is|was|does|did) .*\b(built|made|work|build)\b|\bhow (.* )?(is|was|it) (built|made)\b/;
+
 /** Sections that answer these for whichever app the question is about. */
 const APP_TOPICS: { asks: RegExp; sections: string[] }[] = [
   {
-    asks: /\b(built|made|written|build|runs?|run) (with|in|on|using)\b|\b(tech|technolog(y|ies)|stack|framework|architecture|languages?|under the hood|host(ed|ing)?)\b|\bhow (is|was|does|did) .*\b(built|made|work|build)\b/,
+    asks: ASKS_HOW_IT_IS_MADE,
     sections: ['stack'],
   },
   {
@@ -130,6 +136,9 @@ const SYNONYMS = new Map(
     ['cheat', 'replay'],
   ].map(([typed, written]) => [stem(typed), stem(written)]),
 );
+
+/** The portfolio doesn't say how it was made itself. Its words would only find how the projects were. */
+const POINTS_AT_THE_SITE = /\b(this|your) (web ?site|site|web ?page|portfolio)\b/;
 
 const COMPARES = /\b(compared?|comparison|versus|vs|differen(t|ce|ces)|differs?|similar|better|than|side by side)\b/;
 const COMPARED_SECTIONS = ['overview', 'about', 'stack'];
@@ -168,9 +177,12 @@ export function choosePortfolioText(
 
   const all = content.apps.flatMap((app) => app.sections.map((section) => ({ app, section })));
   const isComplete = index.length + sum(all.map(({ app, section }) => write(app, section).length)) <= MAX_CHOSEN_CHARACTERS;
-  const chosen = isComplete
-    ? all.map(({ app, section }) => ({ app, section, text: write(app, section) }))
-    : chooseSections(content, { question, about, place: openPlace, room: MAX_CHOSEN_CHARACTERS - index.length });
+  let chosen: Chosen[] = [];
+  if (named.length > 0 || !asksHowTheSiteIsMade(question)) {
+    chosen = isComplete
+      ? all.map(({ app, section }) => ({ app, section, text: write(app, section) }))
+      : chooseSections(content, { question, about, place: openPlace, room: MAX_CHOSEN_CHARACTERS - index.length });
+  }
 
   return {
     text: [index, ...chosen.map(({ text }) => text)].join(''),
@@ -185,7 +197,7 @@ export function choosePortfolioText(
 // ---------------------------------------------------------------------------
 
 /** Lowercase words with single spaces: "BFR's résumé?" becomes " bfr resume ". */
-function normalize(text: string): string {
+export function normalize(text: string): string {
   const words = text
     .toLowerCase()
     .normalize('NFD')
@@ -193,6 +205,20 @@ function normalize(text: string): string {
     .replace(/['’]s\b/g, '')
     .replace(/[^\p{L}\p{N}]+/gu, ' ');
   return ` ${words.trim()} `;
+}
+
+export function asksToCompare(question: string): boolean {
+  return COMPARES.test(normalize(question));
+}
+
+/** How to reach the author, or what only they can say: pay, and when they are free. */
+export function asksForContact(question: string): boolean {
+  return ASKS_FOR_CONTACT.test(normalize(question));
+}
+
+function asksHowTheSiteIsMade(question: string): boolean {
+  const words = normalize(question).trim();
+  return POINTS_AT_THE_SITE.test(words) && ASKS_HOW_IT_IS_MADE.test(words);
 }
 
 /** Ids of the apps a text names, in the order it first names them. */

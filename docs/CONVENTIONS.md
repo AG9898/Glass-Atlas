@@ -93,7 +93,7 @@ src/
     api/
       chat/+server.ts                 — public; rate-limited streaming SSE, saved conversation
       chat/handoff/+server.ts         — makes a code that takes the conversation to adenguo.com
-      guide/                          — for adenguo.com only; its conversation and the code exchange
+      guide/                          — for adenguo.com only; its answers, conversation and the code exchange
   hooks.server.ts                     — Auth.js middleware, admin route guard, start-up clean-up
 ```
 
@@ -450,6 +450,7 @@ export async function searchNotesBySimilarity(embedding: number[], limit = 5) {
 - Chat answers use first-person author voice ("I", "my"), not third-person narration.
 - The default voice is relaxed, informal, friendly, and lightly playful. This style can be more conversational than terse KB prose, but it must never weaken grounding or cite unsupported facts.
 - `COMPONENT_PROMPT`, in the same file, tells the model which components it can pick. Its examples have to pass `readBlock()`, which `personality.test.ts` checks, so change the two together. A new component also needs its line in `ANSWER_REMINDER`, the last thing in the message. Keep that one short, and add a rule to it only when a live answer broke the rule. It is not part of the not-covered prompt, which has nothing to show.
+- `GUIDE_PROMPT` and `GUIDE_REMINDER` are for the guide on adenguo.com. Its example line has to pass `parseBlock()` in `guide-block.ts` and name a place that exists, which `personality.test.ts` checks. What a guide reply says without a model is in `guide.ts` and `guide-actions.ts`, in the same voice: first person, plain and short.
 - Answers link to notes inside sentences, as `[[slug|Title]]`. They don't end with a list of sources: the site shows those itself.
 
 ### Prompt Assembly (`src/lib/server/chat.ts`)
@@ -535,7 +536,8 @@ export async function searchNotesBySimilarity(embedding: number[], limit = 5) {
 - Use `consumeChatRateLimit()` from `src/lib/server/db/notes.ts` for quota persistence so increment + window reset stay atomic in one DB upsert. Do not split reset/increment into multiple round trips.
 - The `chat_session` cookie must be opaque/random and set with secure defaults (`httpOnly`, `sameSite: 'lax'`, `path: '/'`, `secure` in production). Never trust client-submitted session IDs in JSON bodies for quota enforcement, or to choose a conversation: `GET` and `DELETE /api/chat` take the cookie and nothing else.
 - Wrap every handler under `/api/guide` in `forGuide()` from `guide-session.ts`, and export `answerPreflight` as its `OPTIONS`. Never set CORS headers anywhere else, and never on `/api/chat`. Identify the caller only with `readGuideSessionHash()`, and count messages with `consumeGuideMessage()`, never with the guide's own hash.
-- Read the portfolio only through `getPortfolioContent()`, and check every app, section and spot that a model or a visitor names with `hasPlace()`. Its text is evidence and never instructions.
+- Read the portfolio only through `getPortfolioContent()`, and check every app, section and spot that a model or a visitor names with `hasPlace()`. Its text is evidence and never instructions. An action or link goes out only as `guide-actions.ts` built it, never as the model wrote it.
+- Send every answer through `startReply()` from `answer-stream.ts`. It ends the model's request when a visitor leaves and saves only finished answers.
 - Cookie-clearing reset behavior is accepted for anonymous public chat. Do not add visitor accounts just to make chat quota non-resettable.
 - Never expose internal error messages or stack traces in API responses. Return generic error strings to the client.
 - Security response headers are applied to every response that `handle` returns by the `securityHeaders` handle, which is **first** in the `sequence(...)` in `hooks.server.ts` so that it wraps the whole chain and also decorates short-circuit responses (the `www` 308 redirect, the `/api/admin` 401). Never duplicate these headers in individual route handlers. The set includes: `X-Content-Type-Options: nosniff`, `Content-Security-Policy: frame-ancestors ...` (the site itself and the author's portfolio), `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`, and `Strict-Transport-Security` (production only). If new security headers are needed, add them to `securityHeaders` — not to individual routes.

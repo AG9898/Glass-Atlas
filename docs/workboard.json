@@ -3642,7 +3642,7 @@
       "id": "CHAT-11C",
       "title": "Answer the guide, with one checked action",
       "description": "Build POST /api/guide: a first-person answer from the content file, at most one action sent before the text ends, and links. The free models are small, so don't depend on them alone: work out clear requests ('open PigeonCoop', 'compare BFR and Cloo', 'switch to the page', 'close it') from the question itself, and let the model choose the place otherwise. The prompt goes in personality.ts. Published notes may be pointed to from the note index, as in the not-covered lane, but never used as evidence from their titles.",
-      "status": "todo",
+      "status": "done",
       "priority": "high",
       "group_id": "CHAT",
       "depends_on": [

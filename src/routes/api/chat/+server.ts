@@ -1,4 +1,5 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
+import { checkAnswerLinks, makeFixedStream, startReply } from '$lib/server/answer-stream';
 import {
   assembleContext,
   hasSufficientCoverage,
@@ -9,7 +10,7 @@ import {
 } from '$lib/server/chat';
 import { buildExtras, describeFound, holdBackBlock, textBeforeBlock } from '$lib/server/chat-components';
 import { buildFixedSteer, buildNoteIndex, createLinkCheck } from '$lib/server/chat-steer';
-import { streamChatCompletion, type ChatMessage } from '$lib/server/ai/openrouter';
+import type { ChatMessage } from '$lib/server/ai/openrouter';
 import { ANSWER_REMINDER, COMPONENT_PROMPT, SYSTEM_PROMPT } from '$lib/server/personality';
 import {
   getOpenNote,
@@ -34,9 +35,11 @@ import {
 import { describeError } from '$lib/server/db/describe-error';
 import type { ChatMessageExtras } from '$lib/server/db/schema';
 import { recentExchanges, toEarlierTurns, type Exchange } from '$lib/server/chat-follow-up';
+import { detectSocialIntent, normalizeMessage, type SocialIntent } from '$lib/server/small-talk';
 import type { AnswerExtras, FoundNote } from '$lib/utils/chat-components';
 import { isSafeNoteSlug, SUGGESTED_CHAT_PROMPT } from '$lib/utils/chat-format';
 
+const MAX_MESSAGE_LENGTH = 2000;
 const CHAT_SESSION_COOKIE_TTL_SECONDS = 60 * 60 * 24 * 365;
 const LIMITED_COVERAGE_INSTRUCTION =
   "Limited coverage: these notes touch on the question but don't answer it directly. Say that plainly in half a sentence of everyday words, answer only what the notes support, avoid filling gaps, paraphrase instead of copying their wording, and steer toward the closest documented angle.";
@@ -54,42 +57,6 @@ The search found no note that answers the latest question, so there is no "Retri
 /** The question and what to do with it. Quoted, so that it can't pass for the reminder after it. */
 function askLast(question: string): string {
   return `User question: ${JSON.stringify(question)}\n\n${ANSWER_REMINDER}`;
-}
-
-const MAX_MESSAGE_LENGTH = 2000;
-/** The longest a finished answer's stream stays open while it is being saved. */
-const SAVE_WAIT_MS = 3000;
-/** How often to check that the visitor is still there while the model works. */
-const VISITOR_CHECK_MS = 500;
-
-type SocialIntent = 'greeting' | 'thanks' | 'howItWorks' | 'capabilities' | 'identity';
-
-function normalizeMessage(message: string): string {
-  return message.trim().toLowerCase();
-}
-
-/**
- * Small talk, as whole phrases. A phrase inside a longer question proves nothing: "What are you" also
- * starts "What are your thoughts on agents?". One that is missed here only goes on to the search.
- */
-const SOCIAL_PHRASES: readonly [SocialIntent, RegExp][] = [
-  ['greeting', /^(hi|hello|hey|yo|good (morning|afternoon|evening))$/],
-  ['thanks', /^(thanks|thank you|thx|ty)$/],
-  ['howItWorks', /^(what does this (site|chat) do|what is this (site|chat)( for)?|what is this chat about)$/],
-  ['capabilities', /^(what can you do|how can you help)( for me| me)?$|^what should i ask( you)?( about)?$/],
-  ['identity', /^(who|what) are you( exactly)?$/],
-];
-
-/** Every sentence of the message has to be small talk. The last one decides the reply. */
-function detectSocialIntent(message: string): SocialIntent | null {
-  const sentences = normalizeMessage(message)
-    .split(/[.,!?]+|\band\b/)
-    .map((sentence) => sentence.trim().replace(/\s+/g, ' '))
-    .filter(Boolean);
-  const intents = sentences.map(
-    (sentence) => SOCIAL_PHRASES.find(([, phrase]) => phrase.test(sentence))?.[0] ?? null,
-  );
-  return intents.includes(null) ? null : (intents.pop() ?? null);
 }
 
 function buildSocialReply(intent: SocialIntent): string {
@@ -133,77 +100,6 @@ function isSuggestedPrompt(message: string): boolean {
   return normalizeMessage(message) === normalizeMessage(SUGGESTED_CHAT_PROMPT);
 }
 
-function encodeEvent(event: unknown): Uint8Array {
-  return new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`);
-}
-
-/** Text as one event in the model's own streaming format, which is what the client reads. */
-function encodeText(content: string): Uint8Array {
-  return encodeEvent({ choices: [{ delta: { content }, finish_reason: null, index: 0 }] });
-}
-
-function encodeDone(): Uint8Array {
-  return new TextEncoder().encode('data: [DONE]\n\n');
-}
-
-/** A reply that is already written, as a stream like any other. */
-function makeFixedStream(message: string): ReadableStream<Uint8Array> {
-  return new ReadableStream<Uint8Array>({
-    start(controller) {
-      controller.enqueue(encodeText(message));
-      controller.close();
-    },
-  });
-}
-
-/** The answer's text with its links checked, from the first word on. Space before that is dropped. */
-function checkAnswerLinks(
-  answer: ReadableStream<Uint8Array>,
-  checkLinks: ReturnType<typeof createLinkCheck>,
-): ReadableStream<Uint8Array> {
-  const decoder = new TextDecoder();
-  let hasStarted = false;
-  const send = (text: string, controller: TransformStreamDefaultController<Uint8Array>) => {
-    const checked = hasStarted ? text : text.trimStart();
-    if (!checked) return;
-    hasStarted = true;
-    controller.enqueue(encodeText(checked));
-  };
-
-  return answer.pipeThrough(
-    new TransformStream<Uint8Array, Uint8Array>({
-      // Every chunk from holdBackBlock() is a whole event.
-      transform(chunk, controller) {
-        send(checkLinks(readAnswerText(decoder.decode(chunk))), controller);
-      },
-      flush(controller) {
-        send(checkLinks('', true), controller);
-      },
-    }),
-  );
-}
-
-/** The same stream once its first text has arrived, or null when it ends without any. */
-async function waitForText(
-  stream: ReadableStream<Uint8Array>,
-): Promise<ReadableStream<Uint8Array> | null> {
-  const reader = stream.getReader();
-  const first = await reader.read();
-  if (first.done) return null;
-
-  return new ReadableStream<Uint8Array>({
-    start(controller) {
-      controller.enqueue(first.value);
-    },
-    async pull(controller) {
-      const { done, value } = await reader.read();
-      if (done) controller.close();
-      else controller.enqueue(value);
-    },
-    cancel: (reason) => reader.cancel(reason),
-  });
-}
-
 /** What an answer that is based on notes has besides its text. */
 type Grounding = {
   /** The notes that were found. Known before the answer. */
@@ -211,131 +107,6 @@ type Grounding = {
   /** Called once, after the last of the text. */
   finish: () => AnswerExtras;
 };
-
-/** Whether the visitor is still there, for one request. */
-type Visitor = {
-  /** Aborts when they stop the answer or leave. */
-  gone: AbortSignal;
-  hasLeft: () => boolean;
-  leave: () => void;
-  /** Call this once the reply is over. */
-  stopWatching: () => void;
-};
-
-/**
- * Node cancels the reply's stream when the visitor goes, but Bun, which runs the live site, says
- * nothing. What both do is drop the connection's address, so that is checked while the model works.
- */
-function watchVisitor(platform: App.Platform | undefined): Visitor {
-  const controller = new AbortController();
-  const socket = platform?.req?.socket;
-  let timer: ReturnType<typeof setInterval> | undefined;
-
-  const stopWatching = () => clearInterval(timer);
-  const leave = () => {
-    stopWatching();
-    controller.abort();
-  };
-  const hasLeft = () => {
-    if (timer && socket?.remoteAddress === undefined) leave();
-    return controller.signal.aborted;
-  };
-  // Without an address to begin with, its absence says nothing.
-  if (socket?.remoteAddress !== undefined) timer = setInterval(hasLeft, VISITOR_CHECK_MS);
-  return { gone: controller.signal, hasLeft, leave, stopWatching };
-}
-
-/**
- * Sends an answer to the visitor. In order: one `{ sources }` event if there are any, at once; the text
- * as it arrives; one event with what `finish` returns; and `[DONE]`. Then it calls `onFinished` and
- * closes. Without `grounding` there is only text. When `text` turns out to be null, or the answer is
- * cut short, the last event is an `{ error }` instead. An answer that is stopped just ends. Neither
- * gets to `finish` or `onFinished`.
- *
- * Only text events have OpenAI's `choices`, so a client that doesn't know the others reads them as
- * empty text.
- */
-function finishAnswer(
-  text: Promise<ReadableStream<Uint8Array> | null>,
-  grounding: Grounding | null,
-  onFinished: (answer: string, extras: ChatMessageExtras | null) => Promise<void>,
-  wasCutShort: () => boolean,
-  visitor: Visitor,
-): ReadableStream<Uint8Array> {
-  const decoder = new TextDecoder();
-  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
-  let sent = '';
-  let isCancelled = false; // A cancelled stream is closed already.
-
-  return new ReadableStream<Uint8Array>({
-    start(controller) {
-      if (grounding?.sources.length) controller.enqueue(encodeEvent({ sources: grounding.sources }));
-    },
-    async pull(controller) {
-      const close = () => {
-        visitor.stopWatching();
-        if (!isCancelled) controller.close();
-      };
-
-      reader ??= (await text)?.getReader();
-      const next = await reader?.read();
-      if (visitor.hasLeft()) {
-        await reader?.cancel();
-        return close();
-      }
-      if (next && !next.done) {
-        sent += decoder.decode(next.value, { stream: true });
-        controller.enqueue(next.value);
-        return;
-      }
-      if (!next || wasCutShort()) {
-        const message = next ? 'The answer was cut short' : 'The model did not answer';
-        controller.enqueue(encodeEvent({ error: { message } }));
-        return close();
-      }
-      const extras = grounding?.finish() ?? null;
-      if (extras) controller.enqueue(encodeEvent(extras));
-      controller.enqueue(encodeDone());
-      visitor.stopWatching();
-      const saved = grounding && extras && { sources: grounding.sources, ...extras };
-      await onFinished(readAnswerText(sent), saved);
-      close();
-    },
-    async cancel() {
-      isCancelled = true;
-      visitor.leave();
-      await reader?.cancel();
-    },
-  });
-}
-
-/** The answer's text, from the events that carried it. */
-function readAnswerText(events: string): string {
-  return events
-    .split('\n')
-    .filter((line) => line.startsWith('data: ') && line !== 'data: [DONE]')
-    .map((line) => {
-      const event = JSON.parse(line.slice(6)) as {
-        choices?: { delta?: { content?: string } }[];
-      };
-      return event.choices?.[0]?.delta?.content ?? '';
-    })
-    .join('');
-}
-
-/** Saves a finished answer. A save that fails or hangs never affects the answer. */
-async function saveFinishedAnswer(save: () => Promise<void>): Promise<void> {
-  let timeout: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([
-    save().catch((err: unknown) => {
-      console.error('[chat] Failed to save an answer:', describeError(err));
-    }),
-    new Promise<void>((resolve) => {
-      timeout = setTimeout(resolve, SAVE_WAIT_MS);
-    }),
-  ]);
-  clearTimeout(timeout);
-}
 
 /** The note the visitor is reading. Anything but a published note's slug gives null, without a trace. */
 async function findOpenNote(noteSlug: unknown): Promise<Awaited<ReturnType<typeof getOpenNote>>> {
@@ -480,63 +251,41 @@ export const POST: RequestHandler = async ({ request, cookies, url, platform }) 
     );
   }
 
-  const visitor = watchVisitor(platform);
-  let interrupted = false;
-  const onInterrupted = () => {
-    interrupted = true;
-  };
+  const { send, askModel: ask, stopWatching } = startReply('chat', platform);
   const openNoteLookup = findOpenNote(noteSlug);
-  // Every kind of answer goes out through here, so every finished one is saved.
   const reply = (
     text: ReadableStream<Uint8Array> | Promise<ReadableStream<Uint8Array> | null>,
     grounding: Grounding | null = null,
   ) => {
-    const save = async (answer: string, extras: ChatMessageExtras | null) => {
-      if (!answer.trim()) return;
-      await saveFinishedAnswer(async () => {
-        const noteSlug = (await openNoteLookup)?.slug ?? null;
-        await saveChatExchange({ sessionHash, question: message, answer, extras, noteSlug, askedAt });
-      });
-    };
-    const body = finishAnswer(Promise.resolve(text), grounding, save, () => interrupted, visitor);
-    return new Response(body, {
-      headers: {
-        'Content-Type': 'text/event-stream',
-        'Cache-Control': 'no-cache',
-        Connection: 'keep-alive',
+    const surroundings = grounding && {
+      first: grounding.sources.length > 0 ? [{ sources: grounding.sources }] : [],
+      finish: () => {
+        const extras = grounding.finish();
+        return { event: extras, saved: { sources: grounding.sources, ...extras } };
       },
+    };
+    return send<ChatMessageExtras>(text, surroundings, async (answer, extras) => {
+      const noteSlug = (await openNoteLookup)?.slug ?? null;
+      await saveChatExchange({ sessionHash, question: message, answer, extras, noteSlug, askedAt });
     });
   };
 
-  /**
-   * The model's answer as the visitor will read it: without its block, and linking only to `linkable`
-   * notes. Waits for the first text. Null when there will be none, because the model failed or wrote
-   * nothing to read, or because the visitor has gone.
-   */
-  const askModel = async (
+  /** The model's answer without its block, and linking only to `linkable` notes. Null without one. */
+  const askModel = (
     messages: ChatMessage[],
     linkable: Parameters<typeof createLinkCheck>[0],
     onBlock: (block: string) => void = () => {},
-  ): Promise<ReadableStream<Uint8Array> | null> => {
-    let reason = 'it wrote no text';
-    // The model's time runs until there is text that gets past both checks below.
-    const isReadable = (soFar: string) =>
-      createLinkCheck(linkable)(textBeforeBlock(soFar)).trim() !== '';
-    try {
-      const written = await streamChatCompletion(messages, onInterrupted, isReadable, visitor.gone);
-      const answer = holdBackBlock(written, (block) => {
-        interrupted = false; // Whatever happened to the block, the text before it is complete.
-        onBlock(block);
-      });
-      const text = await waitForText(checkAnswerLinks(answer, createLinkCheck(linkable)));
-      if (text) return text;
-    } catch (err: unknown) {
-      reason = describeError(err);
-    }
-    if (!visitor.hasLeft()) console.error('[chat] No answer from the model:', reason);
-    interrupted = false;
-    return null;
-  };
+  ) =>
+    ask(messages, {
+      isReadable: (soFar) => createLinkCheck(linkable)(textBeforeBlock(soFar)).trim() !== '',
+      clean: (written, onComplete) => {
+        const answer = holdBackBlock(written, (block) => {
+          onComplete(); // Whatever happened to the block, the text before it is complete.
+          onBlock(block);
+        });
+        return checkAnswerLinks(answer, createLinkCheck(linkable));
+      },
+    });
 
   /**
    * Like `askModel`, for an answer based on `evidence`. The sources are ready at once. `otherwise` is
@@ -620,7 +369,7 @@ export const POST: RequestHandler = async ({ request, cookies, url, platform }) 
   try {
     assembledCtx = await assembleContext(message, { previous, openNote, published });
   } catch (err: unknown) {
-    visitor.stopWatching();
+    stopWatching();
     const detail = describeError(err);
     console.error('[chat] Retrieval error:', detail);
     return new Response(JSON.stringify({ error: 'Retrieval failed' }), {

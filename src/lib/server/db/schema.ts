@@ -12,6 +12,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import type { AdapterAccountType } from '@auth/core/adapters';
 import type { AnswerExtras, FoundNote } from '../../utils/chat-components';
+import type { GuideExtras } from '../guide-actions';
 
 // All Glass Atlas tables live in the glass_atlas Postgres schema (not public).
 // The Techy project owns the public schema on the same Neon database.
@@ -242,7 +243,7 @@ export const chatMessages = glassAtlas.table(
     content: text('content').notNull(),
     // The note that was open when the question was asked.
     noteSlug: text('note_slug'),
-    extras: jsonb('extras').$type<ChatMessageExtras>(),
+    extras: jsonb('extras').$type<ChatMessageExtras | GuideExtras>(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [

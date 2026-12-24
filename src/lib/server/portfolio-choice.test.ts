@@ -173,3 +173,18 @@ describe('findNamedApps', () => {
     expect(findNamedApps(content, text)).toEqual(expected);
   });
 });
+
+describe('a question about the portfolio itself', () => {
+  it.each(['What is this website built with?', 'How is this portfolio made?', "What's the tech stack of your site?"])(
+    'finds nothing for "%s", wherever the visitor is',
+    (question) => {
+      expect(choose(question).ids).toEqual([]);
+      expect(choose(question, { place: { app: 'waypoint', section: 'stack' } }).ids).toEqual([]);
+    },
+  );
+
+  it('still finds an app that is named', () => {
+    expect(choose('What is your site Glass Atlas built with?').ids[0]).toBe('glass-atlas/stack');
+    expect(choose('Tell me how BFR is built').ids[0]).toBe('bfr/stack');
+  });
+});

@@ -32,7 +32,8 @@ export function recentExchanges(messages: SavedChatMessage[]): Exchange[] {
     if (characters > MAX_CHARACTERS) break;
     // Some models refuse a blank message.
     if (!asked.content.trim()) continue;
-    const { used = [], sources = [] } = answered.extras ?? {};
+    const { extras } = answered;
+    const { used, sources } = extras && 'sources' in extras ? extras : { used: [], sources: [] };
     exchanges.unshift({ question: asked.content, answer, notes: used.length > 0 ? used : sources });
   }
   return exchanges;

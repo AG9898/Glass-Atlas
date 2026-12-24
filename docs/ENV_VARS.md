@@ -18,7 +18,7 @@
 | `OPENROUTER_API_KEY` | Yes | All | — | `$env/dynamic/private` | API key for OpenRouter (LLM + embeddings). Never expose client-side. |
 | `OPENROUTER_BASE_URL` | No | All | `https://openrouter.ai/api/v1` | `$env/dynamic/private` | Override the OpenRouter base URL. Useful for test mocking. |
 | `OPENROUTER_MODEL` | No | All | `nvidia/nemotron-3-ultra-550b-a55b:free` | `$env/dynamic/private` | Override the primary chat model. Leave unset in production so the default is used (RESOLVED-32). OpenRouter caps free requests for the whole account: 50 a day, or 1,000 a day once $10 of credit has ever been bought. |
-| `OPENROUTER_FALLBACK_MODEL` | No | All | `openrouter/free` | `$env/dynamic/private` | Fallback chat model/router used when the primary chat model is rate-limited or temporarily unavailable. The app consumes visible `delta.content` only and ignores reasoning fields some free providers emit. |
+| `OPENROUTER_FALLBACK_MODEL` | No | All | `nvidia/nemotron-3.5-super-vl:free` | `$env/dynamic/private` | Second chat model, asked when the primary one is rate-limited, unavailable or too slow. `openrouter/free` is always asked after it, so don't set it to that (RESOLVED-36). Keep it on a free model. The app consumes visible `delta.content` only and ignores reasoning fields some free providers emit. |
 | `OPENROUTER_REVIEW_MODEL` | No | All | `openrouter/free` | `$env/dynamic/private` | Override the admin note critique model. Default uses OpenRouter's free-model router because individual free model endpoints can disappear. Keep this on a free model/router unless a decision explicitly changes the cost policy. |
 | `OPENROUTER_DRAFT_REVIEW_MODEL` | No | All | `openrouter/free` | `$env/dynamic/private` | Override the `/write-post` draft-review scorer model (`src/lib/server/ai/draft-review.ts`). Separate from `OPENROUTER_REVIEW_MODEL` so the authoring voice/AI-tell scorer can be tuned independently of the in-editor critique. Keep on a free model/router unless a decision changes the cost policy. |
 | `EMBEDDING_MODEL` | No | All | `text-embedding-3-small` | `$env/dynamic/private` | Override the default embedding model. |
@@ -88,7 +88,7 @@ Optional overrides (only set if you need to change defaults):
 ```dotenv
 OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
 OPENROUTER_MODEL=nvidia/nemotron-3-ultra-550b-a55b:free
-OPENROUTER_FALLBACK_MODEL=openrouter/free
+OPENROUTER_FALLBACK_MODEL=nvidia/nemotron-3.5-super-vl:free
 OPENROUTER_REVIEW_MODEL=openrouter/free
 OPENROUTER_DRAFT_REVIEW_MODEL=openrouter/free
 EMBEDDING_MODEL=text-embedding-3-small

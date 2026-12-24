@@ -14,7 +14,7 @@
  * Options:
  *   --base-url <url>            the site (default http://localhost:5173)
  *   --proxy-port <port>         the proxy (default 5192)
- *   --max-model-requests <n>    including retries with the second model (default 40)
+ *   --max-model-requests <n>    including retries with another model (default 40)
  *   --only <id,id>              only these conversations, in this order; name one twice to repeat it
  *   --skip-live                 only what the search finds: no server and no model requests
  *
@@ -30,8 +30,8 @@ import { loadLocalEnv, validateRequiredEnv } from './create-note.js';
 const DEFAULT_BASE_URL = 'http://localhost:5173';
 const DEFAULT_PROXY_PORT = 5192;
 const DEFAULT_MAX_MODEL_REQUESTS = 40;
-/** One question can take the first model and then the second. */
-const MODEL_REQUESTS_PER_QUESTION = 2;
+/** One question can take all three models. The site then leaves out the ones that failed for a while. */
+const MODEL_REQUESTS_PER_QUESTION = 3;
 /** Longer than the site itself waits. A slow model can take over two minutes to finish an answer. */
 const LIVE_REQUEST_TIMEOUT_MS = 240_000;
 /** Shared word runs at/above this length count as copying. */

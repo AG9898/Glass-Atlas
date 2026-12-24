@@ -3093,7 +3093,7 @@
       "id": "CHAT-09E",
       "title": "Let the model choose a component",
       "description": "Connect the component module to POST /api/chat: label evidence in the prompt, explain the six components and when to use none in personality.ts, send sources before the text and one final event after it with used notes, component and suggestions, and save the filled-in result. Drop the related-notes footer from the prompt, since used notes are now shown. Extend scripts/chat-audit.js with the expected component and two follow-up conversations, then run the live audit once with the default model. Keep the current Chat.svelte working with the new event order until CHAT-10A replaces it.",
-      "status": "todo",
+      "status": "done",
       "priority": "high",
       "group_id": "CHAT",
       "depends_on": [

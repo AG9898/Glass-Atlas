@@ -28,6 +28,15 @@ Tracks open questions and resolved design decisions for Glass Atlas.
 
 ## Resolved Decisions
 
+### RESOLVED-36 — Nemotron 3.5 Super Answers When Ultra Can't
+
+**Resolved:** 2026-12-24
+**Decision:** The chat asks Nemotron 3 Ultra first, then Nemotron 3.5 Super (`nvidia/nemotron-3.5-super-vl:free`), then `openrouter/free`. All are free. A model with another one behind it has 12 seconds for its first text, the last one 30. A model that failed is left out for five minutes. This replaces the single fallback of RESOLVED-32 and the 30 seconds for each model of RESOLVED-35.
+**Why:** On 2026-12-24 Ultra was gone (`404`), and the free router took 27 seconds for one answer and gave none to the next. Super answered 16 of the 17 questions sent to it through the site that day, nearly always with its first word within 3 seconds.
+**Consequences:** On a slow day Ultra loses answers that would have begun after 12 seconds: on 2026-12-23 that was 7 of the 16 that began at all. Super answers those much sooner, but copies more wording, often puts links after a sentence, and sometimes picks a reading path where a map fits. One round of prompt changes against that didn't help and was taken back. The block of a small model may lack its last bracket, so that alone is now repaired.
+**Alternatives rejected:** Super first, because Ultra follows the instructions better when it is there. Gemma was rate-limited, and Nemotron 3.5 Lightning wrote nothing in 150 seconds.
+**Affects:** `src/lib/server/ai/openrouter.ts`, `src/lib/server/chat-components.ts`, docs/ARCHITECTURE.md, docs/ENV_VARS.md
+
 ### RESOLVED-35 — The Chat Model Answers Without Thinking First
 
 **Resolved:** 2026-12-23

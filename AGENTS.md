@@ -560,7 +560,7 @@ The code that cuts notes up for search reads `# Something` inside a code block a
 This replaces the 2026-05-01 rule that the confidence gate must skip the model. The model gets the published notes' metadata and may only point to notes, so never add a body, a retrieved passage or an earlier answer to that prompt. The adapter counts white space as an answer that has started, so any path with a fixed reply has to wait for the first word before sending anything.
 
 ### 2026-12-22 — The free model allowance is 50 requests a day, shared by the live site and every audit
-OpenRouter answers `429 free-models-per-day` once the account's 50 free requests are used, and the fallback model shares the same allowance, so the live chat stops answering too. A full `npm run chat:audit` takes at least 28 of them. Run it late in the allowance's day, and use `--only` and `--max-model-requests` for repeats.
+OpenRouter answers `429 free-models-per-day` once the account's 50 free requests are used, and all the chat's models share the same allowance, so the live chat stops answering too. A full `npm run chat:audit` takes at least 28 of them. Run it late in the allowance's day, and use `--only` and `--max-model-requests` for repeats.
 
 ### 2026-12-23 — A silence limit doesn't limit the wait for an answer
 OpenRouter sends keep-alive lines and hidden reasoning while a model is stuck, and each one restarts a timer that waits for silence. Any wait on a model needs a second limit, counted from the request, that only readable text can end. The chat's limits are in `docs/ARCHITECTURE.md` under "The stream"; the embedding request before a search still has none.
@@ -597,3 +597,6 @@ The server can't know the window's width, so a note page sends the chat's column
 
 ### 2026-12-23 — Chrome can skip a CSS transition while a page is loading
 Home's used notes were a transition, and in about a third of fast loads they jumped into place without moving, with or without `@starting-style`; a keyframe animation started every time. For a slide that must happen, use a keyframe animation, and skip it with a `0s` duration, because taking `animation: none` away again replays it. `docs/GSAP.md` is now `docs/MOTION.md`; older entries here still use the old name.
+
+### 2026-12-24 — A free chat model can vanish without notice, so look at the log before the prompt
+Nemotron 3 Ultra answered every request with `404` while OpenRouter still listed it. `openrouter.ts` then moves on to the next model and leaves the failed one out for five minutes, so weaker answers may simply come from another model: look for `Asking the next model` in the server log. That memory is shared by every test in a file, so call `forgetModelFailures()` before a test that uses the real adapter.

@@ -37,14 +37,18 @@ describe('recentExchanges', () => {
     );
   });
 
-  it('remembers the page of an answer from the portfolio, but not a link under one from notes', () => {
+  it('remembers the page of an answer from the portfolio or a reply that led there, but not a link under one from notes', () => {
     const link = { label: 'BFR', url: 'https://adenguo.com/bfr' };
-    const answered = (isSource: boolean): SavedChatMessage => ({
+    const answered = (isSource: boolean, sources: typeof SOURCES = []): SavedChatMessage => ({
       ...message('assistant', 'Yes.'),
-      extras: { sources: [], used: [], component: null, suggestions: [], portfolio: { ...link, isSource } },
+      extras: { sources, used: [], component: null, suggestions: [], portfolio: { ...link, isSource } },
     });
-    const exchanges = recentExchanges([message('user', 'A'), answered(true), message('user', 'B'), answered(false)]);
-    expect(exchanges.map(({ portfolioUrl }) => portfolioUrl)).toEqual([link.url, undefined]);
+    const exchanges = recentExchanges([
+      ...[message('user', 'A'), answered(true)],
+      ...[message('user', 'B'), answered(false, SOURCES)],
+      ...[message('user', 'Can I see your portfolio?'), answered(false)],
+    ]);
+    expect(exchanges.map(({ portfolioUrl }) => portfolioUrl)).toEqual([link.url, undefined, link.url]);
   });
 
   it('cuts each earlier answer to 800 characters and leaves shorter ones alone', () => {

@@ -14,7 +14,7 @@ export type PreviousQuestion = {
 
 export type Exchange = PreviousQuestion & {
   answer: string;
-  /** For an answer that came from the portfolio: the page there that it was about. */
+  /** For an answer that came from the portfolio, or led there: the page it was about. */
   portfolioUrl?: string;
 };
 
@@ -39,11 +39,12 @@ export function recentExchanges(messages: SavedChatMessage[]): Exchange[] {
     const { extras } = answered;
     const { used, sources, portfolio } =
       extras && 'sources' in extras ? extras : { used: [], sources: [], portfolio: undefined };
+    const notes = used.length > 0 ? used : sources;
     exchanges.unshift({
       question: asked.content,
       answer,
-      notes: used.length > 0 ? used : sources,
-      ...(portfolio?.isSource && { portfolioUrl: portfolio.url }),
+      notes,
+      ...(portfolio && notes.length === 0 && { portfolioUrl: portfolio.url }),
     });
   }
   return exchanges;

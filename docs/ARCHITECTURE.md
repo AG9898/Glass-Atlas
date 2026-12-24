@@ -149,6 +149,8 @@ The sequence below describes the retrieval orchestration as shipped through CHAT
    - if matched: returns a short templated conversational SSE response, skips retrieval + LLM,
      and records no citations
    - if not matched: continue to step 4b
+   - a request for the portfolio itself ("Can I see your portfolio?") is handled the same way, with a
+     written reply and the link; see "Questions about the author's work"
 4b. API route checks a narrow catalog-intent allowlist (most recent note / how many notes / what topics):
    - if matched: queries published-note metadata via `listPublishedNoteCatalog()` (slug, title,
      takeaway, category, publication date — never body or embedding), builds a note-index prompt
@@ -210,10 +212,12 @@ Notes say what the author thinks. What they built, where they work and how to re
 | Names a project ("Tell me about BFR") | The notes, if every named project is in a found note's title or takeaway or at least twice in its text. Otherwise the portfolio. For what a project is built with, only a high-confidence match keeps it with the notes |
 | Names an employer, a university or a lab from the content file ("What did you build at Canada West Land?") | The portfolio, unless a found note is about it, by the same measure |
 | Goes on about an answer from the portfolio ("What is it built with?") | The portfolio, unless it has a subject of its own that the notes cover |
-| Is only about work, studies, projects as a set, skills, contact, pay or availability | The portfolio, whatever the search found |
+| Is only about who the author is, their work, studies, projects as a set, skills, contact, pay or availability | The portfolio, whatever the search found |
 | Is about one of those and something else ("Do you know Rust?") | The notes with high confidence. With borderline confidence too, unless the portfolio has all of those words and the found notes none. Otherwise the portfolio |
 | Anything else | As before |
 
+- **Asking for the portfolio itself** ("Can I see your portfolio?") is none of these. `asksForPortfolioItself()` runs before the catalog lane, so there is no search and no model request. The reply is `PORTFOLIO_REPLY`, with a link to the front page: no `label`, and `isSource: false`. It never waits for the content file, because the address is fixed. A question after it goes on from the portfolio.
+- **The words that only ask to be shown something** ("can I see", "take me to", "where can I find") don't count as a subject of their own. `ASKS_TO_BE_SHOWN` takes them out before a question is read.
 - **The names of employers, universities and labs** come from the lines of the file: dated entries in the resume, and headings such as "UBC Department of Psychology". `findNamedOrganisation()` needs the full name. One of a single word also needs its capital, or "at", "for" or "from" before it.
 - **The request** has `PORTFOLIO_PROMPT`, the earlier turns, and `choosePortfolioText()` with the quoted question. No notes. Any link the model writes is taken out.
 - **The answer** has no `sources`, records no citation, and has `portfolio: { label, url, isSource: true }` in its extras, which are saved with it. An answer from notes gets the link too, with `isSource: false`, when the question names a project and the answer does as well.

@@ -34,7 +34,7 @@
 <p>
   {#if link.isSource}<span>This answer comes from my portfolio.</span>{/if}
   <a class={{ leaving: isLeaving }} href={link.url} target={isFramed ? '_blank' : undefined} onclick={leave}
-    >Continue on my portfolio: {link.label}&#8288;<svg viewBox="0 0 12 12" aria-hidden="true"
+    >Continue on my portfolio{link.label ? `: ${link.label}` : ''}&#8288;<svg viewBox="0 0 12 12" aria-hidden="true"
       ><path d="M2.5 9.5l7-7M4 2.5h5.5V8" /></svg
     ></a
   >

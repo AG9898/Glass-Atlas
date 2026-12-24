@@ -3759,7 +3759,7 @@
       "id": "CHAT-12A",
       "title": "Recognise every plain way of asking for the portfolio",
       "description": "\"Can I see your portfolio\" gets \"I haven't written about my portfolio here\" and a reading path, because it only reaches the portfolio when no note comes close. A visitor asking for the portfolio, or to see the author's work, should be taken there.",
-      "status": "todo",
+      "status": "done",
       "priority": "high",
       "group_id": "CHAT",
       "depends_on": [],

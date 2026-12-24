@@ -7,7 +7,7 @@ vi.mock('./portfolio-content', async (importOriginal) => ({
 }));
 
 import type { Exchange } from './chat-follow-up';
-import { chooseSource, findPortfolioUse, linkToPortfolio } from './chat-portfolio';
+import { asksForPortfolioItself, chooseSource, findPortfolioUse, linkToPortfolio } from './chat-portfolio';
 import type { PublishedNoteText } from './db/notes';
 import example from './portfolio-content-example.json';
 import { checkContent, getPortfolioContentWithin } from './portfolio-content';
@@ -60,6 +60,19 @@ describe('questions about the author', () => {
     ['Are you open to new roles?', 'contact'],
     ['When can you start?', 'contact'],
     ['Can I hire you to build agents?', 'contact'],
+    ['How can I reach you?', 'contact'],
+    ['Where can I see your work?', 'projects'],
+    ['Can you show me some of your previous work?', 'projects'],
+    ["I'd like to look at what you have built", 'projects'],
+    ["Show me what you've built", 'projects'],
+    ['Do you have any work I can look at?', 'projects'],
+    ['What work have you done?', 'projects'],
+    ['Take me to your projects', 'projects'],
+    ['What is on your portfolio?', 'projects'],
+    ['Can I see your skills?', 'cv'],
+    ['Who is Aden?', 'about'],
+    ["Who's Aden Guo?", 'about'],
+    ['Tell me about yourself', 'about'],
   ])('%s goes to the portfolio, whatever the search found', (question, page) => {
     expect(everywhere(question)).toEqual([page, page, page]);
   });
@@ -68,7 +81,75 @@ describe('questions about the author', () => {
     expect(everywhere('Do you know Rust?')).toEqual(['notes', 'cv', 'cv']);
     expect(everywhere('Do you use MCP servers?')).toEqual(['notes', 'notes', 'cv']);
     expect(everywhere('What is your experience with coding agents?')).toEqual(['notes', 'notes', 'cv']);
-    expect(everywhere('Who is Aden?')).toEqual(['notes', 'about', 'about']);
+    expect(everywhere('What are you interested in?')).toEqual(['notes', 'about', 'about']);
+    expect(everywhere('Can I see your projects for agents?')).toEqual(['notes', 'notes', 'projects']);
+    expect(everywhere('What work have you done to make agents reliable?')).toEqual(['notes', 'notes', 'projects']);
+    expect(everywhere('Tell me about yourself and your agents')).toEqual(['notes', 'notes', 'about']);
+  });
+});
+
+describe('asking for the portfolio itself', () => {
+  it.each([
+    'Can I see your portfolio',
+    'can i see your portfolio?',
+    'Hey Aden, could I please have a look at your portfolio site?',
+    'Take me to your portfolio',
+    'Can you take me over to your portfolio please',
+    'Show me your portfolio',
+    'Open your portfolio',
+    'Can you open the portfolio?',
+    'Go to portfolio',
+    'Link to your portfolio',
+    'Can you send me a link to your portfolio?',
+    'Do you have a link to your portfolio?',
+    "What's the link to your portfolio?",
+    "What's your portfolio URL?",
+    'Where is your portfolio?',
+    "Where's Aden's portfolio?",
+    'Where can I find your portfolio?',
+    'How do I get to your portfolio?',
+    'Do you have a portfolio?',
+    'Do you have a portfolio I can look at?',
+    'Is there a portfolio?',
+    "I'd like to see your portfolio",
+    "I'm looking for your portfolio",
+    'Let me see his portfolio',
+    'And your portfolio?',
+    'Your portfolio, please',
+    'portfolio',
+    'Portfolio link',
+    'can u show me ur portfolio',
+    'Is there somewhere I can see your portfolio?',
+    'Is your portfolio online?',
+  ])('%s', (question) => {
+    expect(asksForPortfolioItself(question)).toBe(true);
+  });
+
+  it.each([
+    'What is on your portfolio?',
+    'What is your portfolio?',
+    'Tell me about your portfolio',
+    'How did you build your portfolio?',
+    'What is your portfolio built with?',
+    'Can I see the code of your portfolio?',
+    'Can I see your portfolio and your CV?',
+    'Is this your portfolio?',
+    'Can I see your projects?',
+    'What makes a good portfolio?',
+    'Do I need a portfolio?',
+    'Should I have a portfolio?',
+    'Should developers have a portfolio?',
+    'Do you have to have a portfolio?',
+    'How do I open a portfolio?',
+    'Can you look at my portfolio?',
+    'Can I see your notes?',
+    'Which note is about your portfolio?',
+    'Have you written about your portfolio?',
+    'What should I put on my portfolio?',
+    'Can I see it?',
+    '',
+  ])('not: %s', (question) => {
+    expect(asksForPortfolioItself(question)).toBe(false);
   });
 });
 
@@ -88,6 +169,12 @@ describe('questions for the notes', () => {
     "What's the weather like in Calgary?",
     'Is a buddy system good for agents?',
     'Who won the 2022 World Cup?',
+    'How do I find a job as a developer?',
+    'How can I find good projects to learn from?',
+    'Can I see how agents work?',
+    'Can you show me your view on documentation?',
+    'Who is a good reviewer for agents?',
+    'What makes a good portfolio?',
   ])('%s never goes to the portfolio', (question) => {
     expect(everywhere(question)).toEqual(['notes', 'notes', 'notes']);
   });
@@ -179,6 +266,18 @@ describe('follow-ups', () => {
     expect(lane('Tell me more', null, { exchanges })).toBe('cv');
   });
 
+  it('go on about the portfolio as a whole after a visitor asked for it', () => {
+    const exchanges = [fromPortfolio('Can I see your portfolio?', '', 'My portfolio is at adenguo.com.')];
+    expect(everywhere("What's on it?", { exchanges })).toEqual(['home', 'home', 'home']);
+    expect(everywhere('Why does documentation matter?', { exchanges })).toEqual(['notes', 'notes', 'notes']);
+  });
+
+  it('get to work and projects from the notes too', () => {
+    const exchanges = [{ question: 'Why does documentation matter?', answer: 'I saw that.', notes: [] }];
+    expect(everywhere('Where can I see your work?', { exchanges })).toEqual(['projects', 'projects', 'projects']);
+    expect(everywhere('Who is Aden?', { exchanges })).toEqual(['about', 'about', 'about']);
+  });
+
   it('leave the portfolio for a new subject, or for what I think', () => {
     expect(everywhere('What do you think about context windows?', bfr)).toEqual(['notes', 'notes', 'notes']);
     expect(lane('How does that compare with your view on documentation?', 'borderline', bfr)).toBe('notes');
@@ -218,6 +317,14 @@ describe('the link', () => {
 
   it('goes with every answer from the portfolio', () => {
     expect(linkToPortfolio({ content, app, isSource: true }, 'It has two parts.')).toEqual({ label: app.label, url, isSource: true });
+  });
+
+  it('has no page name for the portfolio itself', () => {
+    const home = content.apps.find(({ path }) => path === '/')!;
+    expect(linkToPortfolio({ content, app: home, isSource: true }, 'Seven projects.')).toEqual({
+      url: 'https://adenguo.com/',
+      isSource: true,
+    });
   });
 
   it('goes with an answer from notes only when that is about the project too', () => {

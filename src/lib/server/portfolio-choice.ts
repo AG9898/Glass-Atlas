@@ -87,7 +87,7 @@ const TOPICS: Topic[] = [
     page: 'contact',
   },
   {
-    asks: /\b(projects|portfolio|your work(?! (experience|history)))\b|\b(what|anything|something|things?)\b(?=.*\byou( ve)? (built|made|shipped|worked on)\b)/,
+    asks: /\b(projects|portfolio|your( best| own| past| previous| recent| latest| other)? work(?! (experience|history))|work (have you|you( ve| have)?) done|do you have (any|some) work)\b|\b(what|anything|something|things?)\b(?=.*\byou( ve| have)? (built|made|shipped|worked on)\b)/,
     places: [
       { app: 'projects', section: 'all' },
       { app: 'cv', section: 'projects' },

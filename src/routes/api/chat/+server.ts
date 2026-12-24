@@ -10,9 +10,12 @@ import {
 } from '$lib/server/chat';
 import { buildExtras, describeFound, holdBackBlock, textBeforeBlock } from '$lib/server/chat-components';
 import {
+  asksForPortfolioItself,
   buildPortfolioMessages,
   findPortfolioUse,
   linkToPortfolio,
+  linkToPortfolioItself,
+  PORTFOLIO_REPLY,
   prepareForPortfolio,
   type PortfolioUse,
 } from '$lib/server/chat-portfolio';
@@ -337,7 +340,16 @@ export const POST: RequestHandler = async ({ request, cookies, url, platform }) 
     return reply(makeFixedStream(buildSocialReply(socialIntent)));
   }
 
-  // --- 4c. Catalog lane (questions about the collection, not its contents) ---
+  // --- 4c. The portfolio itself: a written reply and the link ---
+  if (asksForPortfolioItself(message)) {
+    const portfolio = await linkToPortfolioItself();
+    return reply(makeFixedStream(PORTFOLIO_REPLY), {
+      sources: [],
+      finish: () => ({ used: [], component: null, suggestions: [], portfolio }),
+    });
+  }
+
+  // --- 4d. Catalog lane (questions about the collection, not its contents) ---
   // Runs before retrieval because these questions are structurally invisible
   // to it: publication order and corpus size live in columns, not chunk prose,
   // so semantic + lexical search both miss and the confidence gate fires.

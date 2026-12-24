@@ -35,6 +35,7 @@ import {
   recordCitations,
 } from '$lib/server/db/notes';
 import { PORTFOLIO_PROMPT, PORTFOLIO_REMINDER, SYSTEM_PROMPT } from '$lib/server/personality';
+import { PORTFOLIO_REPLY } from '$lib/server/chat-portfolio';
 import example from '$lib/server/portfolio-content-example.json';
 
 const NOTE = {
@@ -186,6 +187,42 @@ describe('an answer from the portfolio', () => {
     const events = await ask('What is it built with?');
     expect(events[1]).toMatchObject({ portfolio: BFR });
     expect(asked[0].messages.map(({ role }) => role)).toEqual(['system', 'user', 'assistant', 'user']);
+  });
+});
+
+describe('asking for the portfolio itself', () => {
+  const link = { url: 'https://adenguo.com/', isSource: false };
+  const written = [PORTFOLIO_REPLY, { ...FROM_PORTFOLIO, portfolio: link }, '[DONE]'];
+
+  it('gets a written reply and the link, without a search or a model, and is saved', async () => {
+    vi.mocked(assembleContext).mockResolvedValue(COVERED);
+    expect(await ask('Can I see your portfolio')).toEqual(written);
+    expect(assembleContext).not.toHaveBeenCalled();
+    expect(asked).toHaveLength(0);
+    expect(recordCitations).not.toHaveBeenCalled();
+    expect(JSON.stringify(saved())).toContain(JSON.stringify({ sources: [], ...FROM_PORTFOLIO, portfolio: link }));
+  });
+
+  it('gets it in a conversation that began with notes', async () => {
+    const turn = { extras: null, noteSlug: null, createdAt: new Date() };
+    vi.mocked(listChatMessages).mockResolvedValue([
+      { ...turn, role: 'user', content: 'Why does documentation matter?' },
+      { ...turn, role: 'assistant', content: 'My note says so.' },
+    ]);
+    expect(await ask('Can I see your portfolio')).toEqual(written);
+  });
+
+  it.each(['never comes', 'names another site'])('does not depend on the content file: it %s', async (how) => {
+    contentFile = how === 'never comes' ? hang : async () => Response.json({ ...example, site: 'https://evil.example' });
+    const started = Date.now();
+    expect(await ask('Take me to your portfolio')).toEqual(written);
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
+  it('leaves a question about portfolios to the notes', async () => {
+    vi.mocked(assembleContext).mockResolvedValue(COVERED);
+    await ask('What makes a good portfolio?');
+    expect(asked[0].messages[0].content).toContain(SYSTEM_PROMPT);
   });
 });
 

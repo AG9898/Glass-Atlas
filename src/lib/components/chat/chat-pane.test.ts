@@ -128,6 +128,14 @@ describe('chat pane', () => {
       expect(html).not.toContain('This answer comes from');
     });
 
+    it('names no page for the portfolio itself, and does not call the written reply an answer from it', () => {
+      const itself = { url: 'https://adenguo.com/', isSource: false };
+      const html = show(answered({ sources: [], extras: { ...nothing, portfolio: itself } }));
+      expect(html).toMatch(/Continue on my portfolio\u2060<svg/);
+      expect(html).not.toContain('This answer comes from');
+      expect(html).not.toContain('See all notes');
+    });
+
     it('leaves an earlier, folded answer with only where it came from', () => {
       const html = show(answered({ sources: [], extras: { ...nothing, portfolio } }), answered());
       expect(html).toContain('From my portfolio.');

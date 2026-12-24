@@ -121,6 +121,9 @@ describe('the link to the portfolio', () => {
   it('is read, and an answer without one has none', () => {
     expect(read(LINK)).toEqual(LINK);
     expect(read({ ...LINK, isSource: 'yes' })).toEqual({ ...LINK, isSource: false });
+    const itself = { url: 'https://adenguo.com/', isSource: false };
+    expect(read(itself)).toEqual(itself);
+    expect(read({ ...LINK, label: 5 })).toBeUndefined();
     expect(readExtras({ used: [], component: null, suggestions: [] })).not.toHaveProperty('portfolio');
   });
 

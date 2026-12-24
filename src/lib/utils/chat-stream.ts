@@ -92,16 +92,16 @@ export function readExtras(value: unknown): AnswerExtras | null {
   };
 }
 
-/** A link to one page of the portfolio, or null. Localhost counts only when this site runs there too. */
+/** A link to the portfolio or one page of it, or null. Localhost counts only when this site runs there too. */
 function readPortfolioLink(value: unknown): PortfolioLink | null {
   const { label, url, isSource } = fieldsOf(value);
-  if (!isText(label) || typeof url !== 'string' || !URL.canParse(url)) return null;
+  if (!(label === undefined || isText(label)) || typeof url !== 'string' || !URL.canParse(url)) return null;
   const { origin, pathname } = new URL(url);
   // Nothing but a site and a path, so that no other part can sneak in.
   if (!isPortfolioOrigin(origin, isLocalhost(globalThis.location?.hostname)) || origin + pathname !== url) {
     return null;
   }
-  return { label, url, isSource: isSource === true };
+  return { ...(label !== undefined && { label }), url, isSource: isSource === true };
 }
 
 /**

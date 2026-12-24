@@ -24,10 +24,17 @@ import {
 
 // The chat's questions about the author's work: which ones are answered from the portfolio's content
 // file instead of the notes, what the model is told then, and the link that goes with the answer.
-// Everything is decided from words, before the model is asked. In doubt, the notes answer.
+// Everything is decided from words, before the model is asked. In doubt, the notes answer. Asking for
+// the portfolio itself needs no model: the reply is written here.
 
 /** How long a question that the notes don't answer waits for the content file. Usually it is in memory. */
 const CONTENT_WAIT_MS = 1500;
+
+const PORTFOLIO_SITE = 'https://adenguo.com';
+
+/** For a visitor who only wants the portfolio. The link comes under it. */
+export const PORTFOLIO_REPLY =
+  'My portfolio is at adenguo.com. It has my projects, my CV and how to reach me.';
 
 /** What the search found, and the conversation so far. */
 type Found = {
@@ -61,10 +68,15 @@ export async function findPortfolioUse(message: string, found: Found): Promise<P
     found.tier !== null &&
     (isAboutNotes(message, found) ||
       !(isOnlyAboutAuthor(message) || continuesPortfolioAnswer(message, found)));
-  const content = await getPortfolioContentWithin(isForNotes ? 0 : CONTENT_WAIT_MS);
-  if (!content || !isPortfolioOrigin(content.site, env.NODE_ENV === 'development')) return null;
+  const content = await readContentWithin(isForNotes ? 0 : CONTENT_WAIT_MS);
+  if (!content) return null;
   const choice = chooseSource(content, message, found);
   return choice && { content, ...choice };
+}
+
+async function readContentWithin(waitMs: number): Promise<PortfolioContent | null> {
+  const content = await getPortfolioContentWithin(waitMs);
+  return content && isPortfolioOrigin(content.site, env.NODE_ENV === 'development') ? content : null;
 }
 
 /** The decision alone, for a content file that is there. */
@@ -137,7 +149,13 @@ export function linkToPortfolio(
   answer: string,
 ): PortfolioLink | null {
   if (!isSource && !findNamedApps(content, stripWikiLinks(answer)).includes(app.id)) return null;
-  return { label: app.label, url: content.site + app.path, isSource };
+  return { ...(app.path !== '/' && { label: app.label }), url: content.site + app.path, isSource };
+}
+
+/** The link under PORTFOLIO_REPLY. The address is known without the content file, so nobody waits for that. */
+export async function linkToPortfolioItself(): Promise<PortfolioLink> {
+  const content = await readContentWithin(0);
+  return { url: `${content?.site ?? PORTFOLIO_SITE}/`, isSource: false };
 }
 
 /** The request for an answer from the portfolio. As in guide.ts, all evidence is in the last message. */
@@ -186,10 +204,58 @@ const EVERYDAY_NAME =
 
 /** These say nothing more than the topic does: "Where do you work now?" */
 const NOTHING_MORE = new Set(
-  `aden guo you your currently now nowadays today days far time living life own personal side
+  `aden guo you your ve currently now nowadays today days far time living life own personal side
   build building built made make making shipped worked developer engineer software programming
   job role company projects project portfolio app apps games software tools code list all info information get touch best way kind sort hire`.split(/\s+/),
 );
+
+const SEE = '(see|view|visit|open|find|reach|access|browse|explore|look (at|through)|(have|take) a look at|check out|(get|go) to|have|get)';
+const PLEASE = '(please |just |also |maybe )*';
+
+/** Asking to be shown something, or taken there. Says nothing about what it is. */
+const ASKS_TO_BE_SHOWN = new RegExp(
+  `\\b(${[
+    `((where|how) )?(can|could|may|might|do|would|should) (i|we) ${PLEASE}${SEE}`,
+    `((can|could|would|will) you ${PLEASE})?(show|take|bring|send|give|point|direct|link|lead) (me|us)( over)?( to)?`,
+    `(can|could|would|will) you ${PLEASE}(show|open|share|link( to)?|pull up)`,
+    `(somewhere|anywhere|a place|a way) (that )?(i|we) (can|could) ${SEE}`,
+    `(let me|let us|let s|lets) ${SEE}`,
+    `(i|id|i d|i would) (want|like|love) to ${SEE}`,
+    `(i m|im|i am) looking for`,
+    `(what(s| is)? )?((the|a|your) )?(link|url|address) (to|for|of)`,
+    `^${PLEASE}(open|see|view|visit|share|show|browse|check out|go to|link to)`,
+  ].join('|')})\\b(?=.*\\b(you|your|portfolio)\\b)|\\b(that )?(i|we) (can|could) ${SEE}$`,
+  'g',
+);
+
+/** Courtesy, and other words that add nothing to a request. "Aden" has become "you" by then. */
+const COURTESY =
+  /^((hi|hey|hello)( there)?( you)?|ok|okay|oh|so|and|also|but|well|actually|cool|great|nice|yes|yeah|no|sure|thanks|thank you|please)\b|\b(please|thanks|thank you|you|now|then|too|here|online|somewhere|anywhere|instead)$/;
+
+/** What is left of a request for the portfolio itself, once the asking is taken out. */
+const PORTFOLIO_ITSELF =
+  /^((where( is|s)?|is|do you have|have you got|got|is there) )?((your|the)( own| personal)? )?portfolio( web ?site| site| web ?page| page| link| url| address)*$|^what(s| is)? (your|the) portfolio (web ?site|site|link|url|address)$/;
+/** "A portfolio" is mine only when someone asks if there is one. Otherwise it is portfolios in general. */
+const ASKS_IF_THERE_IS_ONE =
+  /^(do you have|have you got|(you )?got|is there|can i see|could i see) (a|an|any)( personal| online)? portfolio( web ?site| site| page| link)?( that)?( (i|we) (can|could) (see|view|visit|look at|check out|browse))?$/;
+
+/**
+ * "Can I see your portfolio?" and nothing else. The visitor wants to go there, so no notes are searched
+ * and no model is asked. Anything more, such as "what is on your portfolio?", is a question.
+ */
+export function asksForPortfolioItself(message: string): boolean {
+  const words = trimCourtesy(normalize(inSecondPerson(message)).trim());
+  return ASKS_IF_THERE_IS_ONE.test(words) || PORTFOLIO_ITSELF.test(trimCourtesy(withoutAsking(words)));
+}
+
+function trimCourtesy(words: string): string {
+  const trimmed = words.replace(COURTESY, '').trim();
+  return trimmed === words ? words : trimCourtesy(trimmed);
+}
+
+function withoutAsking(words: string): string {
+  return words.replace(ASKS_TO_BE_SHOWN, ' ').replace(/ +/g, ' ').trim();
+}
 
 /** Only I can answer these, and a note that comes close by accident mustn't try. */
 const ASKS_ABOUT_TERMS =
@@ -211,14 +277,20 @@ function findOwnTopic(message: string): { page: string; rest: string[] } | null 
   const isAddressed = /\b(you|your|yours|yourself)\b/.test(words) || words.split(' ').length <= 2;
   if (!isAddressed || AGENT_SKILLS.test(words)) return null;
   if (ASKS_ABOUT_TERMS.test(words)) return { page: 'contact', rest: [] };
-  return CV.test(words) ? { page: 'cv', rest: [] } : findAuthorTopic(question);
+  if (CV.test(words)) return { page: 'cv', rest: [] };
+  const topic = findAuthorTopic(question);
+  // Without the asking, "How can I reach you?" is about nothing. Then the whole question counts.
+  return topic && { ...topic, rest: (findAuthorTopic(withoutAsking(words)) ?? topic).rest };
 }
 
-/** About work, studies, projects as a set, skills or contact, and nothing else. Then the notes don't count. */
+/** "Who is Aden?" No note introduces me, but some come close. What interests me, the notes may well say. */
+const ASKS_WHO_I_AM = /\b(who are you|yourself|about you)\b/;
+
+/** About me, work, studies, projects as a set, skills or contact, and nothing else. Then the notes don't count. */
 function isOnlyAboutAuthor(message: string): boolean {
   const topic = findOwnTopic(message);
-  // A note may well say something about me.
-  return topic !== null && topic.page !== 'about' && topic.rest.every((word) => NOTHING_MORE.has(word));
+  if (!topic || (topic.page === 'about' && !ASKS_WHO_I_AM.test(normalize(inSecondPerson(message))))) return false;
+  return topic.rest.every((word) => NOTHING_MORE.has(word));
 }
 
 /** "What is it built with?", after an answer that came from the portfolio. */
@@ -248,14 +320,16 @@ function isAbout(
   return count(`${title}\n${takeaway ?? ''}`) > 0 || count(prose) >= 2;
 }
 
-/** "Where does Aden work?" as "where do you work?", which is how the word lists know it. */
+/** "Where does Aden work?" as "where do you work?", which is how the word lists know it. "Ur" is "your". */
 function inSecondPerson(question: string): string {
   const author = String.raw`(aden( guo)?|the author|he)\b`;
   return question
     .replace(new RegExp(String.raw`\b(does|do) ${author}`, 'gi'), 'do you')
     .replace(new RegExp(String.raw`\bdid ${author}`, 'gi'), 'did you')
     .replace(new RegExp(String.raw`\bis ${author}(?!['’])`, 'gi'), 'are you')
+    .replace(new RegExp(String.raw`\bwho['’]?s ${author}(?!['’])`, 'gi'), 'who are you')
     .replace(new RegExp(String.raw`\bhas ${author}`, 'gi'), 'have you')
     .replace(/\b(aden( guo)?|the author)['’]s\b|\bhis\b/gi, 'your')
-    .replace(/\baden( guo)?\b/gi, 'you');
+    .replace(/\baden( guo)?\b|\bu\b/gi, 'you')
+    .replace(/\bur\b/gi, 'your');
 }

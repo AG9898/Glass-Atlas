@@ -51,7 +51,7 @@ function linkedTo(
 }
 
 /**
- * The answer in home-example.json, a copy of one the chat gave. Null when a note in it isn't published.
+ * The answer in home-example.json, one the chat gave without its first sentence. Null when a note in it isn't published.
  * To change it, replace the file: `question`, `answer`, and `extras` as the chat saves them.
  */
 function readExample(published: readonly PublishedNoteText[]): ExampleAnswer | null {

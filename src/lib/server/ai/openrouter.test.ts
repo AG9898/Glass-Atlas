@@ -12,11 +12,16 @@ vi.mock('$env/dynamic/private', () => ({
 }));
 
 import {
+  DEFAULT_OPENROUTER_FALLBACK_MODEL,
   DEFAULT_OPENROUTER_FIRST_TEXT_TIMEOUT_MS,
   DEFAULT_OPENROUTER_MODEL,
   DEFAULT_OPENROUTER_NEXT_TEXT_TIMEOUT_MS,
+  DEFAULT_OPENROUTER_QUICK_FIRST_TEXT_TIMEOUT_MS,
   DEFAULT_OPENROUTER_STREAM_STALL_TIMEOUT_MS,
   DEFAULT_OPENROUTER_TIMEOUT_MS,
+  forgetModelFailures,
+  LAST_RESORT_OPENROUTER_MODEL,
+  MODEL_FAILURE_MEMORY_MS,
   streamChatCompletion,
 } from './openrouter';
 
@@ -88,6 +93,8 @@ describe('streamChatCompletion', () => {
     envMock.OPENROUTER_MODEL = 'test-model';
     envMock.OPENROUTER_FALLBACK_MODEL = 'fallback-model';
     vi.unstubAllGlobals();
+    forgetModelFailures();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
   });
 
   afterEach(() => {
@@ -181,7 +188,7 @@ describe('streamChatCompletion', () => {
     );
   });
 
-  it('defaults to the Nemotron primary model and openrouter/free fallback model', async () => {
+  it('asks Nemotron 3 Ultra, then Nemotron 3.5 Super, then the free router', async () => {
     envMock.OPENROUTER_MODEL = '';
     envMock.OPENROUTER_FALLBACK_MODEL = '';
     const stream = makeSseStream([
@@ -191,6 +198,7 @@ describe('streamChatCompletion', () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(new Response('rate limited', { status: 429 }))
+      .mockResolvedValueOnce(new Response('broken', { status: 500 }))
       .mockResolvedValueOnce(new Response(stream, { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
 
@@ -200,11 +208,13 @@ describe('streamChatCompletion', () => {
     expect(getRequestBody(fetchMock, 0)).toMatchObject({
       model: 'nvidia/nemotron-3-ultra-550b-a55b:free',
     });
-    expect(getRequestBody(fetchMock, 1)).toMatchObject({ model: 'openrouter/free' });
+    expect(getRequestBody(fetchMock, 1)).toMatchObject({ model: 'nvidia/nemotron-3.5-super-vl:free' });
+    expect(getRequestBody(fetchMock, 2)).toMatchObject({ model: 'openrouter/free' });
   });
 
-  it('turns thinking off for the default model only, because others can refuse that', async () => {
+  it('turns thinking off only for models that are known to accept that', async () => {
     const ask = async (primary: string, fallback: string) => {
+      forgetModelFailures();
       envMock.OPENROUTER_MODEL = primary;
       envMock.OPENROUTER_FALLBACK_MODEL = fallback;
       const answer = makeSseStream([JSON.stringify({ choices: [{ delta: { content: 'hi' } }] }), '[DONE]']);
@@ -219,7 +229,11 @@ describe('streamChatCompletion', () => {
 
     const [byDefault, fallback] = await ask('', '');
     expect(byDefault).toMatchObject({ reasoning: { effort: 'none' } });
-    expect(fallback).not.toHaveProperty('reasoning');
+    expect(fallback).toMatchObject({ reasoning: { effort: 'none' } });
+
+    const [, router] = await ask('', LAST_RESORT_OPENROUTER_MODEL);
+    expect(router).toMatchObject({ model: 'openrouter/free' });
+    expect(router).not.toHaveProperty('reasoning');
 
     const [chosen, defaultAsFallback] = await ask('test-model', DEFAULT_OPENROUTER_MODEL);
     expect(chosen).not.toHaveProperty('reasoning');
@@ -246,6 +260,26 @@ describe('streamChatCompletion', () => {
     expect(raw).toContain('fallback answer');
   });
 
+  it('uses the fallback model, and logs why, when nobody offers the primary one', async () => {
+    const warn = vi.mocked(console.warn);
+    warn.mockClear();
+    const answer = makeSseStream([JSON.stringify({ choices: [{ delta: { content: 'fallback answer' } }] }), '[DONE]']);
+    const gone = { error: { code: 404, message: 'Provider returned error' } };
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(gone, { status: 404 }))
+      .mockResolvedValueOnce(new Response(answer));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const raw = await readStream(await streamChatCompletion([{ role: 'user', content: 'private words' }]));
+
+    expect(raw).toContain('fallback answer');
+    expect(getRequestBody(fetchMock, 1)).toMatchObject({ model: 'fallback-model' });
+    expect(warn.mock.calls).toEqual([
+      ['[openrouter] Asking the next model, because test-model failed:', 'OpenRouter chat request failed with 404: Provider returned error'],
+    ]);
+  });
+
   it('uses the fallback model after a primary temporary provider failure', async () => {
     const stream = makeSseStream([
       JSON.stringify({ choices: [{ delta: { content: 'fallback answer' }, index: 0 }] }),
@@ -264,19 +298,20 @@ describe('streamChatCompletion', () => {
     expect(raw).toContain('fallback answer');
   });
 
-  it('rejects with primary and fallback details when fallback also fails', async () => {
+  it('rejects with every reason when all three fail', async () => {
     vi.stubGlobal(
       'fetch',
       vi
         .fn()
         .mockResolvedValueOnce(new Response('primary down', { status: 502 }))
-        .mockResolvedValueOnce(new Response('fallback down', { status: 503 })),
+        .mockResolvedValueOnce(new Response('fallback down', { status: 503 }))
+        .mockResolvedValueOnce(new Response('router down', { status: 429 })),
     );
 
     await expect(
       streamChatCompletion([{ role: 'user', content: 'Hello' }]),
     ).rejects.toThrow(
-      'OpenRouter chat request failed after fallback. Primary: OpenRouter chat request failed with 502: primary down Fallback: OpenRouter chat request failed with 503: fallback down',
+      'OpenRouter chat request failed. test-model: OpenRouter chat request failed with 502: primary down fallback-model: OpenRouter chat request failed with 503: fallback down openrouter/free: OpenRouter chat request failed with 429: router down',
     );
   });
 
@@ -377,26 +412,22 @@ describe('streamChatCompletion', () => {
     expect(raw).toContain('fallback answer');
   });
 
-  it('aborts a stalled primary stream and retries with the fallback model', async () => {
+  it('gives up on the last model after 15 seconds of silence', async () => {
     vi.useFakeTimers();
-    const fallbackStream = makeSseStream([
-      JSON.stringify({ choices: [{ delta: { content: 'fallback answer' }, index: 0 }] }),
-      '[DONE]',
-    ]);
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(new Response(makeHangingStream(), { status: 200 }))
-      .mockResolvedValueOnce(new Response(fallbackStream, { status: 200 }));
+    envMock.OPENROUTER_MODEL = envMock.OPENROUTER_FALLBACK_MODEL = LAST_RESORT_OPENROUTER_MODEL;
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const fetchMock = vi.fn(async () => new Response(makeHangingStream()));
     vi.stubGlobal('fetch', fetchMock);
 
-    const resultPromise = streamChatCompletion([{ role: 'user', content: 'Hello' }]);
-    await vi.advanceTimersByTimeAsync(DEFAULT_OPENROUTER_STREAM_STALL_TIMEOUT_MS);
-    const result = await resultPromise;
-    const raw = await readStream(result);
+    let failure: unknown;
+    streamChatCompletion([{ role: 'user', content: 'Hello' }]).catch((error: unknown) => (failure = error));
+    await vi.advanceTimersByTimeAsync(DEFAULT_OPENROUTER_STREAM_STALL_TIMEOUT_MS - 1);
+    expect(failure).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
 
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(getRequestBody(fetchMock, 1)).toMatchObject({ model: 'fallback-model' });
-    expect(raw).toContain('fallback answer');
+    expect(String(failure)).toContain('received no data for 15000ms');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    errorSpy.mockRestore();
   });
 
   it('closes the stream gracefully instead of retrying when an in-band error arrives after content already streamed', async () => {
@@ -418,7 +449,7 @@ describe('streamChatCompletion', () => {
     errorSpy.mockRestore();
   });
 
-  it('logs provider detail and rejects when both primary and fallback streams fail', async () => {
+  it('logs provider detail and rejects when every stream fails', async () => {
     const primaryError = makeSseStream([
       JSON.stringify({ error: { code: 502, message: 'Upstream error from Nvidia: ResourceExhausted' } }),
     ]);
@@ -429,23 +460,25 @@ describe('streamChatCompletion', () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(new Response(primaryError, { status: 200 }))
-      .mockResolvedValueOnce(new Response(fallbackError, { status: 200 }));
+      .mockResolvedValueOnce(new Response(fallbackError, { status: 200 }))
+      .mockResolvedValueOnce(new Response(makeSseStream(['[DONE]'])));
     vi.stubGlobal('fetch', fetchMock);
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
     await expect(streamChatCompletion([{ role: 'user', content: 'Hello' }])).rejects.toThrow(
-      /OpenRouter chat request failed after fallback\. Primary: OpenRouter in-band error: .*Fallback: OpenRouter stream completed with no visible content\./,
+      /failed\. test-model: OpenRouter in-band error: .* fallback-model: OpenRouter stream completed with no visible content\. openrouter\/free: /,
     );
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(errorSpy).toHaveBeenCalledWith(
-      '[openrouter] Both primary and fallback models failed:',
+      '[openrouter] No model answered:',
       expect.stringContaining('OpenRouter in-band error'),
     );
     errorSpy.mockRestore();
   });
 
   describe('the limit on the wait for the first text', () => {
-    const LIMIT = DEFAULT_OPENROUTER_FIRST_TEXT_TIMEOUT_MS;
+    const LIMIT = DEFAULT_OPENROUTER_QUICK_FIRST_TEXT_TIMEOUT_MS;
+    const LAST_LIMIT = DEFAULT_OPENROUTER_FIRST_TEXT_TIMEOUT_MS;
     const question = [{ role: 'user' as const, content: 'private words' }];
     const answer = () => new Response(`${delta({ content: 'fallback answer' })}data: [DONE]\n\n`);
 
@@ -473,7 +506,7 @@ describe('streamChatCompletion', () => {
       ['blank data', 'data: \n\n'],
       ['hidden reasoning', delta({ content: '', reasoning: 'hidden thought' })],
       ['white space', delta({ content: '\n' })],
-    ])('gives up on a model that keeps sending only %s, and asks the fallback once', async (_name, line) => {
+    ])('gives up on a model that keeps sending only %s, and asks the next one', async (_name, line) => {
       const primary = makeTricklingReply(4000, line);
       const fetchMock = stubFetch(() => primary.response, answer);
 
@@ -494,7 +527,7 @@ describe('streamChatCompletion', () => {
     it('counts the time before the response as well', async () => {
       const primary = makeTricklingReply(4000, ': OPENROUTER PROCESSING\n\n');
       const slowToRespond = async () => {
-        await new Promise((resolve) => setTimeout(resolve, DEFAULT_OPENROUTER_TIMEOUT_MS - 1000));
+        await new Promise((resolve) => setTimeout(resolve, LIMIT - 1000));
         return primary.response;
       };
       const fetchMock = stubFetch(slowToRespond, answer);
@@ -518,31 +551,35 @@ describe('streamChatCompletion', () => {
       expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
-    it('gives the fallback the same time, then fails', async () => {
-      const replies = [1, 2].map(() => makeTricklingReply(4000, delta({ reasoning: 'hidden thought' })));
+    it('gives the last model longer, within a minute for all three, then fails', async () => {
+      const replies = [1, 2, 3].map(() => makeTricklingReply(4000, delta({ reasoning: 'hidden thought' })));
       const fetchMock = stubFetch(...replies.map(({ response }) => () => response));
 
       let failure: unknown;
       streamChatCompletion(question).catch((error: unknown) => (failure = error));
       await vi.advanceTimersByTimeAsync(2 * LIMIT - 1);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(LAST_LIMIT);
+      expect(getRequestBody(fetchMock, 2)).toMatchObject({ model: 'openrouter/free' });
       expect(failure).toBeUndefined();
       await vi.advanceTimersByTimeAsync(1);
 
-      expect(String(failure)).toMatch(/Primary: .*no readable text within 30000ms\. Fallback: .*within 30000ms\./);
-      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(String(failure)).toMatch(/test-model: .*within 12000ms\. fallback-model: .*within 12000ms\. openrouter\/free: .*within 30000ms\./);
+      expect(2 * LIMIT + LAST_LIMIT).toBeLessThanOrEqual(60_000);
+      expect(fetchMock).toHaveBeenCalledTimes(3);
       for (const { cancel } of replies) expect(cancel).toHaveBeenCalledTimes(1);
     });
 
     it('never cuts off an answer that has started, which only silence can end', async () => {
       const onInterrupted = vi.fn();
-      const gap = DEFAULT_OPENROUTER_STREAM_STALL_TIMEOUT_MS - 1000;
+      const gap = LIMIT - 1000;
       const words = ['one', 'two', 'three', 'four', 'five', 'six'];
       const primary = makeTricklingReply(gap, ...words.map((content) => delta({ content })), null);
       const fetchMock = stubFetch(() => primary.response);
 
       const raw = streamChatCompletion(question, onInterrupted).then(readStream);
       await vi.advanceTimersByTimeAsync(words.length * gap);
-      expect(words.length * gap).toBeGreaterThan(2 * LIMIT);
+      expect(words.length * gap).toBeGreaterThan(2 * LAST_LIMIT);
       expect(onInterrupted).not.toHaveBeenCalled();
       expect(signalOf(fetchMock, 0).aborted).toBe(false);
 
@@ -596,6 +633,86 @@ describe('streamChatCompletion', () => {
       }
 
       expect(raw).toBe(`${lines.join('')}data: [DONE]\n\n`);
+    });
+  });
+
+  describe('remembering a model that failed', () => {
+    const START = Date.UTC(2026, 11, 24);
+    beforeEach(() => {
+      vi.useFakeTimers({ now: START });
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+    });
+
+    /** Asks once. `down` are the models that fail. Returns the models that were asked. */
+    const ask = async (...down: string[]) => {
+      const asked: string[] = [];
+      vi.stubGlobal('fetch', async (_url: string, { body }: RequestInit) => {
+        const { model } = JSON.parse(String(body)) as { model: string };
+        asked.push(model);
+        return down.includes(model)
+          ? Response.json({ error: { message: 'gone' } }, { status: 404 })
+          : new Response(`${delta({ content: 'An answer.' })}data: [DONE]\n\n`);
+      });
+      await streamChatCompletion([{ role: 'user', content: 'Hi' }]).then(readStream, () => {});
+      return asked;
+    };
+    const ROUTER = LAST_RESORT_OPENROUTER_MODEL;
+
+    it('leaves it out for five minutes, then asks it again', async () => {
+      expect(await ask('test-model')).toEqual(['test-model', 'fallback-model']);
+      await vi.advanceTimersByTimeAsync(MODEL_FAILURE_MEMORY_MS - 1);
+      expect(await ask('test-model')).toEqual(['fallback-model']);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await ask()).toEqual(['test-model']);
+      expect(MODEL_FAILURE_MEMORY_MS).toBe(300_000);
+    });
+
+    it('asks all in the usual order when all have failed, and goes back to one that answers', async () => {
+      const all = ['test-model', 'fallback-model', ROUTER];
+      expect(await ask(...all)).toEqual(all);
+      expect(await ask('test-model')).toEqual(['test-model', 'fallback-model']);
+      expect(await ask('test-model')).toEqual(['fallback-model']);
+    });
+
+    it('never leaves the last resort on its own after the first two failed', async () => {
+      const all = ['test-model', 'fallback-model', ROUTER];
+      expect(await ask('test-model', 'fallback-model')).toEqual(all);
+      expect(await ask('test-model')).toEqual(['test-model', 'fallback-model']);
+    });
+
+    it('gives the model that is now the last one the longer time', async () => {
+      envMock.OPENROUTER_FALLBACK_MODEL = ROUTER;
+      expect(await ask('test-model')).toEqual(['test-model', ROUTER]);
+
+      const slow = makeTricklingReply(13_000, ': OPENROUTER PROCESSING\n\n', delta({ content: 'Late' }), 'data: [DONE]\n\n');
+      vi.stubGlobal('fetch', async () => slow.response);
+      const raw = streamChatCompletion([{ role: 'user', content: 'Hi' }]).then(readStream);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(await raw).toContain('Late'); // after 26 seconds
+    });
+
+    it('does not count an answer that broke off, or one that was stopped', async () => {
+      vi.stubGlobal('fetch', async () => new Response(delta({ content: 'Pigeons' })));
+      await readStream(await streamChatCompletion([{ role: 'user', content: 'Hi' }]));
+      expect(await ask()).toEqual(['test-model']);
+
+      const stop = new AbortController();
+      vi.stubGlobal('fetch', async () => new Response(makeHangingStream()));
+      const stopped = streamChatCompletion([{ role: 'user', content: 'Hi' }], undefined, undefined, stop.signal);
+      await vi.advanceTimersByTimeAsync(1000);
+      stop.abort();
+      await expect(stopped).rejects.toThrow('stopped');
+      expect(await ask()).toEqual(['test-model']);
+    });
+
+    it('never asks the same model twice for one question', async () => {
+      envMock.OPENROUTER_MODEL = envMock.OPENROUTER_FALLBACK_MODEL = ROUTER;
+      expect(await ask(ROUTER)).toEqual([ROUTER]);
+      forgetModelFailures();
+      envMock.OPENROUTER_MODEL = DEFAULT_OPENROUTER_FALLBACK_MODEL;
+      envMock.OPENROUTER_FALLBACK_MODEL = '';
+      const both = [DEFAULT_OPENROUTER_FALLBACK_MODEL, ROUTER];
+      expect(await ask(...both)).toEqual(both);
     });
   });
 

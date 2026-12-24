@@ -110,7 +110,7 @@ Where this phase differs from an earlier one, this phase wins.
 - **Session reset behavior** — clearing browser cookies may reset the anonymous chat quota. This is an accepted tradeoff for a no-login public visitor model.
 - **Auth scope** — GitHub OAuth is for the single author only. No OAuth flows for visitors.
 - **Stateless deployment** — hosted on Railway as a persistent Bun HTTP server. In-memory state may survive between requests on one instance, but chat quota correctness must not depend on process memory. State that must survive across deploys (including chat quota counters) lives in Neon PostgreSQL.
-- **Stack is fixed** — SvelteKit + Svelte 5 (runes), TypeScript, Tailwind CSS v4, Bits UI, Neon PostgreSQL + pgvector, Drizzle ORM, OpenRouter (free chat model default with free-router fallback), Auth.js, Vitest.
+- **Stack is fixed** — SvelteKit + Svelte 5 (runes), TypeScript, Tailwind CSS v4, Bits UI, Neon PostgreSQL + pgvector, Drizzle ORM, OpenRouter (free chat models only, with two fallbacks), Auth.js, Vitest.
 - **Production migrations** — any task that introduces a database schema change must include generating the Drizzle migration and applying that migration to the production Neon database in the same task before it can be marked done.
 
 ---

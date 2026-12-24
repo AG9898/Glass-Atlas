@@ -2,33 +2,46 @@ import { env } from '$env/dynamic/private';
 
 export const DEFAULT_OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1';
 export const DEFAULT_OPENROUTER_MODEL = 'nvidia/nemotron-3-ultra-550b-a55b:free';
-export const DEFAULT_OPENROUTER_FALLBACK_MODEL = 'openrouter/free';
+/** Smaller than the default, and usually there with its first word in 1 to 3 seconds. */
+export const DEFAULT_OPENROUTER_FALLBACK_MODEL = 'nvidia/nemotron-3.5-super-vl:free';
+/** Picks any free model that is available, good or not. Always the last to be asked. */
+export const LAST_RESORT_OPENROUTER_MODEL = 'openrouter/free';
 /**
- * Asks a model to answer without thinking first. The default model thinks at its
- * highest effort unless told otherwise, and visitors can't see that: on
- * 2026-12-23 it had written nothing to read after 150 seconds, against 4 to 8
- * seconds without. Only sent to that model. OpenRouter refuses it with a 400 for
- * a model that must think, and the fallback router can pick one of those.
+ * Asks a model to answer without thinking first. These two think unless told
+ * otherwise, and visitors can't see that: on 2026-12-23 the default model had
+ * written nothing to read after 150 seconds, against 4 to 8 seconds without.
+ * Only sent to models that are known to accept it. OpenRouter refuses it with a
+ * 400 for a model that must think, and the free router can pick one of those.
  */
 const WITHOUT_THINKING = { reasoning: { effort: 'none' } } as const;
+const CAN_SKIP_THINKING: readonly string[] = [
+  DEFAULT_OPENROUTER_MODEL,
+  DEFAULT_OPENROUTER_FALLBACK_MODEL,
+];
 export const DEFAULT_OPENROUTER_TIMEOUT_MS = 20_000;
 /**
  * Max gap allowed between successive upstream SSE reads once a chat
  * completion stream is open. Some free-tier providers stall mid-response
  * (observed >60s hangs during the CHAT-07E audit) instead of failing fast, so
- * this bounds how long we wait before treating the stream as stalled and
- * trying the fallback model.
+ * this bounds how long we wait before treating the stream as stalled.
  */
 export const DEFAULT_OPENROUTER_STREAM_STALL_TIMEOUT_MS = 15_000;
 /**
- * How long one model may take from the request to the first text a visitor can
- * read. The stall timeout can't limit this, because keep-alive lines and hidden
- * reasoning restart it. Without thinking, first texts from the default model took
- * 2.7 to 28.9 seconds on 2026-12-23, when the free service was slow, so a shorter
- * limit would throw answers away. The fallback gets the same time: after it there
- * is only an error to show.
+ * How long the last model to be asked may take from the request to the first
+ * text a visitor can read. The stall timeout can't limit this, because keep-alive
+ * lines and hidden reasoning restart it. Without thinking, first texts from the
+ * default model took 2.7 to 28.9 seconds on 2026-12-23, when the free service was
+ * slow. After the last model there is only an error to show, so it gets the most time.
  */
 export const DEFAULT_OPENROUTER_FIRST_TEXT_TIMEOUT_MS = 30_000;
+/**
+ * The same limit for a model that has another one behind it. On that slow evening
+ * about half of the default model's answers had begun by then. With three models at most, the longest wait is 12 + 12 + 30
+ * seconds, so the last resort always has its full time within a minute.
+ */
+export const DEFAULT_OPENROUTER_QUICK_FIRST_TEXT_TIMEOUT_MS = 12_000;
+/** How long a model that failed is left out. */
+export const MODEL_FAILURE_MEMORY_MS = 5 * 60_000;
 /**
  * How long an answer that has started may go without more text. Like the limit
  * above, it is there because keep-alive lines and hidden reasoning restart the
@@ -83,8 +96,9 @@ type SseParsedEvent =
   | { type: 'done' }
   | { type: 'other' };
 
+/** Another model may still answer. A 404 means that nobody offers this one any more, or for now. */
 function isRetryableStatus(status: number): boolean {
-  return status === 408 || status === 429 || status === 502 || status === 503 || status === 504;
+  return status === 404 || status === 408 || status === 429 || status >= 500;
 }
 
 /**
@@ -407,7 +421,7 @@ async function performHttpFetch(
         model,
         messages,
         stream: true,
-        ...(model === DEFAULT_OPENROUTER_MODEL ? WITHOUT_THINKING : {}),
+        ...(CAN_SKIP_THINKING.includes(model) ? WITHOUT_THINKING : {}),
       }),
       signal: controller.signal,
     });
@@ -441,11 +455,11 @@ async function performHttpFetch(
  *  - `ok: true` once `isReadable` accepts the text so far (the returned
  *    stream starts with that text and continues live from there).
  *  - `ok: false` for HTTP-level retryable failures (network error, timeout,
- *    429/502/503/504), an in-band SSE `error` event arriving before any
+ *    404/408/429/5xx), an in-band SSE `error` event arriving before any
  *    readable text, a stream that completes without any, a stall, or no
- *    readable text within DEFAULT_OPENROUTER_FIRST_TEXT_TIMEOUT_MS of the
- *    request, whatever else has arrived — all of these are safe to retry with
- *    a different model, since nothing has been forwarded to the client yet.
+ *    readable text within its time from the request, whatever else has arrived.
+ *    All of these are safe to retry with a different model, since nothing has
+ *    been forwarded to the client yet.
  *
  * Non-retryable HTTP failures (bad request, missing response body) are
  * thrown directly and propagate without a fallback attempt, matching the
@@ -525,6 +539,7 @@ async function attemptModelStream({
  * text, or if `stop` aborts at any time up to the end of the answer.
  */
 async function withFirstTextLimit(
+  limitMs: number,
   attempt: (controller: AbortController) => Promise<ModelAttemptOutcome>,
   stop: AbortSignal | undefined,
 ): Promise<ModelAttemptOutcome> {
@@ -533,15 +548,42 @@ async function withFirstTextLimit(
   const timer = setTimeout(() => {
     controller.abort(
       new RetryableOpenRouterError(
-        `OpenRouter sent no readable text within ${DEFAULT_OPENROUTER_FIRST_TEXT_TIMEOUT_MS}ms.`,
+        `OpenRouter sent no readable text within ${limitMs}ms.`,
       ),
     );
-  }, DEFAULT_OPENROUTER_FIRST_TEXT_TIMEOUT_MS);
+  }, limitMs);
   try {
     return await attempt(controller);
   } finally {
     clearTimeout(timer); // From here the limits in makeLiveStream() and the stall timeout apply.
   }
+}
+
+/** When each model last failed before any readable text. Kept by this server only, until it restarts. */
+const failedAt = new Map<string, number>();
+
+/** For tests, which would otherwise pass their failures on to each other. */
+export function forgetModelFailures(): void {
+  failedAt.clear();
+}
+
+/**
+ * The models for one question, in order and each only once. One that failed in the
+ * last MODEL_FAILURE_MEMORY_MS is left out, which saves the visitor the wait and
+ * the account a request. When the first two have both failed, all are asked as
+ * usual: the last resort is too weak to be left on its own after a passing error.
+ */
+function modelsToAsk(): string[] {
+  const models = [
+    ...new Set([
+      env.OPENROUTER_MODEL || DEFAULT_OPENROUTER_MODEL,
+      env.OPENROUTER_FALLBACK_MODEL || DEFAULT_OPENROUTER_FALLBACK_MODEL,
+      LAST_RESORT_OPENROUTER_MODEL,
+    ]),
+  ];
+  const hasFailed = (model: string) =>
+    Date.now() - (failedAt.get(model) ?? -Infinity) < MODEL_FAILURE_MEMORY_MS;
+  return models.slice(0, 2).every(hasFailed) ? models : models.filter((model) => !hasFailed(model));
 }
 
 /**
@@ -551,19 +593,18 @@ async function withFirstTextLimit(
  * Uses native fetch — not the OpenAI SDK — to keep the bundle minimal and
  * allow the response body to be piped directly to the caller.
  *
- * Retries once with the fallback model when the primary model: fails at the
- * HTTP/network level with a retryable status, times out, returns an in-band
- * SSE error event before any readable text, completes without any, stalls, or
- * has sent none when its time is up. If both models fail, throws an Error
- * carrying both failure details so the caller's existing error handling (never
- * an empty 200 SSE stream) takes over. Either way that takes at most twice
- * DEFAULT_OPENROUTER_FIRST_TEXT_TIMEOUT_MS.
+ * Asks the models from modelsToAsk() in turn. The next one is asked when a model
+ * fails at the HTTP/network level with a retryable status, times out, returns an
+ * in-band SSE error event before any readable text, completes without any,
+ * stalls, or has sent none when its time is up. If all fail, throws an Error
+ * with every reason so the caller's existing error handling (never an empty 200
+ * SSE stream) takes over.
  *
  * `onInterrupted` is called if the answer is cut short after it has started.
  * `isReadable` says whether an answer that begins with `text` has anything to
  * show yet, for a caller that holds some of the model's text back.
  * Aborting `stop` cancels the request to the model, whether or not the answer
- * has started. Before it has, that also rejects, without asking the fallback.
+ * has started. Before it has, that also rejects, without asking another model.
  */
 export async function streamChatCompletion(
   messages: ChatMessage[],
@@ -577,12 +618,12 @@ export async function streamChatCompletion(
   }
 
   const baseUrl = (env.OPENROUTER_BASE_URL || DEFAULT_OPENROUTER_BASE_URL).replace(/\/+$/, '');
-  const primaryModel = env.OPENROUTER_MODEL || DEFAULT_OPENROUTER_MODEL;
-  const fallbackModel = env.OPENROUTER_FALLBACK_MODEL || DEFAULT_OPENROUTER_FALLBACK_MODEL;
+  const models = modelsToAsk();
 
-  const attempt = async (model: string) => {
+  const attempt = async (model: string, isLast: boolean) => {
     if (stop?.aborted) throw new StoppedError();
     const outcome = await withFirstTextLimit(
+      isLast ? DEFAULT_OPENROUTER_FIRST_TEXT_TIMEOUT_MS : DEFAULT_OPENROUTER_QUICK_FIRST_TEXT_TIMEOUT_MS,
       (controller) =>
         attemptModelStream({
           apiKey,
@@ -600,18 +641,21 @@ export async function streamChatCompletion(
     return outcome;
   };
 
-  const primaryOutcome = await attempt(primaryModel);
-  if (primaryOutcome.ok) return primaryOutcome.stream;
-
-  if (fallbackModel === primaryModel) {
-    console.error('[openrouter] Primary model failed with no distinct fallback configured:', primaryOutcome.detail);
-    throw new Error(primaryOutcome.detail);
+  const failures: string[] = [];
+  for (const [i, model] of models.entries()) {
+    const isLast = i === models.length - 1;
+    const outcome = await attempt(model, isLast);
+    if (outcome.ok) {
+      failedAt.delete(model);
+      return outcome.stream;
+    }
+    failedAt.set(model, Date.now());
+    failures.push(`${model}: ${outcome.detail}`);
+    // Logged because a model that is gone for good otherwise shows only in slower, weaker answers.
+    if (!isLast) console.warn(`[openrouter] Asking the next model, because ${model} failed:`, outcome.detail);
   }
 
-  const fallbackOutcome = await attempt(fallbackModel);
-  if (fallbackOutcome.ok) return fallbackOutcome.stream;
-
-  const message = `OpenRouter chat request failed after fallback. Primary: ${primaryOutcome.detail} Fallback: ${fallbackOutcome.detail}`;
-  console.error('[openrouter] Both primary and fallback models failed:', message);
+  const message = `OpenRouter chat request failed. ${failures.join(' ')}`;
+  console.error('[openrouter] No model answered:', message);
   throw new Error(message);
 }

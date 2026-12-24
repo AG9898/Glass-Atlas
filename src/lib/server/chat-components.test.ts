@@ -497,6 +497,13 @@ describe('readBlock', () => {
     expect(reasons()).toEqual([reason]);
   });
 
+  it('reads a block without its last bracket, and still checks what it says', () => {
+    const read = (content: string) => readBlock(`<<<atlas\n${content}\natlas>>>`, EVIDENCE);
+    expect(read('{"used":["loop"],"component":null')).toEqual({ used: ['loop'], component: null });
+    expect(read('{"used":["loop"],"component":{"use":"passage","passage":"P99"}').component).toBeNull();
+    expect(read('{"used":["loop"')).toEqual({ used: null, component: null });
+  });
+
   it.each<[string, unknown]>([
     ['missing', undefined],
     ['empty', []],

@@ -560,7 +560,7 @@ The code that cuts notes up for search reads `# Something` inside a code block a
 This replaces the 2026-05-01 rule that the confidence gate must skip the model. The model gets the published notes' metadata and may only point to notes, so never add a body, a retrieved passage or an earlier answer to that prompt. The adapter counts white space as an answer that has started, so any path with a fixed reply has to wait for the first word before sending anything.
 
 ### 2026-12-22 — The free model allowance is 50 requests a day, shared by the live site and every audit
-OpenRouter answers `429 free-models-per-day` once the account's 50 free requests are used, and the fallback model shares the same allowance, so the live chat stops answering too. A full `npm run chat:audit` takes at least 28 of them. Run it late in the allowance's day, and use `--only` and `--max-model-requests` for repeats.
+OpenRouter answers `429 free-models-per-day` once the account's 50 free requests are used, and all the chat's models share the same allowance, so the live chat stops answering too. A full `npm run chat:audit` takes at least 28 of them. Run it late in the allowance's day, and use `--only` and `--max-model-requests` for repeats.
 
 ### 2026-12-23 — A silence limit doesn't limit the wait for an answer
 OpenRouter sends keep-alive lines and hidden reasoning while a model is stuck, and each one restarts a timer that waits for silence. Any wait on a model needs a second limit, counted from the request, that only readable text can end. The chat's limits are in `docs/ARCHITECTURE.md` under "The stream"; the embedding request before a search still has none.
@@ -587,7 +587,7 @@ With `<script lang="ts" generics="T">`, `npm run check` passes but `npm run lint
 Playwright's `fullPage: true` starts the slide of home's used notes again, so the picture catches them clipped, as if they had never moved. An ordinary resize doesn't. For such a picture, set the viewport to the page's full height and take a normal screenshot, or emulate reduced motion, and check `getComputedStyle().clipPath` before believing it.
 
 ### 2026-12-23 — The default chat model thinks at its highest effort unless told not to
-That is invisible to visitors except as a wait of minutes on a slow day, so `openrouter.ts` turns it off for that model only. Without it the model mostly follows what it read last: put a rule that live answers break in `ANSWER_REMINDER`, which ends the message, not only in the system prompt. When changing the default model, read `reasoning` in OpenRouter's public model list first.
+That is invisible to visitors except as a wait of minutes on a slow day, so `openrouter.ts` turns it off for the models in `CAN_SKIP_THINKING`. Without it the model mostly follows what it read last: put a rule that live answers break in `ANSWER_REMINDER`, which ends the message, not only in the system prompt. When changing the default model, read `reasoning` in OpenRouter's public model list first.
 
 ### 2026-12-23 — A component's own class names can collide with Tailwind's
 Svelte scopes a class, but Tailwind still sees the word in the file and creates its utility, which then applies too. `.hidden` became `display: none`, so text meant for screen readers was read to nobody, `.start` moved an element 4px, and `.table` stopped a wide table from scrolling in its own box; the last two made the page scroll sideways. Don't name a scoped class after a Tailwind utility; use `.sr` for screen reader text.
@@ -600,3 +600,6 @@ Home's used notes were a transition, and in about a third of fast loads they jum
 
 ### 2026-12-23 — Skills use app code that nothing in `src/` calls
 `getOutlinks()` looks unused, but the `/write-post` skill loads it by path while it runs, so neither the type check nor a search of `src/` finds it. Search `scripts/`, `.claude/skills/` and `.codex/skills/` before removing anything exported from `src/lib/`. `src/tests/skill-imports.test.ts` now checks the skills' imports.
+
+### 2026-12-24 — A free chat model can vanish without notice, so look at the log before the prompt
+Nemotron 3 Ultra answered every request with `404` while OpenRouter still listed it. `openrouter.ts` then moves on to the next model and leaves the failed one out for five minutes, so weaker answers may simply come from another model: look for `Asking the next model` in the server log. That memory is shared by every test in a file, so call `forgetModelFailures()` before a test that uses the real adapter.

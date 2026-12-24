@@ -205,6 +205,7 @@ async function answerWith(...replies: (() => Response)[]) {
   const real = await vi.importActual<typeof import('$lib/server/ai/openrouter')>(
     '$lib/server/ai/openrouter',
   );
+  real.forgetModelFailures();
   const fetchMock = vi.fn();
   for (const reply of replies) fetchMock.mockImplementationOnce(async () => reply());
   vi.stubGlobal('fetch', fetchMock);
@@ -923,7 +924,7 @@ describe('POST /api/chat when no note covers the question', () => {
   });
 
   it.each([
-    ['both models refuse', () => new Response('', { status: 429 })],
+    ['every model refuses', () => new Response('', { status: 429 })],
     ['the key is refused', () => new Response('', { status: 401 })],
     ['the stream holds only an error', sse(FAILURE, '[DONE]')],
     ['the reply is empty', sse('[DONE]')],
@@ -933,7 +934,7 @@ describe('POST /api/chat when no note covers the question', () => {
     ['the connection closes before the first word', sse(text('\n'))],
     ['only half a link arrives', sse(text('[[hom'), FAILURE)],
   ])('gives the fixed reply, whole and alone, when %s', async (_name, response) => {
-    await answerWith(response, response);
+    await answerWith(response, response, response);
 
     expect(await ask()).toEqual([FIXED]);
     expect(mockSaveChatExchange.mock.calls.map(([saved]) => saved.answer)).toEqual([FIXED]);
@@ -1080,7 +1081,7 @@ describe('POST /api/chat saving', () => {
         { error: { code: 429, message: 'Rate limited', metadata: { flagged_input: QUESTION } } },
         { status: 429 },
       );
-    await answerWith(refusal, refusal);
+    await answerWith(refusal, refusal, refusal);
 
     expect(readEvents(await ask())).toEqual([UNAVAILABLE]);
     expect(JSON.stringify(errors.mock.calls)).toContain('Rate limited');
@@ -1091,7 +1092,7 @@ describe('POST /api/chat saving', () => {
     ['sends an error inside a 200 stream', [JSON.stringify({ error: { message: 'overloaded' } }), '[DONE]']],
     ['comes back empty', ['[DONE]']],
   ])('saves nothing when the answer %s', async (_name, events) => {
-    await answerWith(sse(...events), sse(...events));
+    await answerWith(sse(...events), sse(...events), sse(...events));
 
     expect(readEvents(await ask())).toEqual([UNAVAILABLE]);
     expect(mockSaveChatExchange).not.toHaveBeenCalled();
@@ -1477,7 +1478,7 @@ describe('POST /api/chat in a conversation', () => {
     }
   });
 
-  it('makes one model request per message, covered or not, and one more only if the first model fails', async () => {
+  it('makes one model request per message, covered or not, and another only for each model that fails', async () => {
     await useRealRetrieval();
     const real = await vi.importActual<typeof import('$lib/server/ai/openrouter')>('$lib/server/ai/openrouter');
     mockStreamChatCompletion.mockImplementation(real.streamChatCompletion);
@@ -1487,6 +1488,7 @@ describe('POST /api/chat in a conversation', () => {
     const answer = () =>
       new Response('data: {"choices":[{"delta":{"content":"Home."}}]}\n\ndata: [DONE]\n\n');
     const requests = async (message: string, ...replies: (() => Response)[]) => {
+      real.forgetModelFailures();
       const fetchMock = vi.fn();
       for (const reply of replies) fetchMock.mockImplementationOnce(async () => reply());
       vi.stubGlobal('fetch', fetchMock);
@@ -1503,13 +1505,13 @@ describe('POST /api/chat in a conversation', () => {
     expect(await requests('What is the best pasta recipe?', answer)).toBe(1);
     const failure = () => new Response('', { status: 429 });
     expect(await requests('What is the best pasta recipe?', failure, answer)).toBe(2);
-    expect(await requests('What is the best pasta recipe?', failure, failure)).toBe(2);
+    expect(await requests('What is the best pasta recipe?', failure, failure, failure)).toBe(3);
   });
 });
 
 describe('POST /api/chat when the models send nothing to read', () => {
   const QUESTION = 'What about pigeons?';
-  const LIMIT_MS = 60_000;
+  const LIMIT_MS = 54_000; // 12 seconds for each of the first two models, and 30 for the last
 
   let errors: ReturnType<typeof vi.spyOn>;
   beforeEach(() => {
@@ -1543,10 +1545,10 @@ describe('POST /api/chat when the models send nothing to read', () => {
     ['a covered question, with only a block', text('<<<atlas\n{"used":'), () => {}, 'The model did not answer'],
     ['a question no note covers', '', () => mockHasSufficientCoverage.mockReturnValue(false), 'The closest I can see is'],
     ['a catalog question', '', () => mockDetectCatalogIntent.mockReturnValue('recent'), 'My most recent note'],
-  ])('ends the wait for %s after a minute', async (_name, first, arrange, reply) => {
+  ])('ends the wait for %s within a minute', async (_name, first, arrange, reply) => {
     arrange();
     const response = keepAlive(first && `data: ${first}\n\n`);
-    const fetchMock = await answerWith(response, response);
+    const fetchMock = await answerWith(response, response, response);
     let body: string | undefined;
     const asked = callPost(makeEvent({ message: QUESTION }))
       .then((res) => res.text())
@@ -1559,7 +1561,7 @@ describe('POST /api/chat when the models send nothing to read', () => {
     await asked;
 
     expect(body).toContain(reply);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 });
 

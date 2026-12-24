@@ -385,13 +385,21 @@ function parseBlock(block: string): Record<string, unknown> {
   if (new RegExp(OPEN, 'i').test(content)) reject('more than one block');
   if (content.slice(-CLOSE.length).toLowerCase() !== CLOSE) reject('not closed, or text after it');
 
-  let value: unknown;
-  try {
-    value = JSON.parse(content.slice(0, -CLOSE.length));
-  } catch {
-    reject('not JSON'); // the parser's own message quotes the text
-  }
+  // Small models tend to leave out the last bracket. The rest is checked as usual.
+  const json = content.slice(0, -CLOSE.length);
+  let value = parseJson(json);
+  if (value === undefined) value = parseJson(`${json}}`);
+  if (value === undefined) reject('not JSON');
   return readFields(value, ['used', 'component']);
+}
+
+/** Undefined when it isn't JSON. The parser's own message isn't passed on, because it quotes the text. */
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
 }
 
 function buildComponent(value: unknown, evidence: LabelledEvidence): AnswerComponent {

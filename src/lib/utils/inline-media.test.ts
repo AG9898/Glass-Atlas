@@ -29,6 +29,11 @@ describe('parseInlineMediaEmbed', () => {
     });
   });
 
+  it('reads wrap, and falls back to center for an align it does not know', () => {
+    expect(parseInlineMediaEmbed('{{media src="/a.png" align="wrap"}}')?.align).toBe('wrap');
+    expect(parseInlineMediaEmbed('{{media src="/a.png" align="float"}}')?.align).toBe('center');
+  });
+
   it('returns null for malformed attributes', () => {
     const result = parseInlineMediaEmbed(
       '{{media src="/api/admin/media/access-url?key=bad.png" type=image align="left"}}',

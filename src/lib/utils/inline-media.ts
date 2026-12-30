@@ -1,5 +1,6 @@
 type InlineMediaKind = 'image' | 'video';
-type InlineMediaAlign = 'left' | 'center' | 'wide';
+/** `wrap` is a small picture with the text after it running alongside. */
+type InlineMediaAlign = 'left' | 'center' | 'wide' | 'wrap';
 
 export type InlineMediaEmbed = {
   src: string;
@@ -38,7 +39,7 @@ type AttrMap = Map<string, string>;
 const INLINE_MEDIA_RE = /^\s*\{\{media\s+(.+?)\s*\}\}\s*$/;
 const ATTR_RE = /([a-zA-Z][a-zA-Z0-9_-]*)="([^"]*)"/g;
 
-const ALIGN_VALUES = new Set<InlineMediaAlign>(['left', 'center', 'wide']);
+const ALIGN_VALUES = new Set<InlineMediaAlign>(['left', 'center', 'wide', 'wrap']);
 const KIND_VALUES = new Set<InlineMediaKind>(['image', 'video']);
 
 function inferKindFromSrc(src: string): InlineMediaKind {

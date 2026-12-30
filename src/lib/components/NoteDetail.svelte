@@ -667,6 +667,17 @@
     width: 70%;
   }
 
+  /* A small picture that the text after it runs beside, until the next block that needs the full width */
+  .body :global(.inline-media--wrap) {
+    float: left;
+    width: 120px;
+    margin: 6px 24px 8px 0;
+  }
+
+  .body :global(:is(h1, h2, h3, h4, h5, h6, blockquote, pre, hr, .table-scroll, .inline-media, .mermaid-diagram)) {
+    clear: both;
+  }
+
   .body :global(.inline-media__asset) {
     width: 100%;
   }
@@ -937,6 +948,11 @@
 
     .body :global(.inline-media--left) {
       width: 100%;
+    }
+
+    .body :global(.inline-media--wrap) {
+      width: 96px;
+      margin-right: 18px;
     }
 
     .after {

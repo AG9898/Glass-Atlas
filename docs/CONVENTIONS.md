@@ -305,9 +305,10 @@ function wikiLinkCompletions(notes: { slug: string; title: string }[]): Completi
 
 **Inline media token syntax (`{{media ...}}`)** — markdown bodies may include one token per line to embed uploaded assets inline:
 
-- Base format: `{{media src="/api/admin/media/access-url?key=..." type="image|video" align="left|center|wide" caption="Optional caption" alt="Optional alt"}}`
+- Base format: `{{media src="/api/admin/media/access-url?key=..." type="image|video" align="left|center|wide|wrap" caption="Optional caption" alt="Optional alt"}}`
 - `src` is required. `type` defaults from extension (`.mp4` => `video`, otherwise `image`).
 - `align` defaults to `center`; `wide` is preferred for MP4 demos in long-form notes.
+- `wrap` is for a small picture, such as an icon. It is 120px wide (96px on phones), and the text after it runs beside it until the next heading, quote, table, code block or picture. Put the token right before the paragraph.
 - Use this token for inline media placement in note bodies; do not rely on raw HTML `<img>`/`<video>` blocks in author-written markdown.
 - `/admin/notes/new` may use temporary `blob:` sources in these tokens before create-submit; preview must render these staged tokens as normal media.
 - Keep token parsing tolerant of markdown AST linkification (`remark-gfm` can autolink `http://` segments inside `blob:` URLs). Do not assume token paragraphs are always a single plain text node.

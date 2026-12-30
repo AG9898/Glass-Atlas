@@ -438,6 +438,20 @@
     margin-right: auto;
   }
 
+  .markdown-editor__preview :global(.inline-media--wrap) {
+    float: left;
+    width: 7.5rem;
+    margin: 0.375rem 1.5rem 0.5rem 0;
+  }
+
+  .markdown-editor__preview :global(.inline-media--wrap .inline-media__asset) {
+    border: 0;
+  }
+
+  .markdown-editor__preview :global(:is(h1, h2, h3, h4, h5, h6, blockquote, pre, hr, table, .inline-media)) {
+    clear: both;
+  }
+
   .markdown-editor__preview :global(.inline-media--center) {
     width: min(100%, 36rem);
     margin-left: auto;

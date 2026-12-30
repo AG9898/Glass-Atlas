@@ -404,7 +404,7 @@
             </label>
             <p class="hint">
               What it adds to the text, which you can edit:
-              <code>{'{{media src="..." type="image|video" align="left|center|wide" caption="..." alt="..."}}'}</code>
+              <code>{'{{media src="..." type="image|video" align="left|center|wide|wrap" caption="..." alt="..."}}'}</code>
             </p>
             {#if inlineUploadStatus !== 'idle'}
               <p class:success={inlineUploadStatus === 'success'} class:error={inlineUploadStatus === 'error'} class="hint upload-status">

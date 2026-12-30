@@ -14,6 +14,9 @@ declare global {
     }
     interface Error {}
   }
+
+  /** Left by the script in app.html, and read by `$lib/components/chat/arrival.ts`. */
+  var arrival: { code: string | null; question: string | null } | undefined;
 }
 
 export {};

@@ -1,7 +1,7 @@
 {
   "$schema": "./workboard.schema.json",
   "schema_version": "1.0.0",
-  "last_updated": "2026-12-24",
+  "last_updated": "2026-12-30",
   "tasks": [
     {
       "id": "SCAFFOLD-01",
@@ -3890,6 +3890,58 @@
         "src/lib/server/guide.ts",
         "src/routes/api/guide/+server.ts",
         "src/lib/server/chat-portfolio.ts"
+      ],
+      "commands": [
+        "npm run test:run",
+        "npm run lint",
+        "npm run check",
+        "npm run build"
+      ]
+    },
+    {
+      "id": "CHAT-13A",
+      "title": "Bring a conversation from the portfolio back to Glass Atlas",
+      "description": "A conversation goes from Glass Atlas to the portfolio by a one-time code, but not back. Build the way back: the portfolio's guide gets a code for its conversation, and this site exchanges it for its own chat session. The approved behaviour and its limits are part A of _work/guide/carry-back.md. In the portfolio's Glass Atlas window, a question opens the full chat in a new tab. Released before the portfolio's part (its task V3_007).",
+      "status": "done",
+      "priority": "high",
+      "group_id": "CHAT",
+      "depends_on": [
+        "CHAT-12C"
+      ],
+      "blocked_by": [],
+      "acceptance_criteria": [
+        "A code works once and for five minutes, only its hash is stored, and one made on one site gets a 404 at the other site's exchange. Only the portfolio's origin with a guide token can make one, and only this site's own pages can use one.",
+        "A visitor with a conversation gets only the messages it lacks, in the order and with the time they were sent. Two presses, two simultaneous requests and going back and forth never repeat or lose one.",
+        "A visitor without a chat cookie gets one, with the usual attributes, and a conversation.",
+        "A session made from another one uses the same 50 messages, through any chain of handoffs. No limit, number or window changes, and a session without a handoff counts as before.",
+        "Starting over in the guide cancels a code that wasn't used yet.",
+        "The code is out of the address before any other script runs, and no text, token or code is logged.",
+        "Answers from the guide read well on this site, with their links, and a follow-up to one is answered from the portfolio.",
+        "In a frame no conversation is shown. A question there opens /ask in a new tab with the question, and with the conversation if the portfolio gives a code. The box says so.",
+        "A link alone only fills in the question box. The question is sent by itself only when it came from a press in this site's own frame.",
+        "The way to the portfolio works as before, and an older portfolio keeps working.",
+        "The live database needs no change."
+      ],
+      "docs": [
+        "docs/GUIDE_API.md",
+        "docs/ARCHITECTURE.md",
+        "docs/CONVENTIONS.md",
+        "docs/TESTING.md",
+        "docs/styleguide.md",
+        "docs/DECISIONS.md"
+      ],
+      "files": [
+        "src/lib/server/db/chat-messages.ts",
+        "src/lib/server/db/schema.ts",
+        "src/lib/server/chat-session.ts",
+        "src/lib/server/guide-session.ts",
+        "src/routes/api/guide/return/+server.ts",
+        "src/routes/api/chat/return/+server.ts",
+        "src/routes/api/chat/+server.ts",
+        "src/lib/components/chat/conversation.svelte.ts",
+        "src/lib/components/chat/FullChat.svelte",
+        "src/lib/components/chat/ChatPane.svelte",
+        "src/app.html"
       ],
       "commands": [
         "npm run test:run",

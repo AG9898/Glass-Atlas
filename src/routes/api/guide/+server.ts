@@ -1,7 +1,7 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
 import { checkAnswerLinks, makeFixedStream, putBefore, startReply } from '$lib/server/answer-stream';
 import { recentExchanges, type Exchange } from '$lib/server/chat-follow-up';
-import { generateSessionToken } from '$lib/server/chat-session';
+import { consumeMessage, generateSessionToken } from '$lib/server/chat-session';
 import { createLinkCheck } from '$lib/server/chat-steer';
 import {
   deleteChatMessages,
@@ -30,7 +30,6 @@ import {
 import { hideGuideBlocks, parseBlock, readGuideAnswer } from '$lib/server/guide-block';
 import {
   answerPreflight,
-  consumeGuideMessage,
   forGuide,
   hashGuideToken,
   readGuideSessionHash,
@@ -104,7 +103,7 @@ export const POST: RequestHandler = forGuide(async ({ request, platform }) => {
   const newToken = known ? null : generateSessionToken();
   const sessionHash = known ?? (await hashGuideToken(newToken as string));
   try {
-    const { allowed, limit, resetAt } = await consumeGuideMessage(sessionHash);
+    const { allowed, limit, resetAt } = await consumeMessage(sessionHash);
     if (!allowed) return json({ error: 'Rate limit exceeded', limit, resetAt }, { status: 429 });
   } catch (err: unknown) {
     console.error('[guide] Failed to count a message:', describeError(err));
@@ -115,10 +114,10 @@ export const POST: RequestHandler = forGuide(async ({ request, platform }) => {
   const save = (answer: string, extras: GuideExtras | null) =>
     saveChatExchange({ sessionHash, question: message, answer, extras, noteSlug: null, askedAt });
   const session = newToken ? [{ session: newToken }] : [];
-  /** What follows the text, and what is saved with it. */
+  /** What follows the text, and what is saved with it, which also marks the answer as the guide's. */
   const finishWith = (extras: GuideExtras) => ({
     event: extras.links.length > 0 ? { links: extras.links } : null,
-    saved: extras.action || extras.links.length > 0 ? extras : null,
+    saved: extras,
   });
 
   // --- Small talk and plain commands: no model ---

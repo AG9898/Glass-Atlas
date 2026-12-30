@@ -1,6 +1,7 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
   import { page } from '$app/stores';
+  import { askInNewTab, isFramed } from '$lib/components/chat/arrival';
   import { conversation } from '$lib/components/chat/conversation.svelte';
   import QuestionBox from '$lib/components/chat/QuestionBox.svelte';
   import StorageNotice from '$lib/components/chat/StorageNotice.svelte';
@@ -16,6 +17,10 @@
 
   /** The answer arrives on the chat's own page. It is on its way before that page is. */
   function ask(question: string) {
+    if (isFramed) {
+      if (!askInNewTab(question)) conversation.draft = question;
+      return;
+    }
     void conversation.ask(question);
     void goto('/ask');
   }

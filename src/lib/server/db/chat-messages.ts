@@ -1,4 +1,5 @@
-import { and, asc, eq, gt, isNotNull, lte, min, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, isNotNull, lte, min, notExists, sql } from 'drizzle-orm';
+import { alias, type WithSubqueryWithSelection } from 'drizzle-orm/pg-core';
 import { describeError } from './describe-error';
 import { db } from './index';
 import { chatHandoffs, chatMessages, type ChatMessageRow } from './schema';
@@ -102,9 +103,10 @@ function hasStartedOver(sessionHash: string, askedAt: Date): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// Handing a conversation over to the guide on adenguo.com
+// Handing a conversation over, to the guide on adenguo.com or back
 // ---------------------------------------------------------------------------
-// The guide has a session of its own, so everything above works for it too.
+// The guide has sessions of its own, so everything above works for it too. The routes hash the codes of
+// the two directions differently, so neither site can use a code that is meant for the other.
 
 const CODE_LIFETIME_MS = 5 * 60 * 1000;
 
@@ -115,20 +117,86 @@ export async function saveHandoffCode(sessionHash: string, codeHash: string): Pr
 }
 
 /**
- * Uses a code: copies the visitor's messages to the new guide session and returns them, oldest first.
- * Null when the code is unknown, used or expired. It is one statement, so two requests can't both use
- * a code, and a code whose copy failed still works.
+ * Uses a code for a new session: copies the messages to it, and gives it the message limit of the
+ * session they come from. Returns them oldest first, or null when the code is unknown, used or expired.
  */
-export async function exchangeHandoffCode(
+export function exchangeHandoffCode(
   codeHash: string,
-  guideSessionHash: string,
-): Promise<Pick<SavedChatMessage, 'role' | 'content' | 'createdAt'>[] | null> {
+  newSessionHash: string,
+): Promise<HandedOverMessage[] | null> {
+  const code = alias(chatHandoffs, 'code');
+  const origin = alias(chatHandoffs, 'origin');
   const used = db.$with('used').as(
     db
       .update(chatHandoffs)
-      .set({ codeHash: null, guideSessionHash })
-      .where(and(eq(chatHandoffs.codeHash, codeHash), gt(chatHandoffs.createdAt, codeCutoff())))
-      .returning({ sessionHash: chatHandoffs.sessionHash }),
+      .set({
+        codeHash: null,
+        newSessionHash,
+        // A session that was made from another one passes that one's limit on, however long the chain.
+        sessionHash: sql`coalesce(${origin.sessionHash}, ${code.sessionHash})`,
+      })
+      // Joined with itself, because the update returns only what the row is afterwards.
+      .from(code)
+      .leftJoin(origin, eq(origin.newSessionHash, code.sessionHash))
+      .where(and(eq(chatHandoffs.id, code.id), isUsable(codeHash)))
+      .returning({ sessionHash: code.sessionHash }),
+  );
+  return copyMessages(used, newSessionHash);
+}
+
+/** The last exchange into each conversation. */
+const merging = new Map<string, Promise<unknown>>();
+
+/**
+ * Uses a code for somebody who has a session already: adds the messages it lacks. It keeps its own
+ * message limit. Returns those messages, or null as above.
+ */
+export async function mergeHandoffCode(
+  codeHash: string,
+  sessionHash: string,
+): Promise<HandedOverMessage[] | null> {
+  // One at a time for each conversation: two codes at once would both find the same message missing.
+  const previous = merging.get(sessionHash);
+  const merged = (async () => {
+    await previous?.catch(() => {});
+    const used = db
+      .$with('used')
+      .as(db.delete(chatHandoffs).where(isUsable(codeHash)).returning({ sessionHash: chatHandoffs.sessionHash }));
+    return copyMessages(used, sessionHash);
+  })();
+  merging.set(sessionHash, merged);
+  try {
+    return await merged;
+  } finally {
+    if (merging.get(sessionHash) === merged) merging.delete(sessionHash);
+  }
+}
+
+type HandedOverMessage = Omit<SavedChatMessage, 'noteSlug'>;
+type UsedCode = WithSubqueryWithSelection<{ sessionHash: typeof chatHandoffs.sessionHash }, 'used'>;
+
+const isUsable = (codeHash: string) =>
+  and(eq(chatHandoffs.codeHash, codeHash), gt(chatHandoffs.createdAt, codeCutoff()));
+
+/**
+ * Copies the messages that `sessionHash` lacks from the session of the code. Using the code and copying
+ * are one statement, so two requests can't both use a code, and a code whose copy failed still works.
+ */
+async function copyMessages(used: UsedCode, sessionHash: string): Promise<HandedOverMessage[] | null> {
+  const own = alias(chatMessages, 'own');
+  const isMissing = notExists(
+    db
+      .select({ id: own.id })
+      .from(own)
+      .where(
+        and(
+          eq(own.sessionHash, sessionHash),
+          // A copy keeps its time to the millisecond, and one question is sent with its answer.
+          eq(own.createdAt, chatMessages.createdAt),
+          eq(own.role, chatMessages.role),
+          eq(own.content, chatMessages.content),
+        ),
+      ),
   );
   const copied = db.$with('copied').as(
     db
@@ -138,7 +206,7 @@ export async function exchangeHandoffCode(
           .select({
             // Drizzle has no other way to leave the ID to the database here.
             id: sql<number>`nextval(pg_get_serial_sequence('glass_atlas.chat_messages', 'id'))`.as('id'),
-            sessionHash: sql<string>`${guideSessionHash}`.as('session_hash'),
+            sessionHash: sql<string>`${sessionHash}`.as('session_hash'),
             role: chatMessages.role,
             content: chatMessages.content,
             noteSlug: chatMessages.noteSlug,
@@ -147,7 +215,7 @@ export async function exchangeHandoffCode(
           })
           .from(chatMessages)
           .innerJoin(used, eq(chatMessages.sessionHash, used.sessionHash))
-          .where(gt(chatMessages.createdAt, expiryCutoff()))
+          .where(and(gt(chatMessages.createdAt, expiryCutoff()), isMissing))
           // The new IDs follow this order, which keeps each question before its answer.
           .orderBy(asc(chatMessages.createdAt), asc(chatMessages.id)),
       )
@@ -155,31 +223,39 @@ export async function exchangeHandoffCode(
         id: chatMessages.id,
         role: chatMessages.role,
         content: chatMessages.content,
+        extras: chatMessages.extras,
         createdAt: chatMessages.createdAt,
       }),
   );
   const rows = await db
     .with(used, copied)
-    .select({ message: { role: copied.role, content: copied.content, createdAt: copied.createdAt } })
+    .select({
+      message: {
+        role: copied.role,
+        content: copied.content,
+        extras: copied.extras,
+        createdAt: copied.createdAt,
+      },
+    })
     .from(used)
     .leftJoin(copied, sql`true`)
     .orderBy(asc(copied.createdAt), asc(copied.id));
 
   if (rows.length === 0) return null;
-  // When the messages have expired since the code was made, there is one row without a message.
+  // When there was nothing to copy, there is one row without a message.
   const messages = rows.flatMap(({ message }) => message ?? []);
   // Covers messages another instance saved, as in listChatMessages().
   if (messages.length > 0) setTimer(messages[0].createdAt.getTime() + LIFETIME_MS);
   return messages;
 }
 
-/** The session whose message limit a guide session uses: the visitor's who handed over, or its own. */
-export async function findLimitSessionHash(guideSessionHash: string): Promise<string> {
+/** The session whose message limit a session uses: the one it was first made from, or its own. */
+export async function findLimitSessionHash(sessionHash: string): Promise<string> {
   const [handoff] = await db
     .select({ sessionHash: chatHandoffs.sessionHash })
     .from(chatHandoffs)
-    .where(eq(chatHandoffs.guideSessionHash, guideSessionHash));
-  return handoff?.sessionHash ?? guideSessionHash;
+    .where(eq(chatHandoffs.newSessionHash, sessionHash));
+  return handoff?.sessionHash ?? sessionHash;
 }
 
 function codeCutoff(): Date {

@@ -2,7 +2,7 @@
 
 The contract between Glass Atlas and the assistant on [adenguo.com](https://adenguo.com) (the "guide"). Glass Atlas answers; the portfolio shows the answer and acts on it. Why it is split this way: [DECISIONS.md](DECISIONS.md) RESOLVED-37. What the portfolio does with an action is in that repository's `docs/ARCHITECTURE.md`, "The Guide".
 
-Status: live on both sites since 24 December 2026. A change to a shape here must reach both repositories.
+Status: live on both sites since 24 December 2026, apart from [the way back](#the-way-back), which is built and waits for release: Glass Atlas first, then the portfolio. Each works with the other's older version. A change to a shape here must reach both repositories.
 
 ---
 
@@ -23,6 +23,8 @@ Status: live on both sites since 24 December 2026. A change to a shape here must
 | `DELETE /api/guide` | Starts over and returns 204. The message count stays. After an exchange, the portfolio may also send it with the token the tab had before, to remove that conversation. |
 | `POST /api/guide/handoff` | Body `{ code }`. Returns `{ token, messages }` once, with messages as in `GET`: `at` is ISO 8601 and is the original time. An unknown, used or expired code gets the same 404. The new token replaces any the tab had. |
 | `POST /api/chat/handoff` | Glass Atlas only, with the chat cookie. Returns `{ code }` for the visitor's conversation, 409 when there is none to hand over, and 403 to a request from another site. |
+| `POST /api/guide/return` | The way back. No body, with the token. Returns `{ code }` for the guide's conversation, or 409 when there is none to hand over. |
+| `POST /api/chat/return` | Glass Atlas only. Body `{ code }`. Adds the conversation to the visitor's own, or gives them one and the chat cookie, and returns 204. The same 404 for an unknown, used or expired code, and 403 to a request from another site. |
 
 ## The link that brings a conversation
 
@@ -31,6 +33,22 @@ An answer on Glass Atlas can end with a link to a page of the portfolio. Its add
 - An ordinary press asks for a code first and goes to `https://adenguo.com/bfr#handoff=<code>`. Browsers never send the part after `#`, so the code stays out of the portfolio's request log. The portfolio takes the code out of the address before anything else runs.
 - Without a code within two seconds, the visitor goes to the plain address. A new tab or window always gets the plain address, and so does a browser without scripts.
 - Inside the portfolio's Glass Atlas window the link opens a new window, because the portfolio can't be framed. The chat's cookie doesn't reach that frame, so there is no conversation to bring along.
+
+## The way back
+
+A link to `https://glassatlas.dev` in the guide opens a new tab with the conversation: a link to the front page goes to `/ask`, a link to a note to that note.
+
+- The portfolio opens the empty tab during the press, or the browser would block it, and cuts it off from its own tab (`opener = null`). It asks for a code, waits two seconds at most, and then sends the tab to `https://glassatlas.dev/ask#handoff=<code>`. Without a code the tab gets the plain address. A phone, a press with a modifier key and a browser without scripts always do.
+- Glass Atlas takes the code out of the address before anything else runs, on every page, and exchanges it.
+- Somebody with a conversation on Glass Atlas gets only the messages it lacks, each at its original time. Going back and forth or pressing twice repeats nothing.
+- Only what Glass Atlas has saved comes along. The answers the portfolio has written itself exist only in its tab, and a browser's word for what was said is never taken.
+- A code for one direction doesn't work for the other.
+
+**The portfolio's Glass Atlas window** is for reading. The chat in that frame says that a question opens in a new tab, and opens `/ask` there with the question.
+
+- The frame asks the page around it for a code: `{ type: "handoff-code-wanted", id }`, sent to exactly `https://adenguo.com`. The answer is `{ type: "handoff-code", id, code }` with the same `id`, sent to exactly `https://glassatlas.dev`, where `code` is null without a conversation. Each side checks the other's origin and that the message comes from that very window. Never `*`.
+- After two seconds without an answer, or in a frame anywhere else, the question goes without the conversation.
+- The address is then `/ask#handoff=<code>&question=<words>`. A question in an address only fills the box, because anybody can make such a link. It is sent only if the tab's session storage has the same words, which only a page of Glass Atlas can put there.
 
 ## The answer's stream
 
@@ -98,7 +116,7 @@ Links are offered as buttons and never open by themselves. They come from the co
 
 ## Limits and privacy
 
-- 50 messages a day. A conversation that was handed over keeps counting against the visitor's Glass Atlas limit. Suggested questions and tours are answered from the content file by the portfolio and cost nothing.
+- 50 messages a day. A session made by a handoff, in either direction, counts against the limit of the session it came from, and so does every further one: going on at the other site never brings new messages. Somebody who already has a conversation on Glass Atlas when they come back keeps the limit they have there. Suggested questions and tours are answered from the content file by the portfolio and cost nothing.
 - One question makes one model request, plus the usual fallbacks. Small talk and plain commands ("open BFR", "close it", "dark mode") make none, but every message counts.
 - A handoff **copies** the conversation. The code works once, for five minutes, and only its hash is stored. Messages keep their original time, so a copy is also gone 24 hours after each message was sent. Starting over on one site leaves the other's copy, and cancels a code that wasn't used yet.
 - Logs never hold message text, tokens or codes.

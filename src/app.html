@@ -6,6 +6,22 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <script>
       (function () {
+        // Runs before anything else can read the address, and takes out what a link from the portfolio
+        // brings: a one-time code for a conversation, and a question. See chat/arrival.ts.
+        var classes = document.documentElement.classList;
+        try {
+          if (window.top !== window) classes.add('framed');
+          var brought = location.hash.slice(1);
+          if (!/^(handoff|question)=/.test(brought)) return;
+          history.replaceState(history.state, '', location.pathname + location.search);
+          var values = new URLSearchParams(brought);
+          window.arrival = { code: values.get('handoff'), question: values.get('question') };
+          if (window.arrival.code) classes.add('arriving');
+        } catch (e) {}
+      })();
+    </script>
+    <script>
+      (function () {
         // Runs before first paint: a saved theme wins, then the system setting.
         var theme = null;
         try {

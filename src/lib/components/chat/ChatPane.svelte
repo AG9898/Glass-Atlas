@@ -13,6 +13,7 @@
   import { phoneKeyboard } from '$lib/utils/phone-keyboard.svelte';
   import { loadAnswerParser } from './answer-parser.svelte';
   import Answer from './Answer.svelte';
+  import { askInNewTab, isFramed } from './arrival';
   import { conversation, isRunning, notesOf, type Exchange } from './conversation.svelte';
   import EarlierExchanges from './EarlierExchanges.svelte';
   import LimitReached from './LimitReached.svelte';
@@ -113,6 +114,10 @@
   }
 
   async function ask(question: string) {
+    if (isFramed) {
+      if (!askInNewTab(question, noteSlug)) conversation.draft = question;
+      return;
+    }
     const isTyping = box.hasFocus();
     void loadAnswerParser();
     const answered = conversation.ask(question, noteSlug);

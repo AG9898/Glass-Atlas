@@ -1,6 +1,8 @@
+export const PORTFOLIO_ORIGIN = 'https://adenguo.com';
+
 /** The only site a link to the portfolio may go to. A copy on localhost counts where `allowsLocal`. */
 export function isPortfolioOrigin(origin: string, allowsLocal: boolean): boolean {
-  if (origin === 'https://adenguo.com') return true;
+  if (origin === PORTFOLIO_ORIGIN) return true;
   return allowsLocal && URL.canParse(origin) && isLocalhost(new URL(origin).hostname);
 }
 

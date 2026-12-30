@@ -51,8 +51,8 @@
     questions. The answer says that it comes from there and links to the page it’s about.
   </p>
   <p>
-    If you follow that link, your conversation is copied to my portfolio, so you can go on where you were. Every
-    message is deleted from both places at the same time, a day after it was sent. If you delete the conversation here
+    If you follow that link, your conversation is copied to my portfolio, so you can go on where you were. It works
+    the other way too: when you come here from the chat on my portfolio, that conversation comes along. Every message is deleted from both places at the same time, a day after it was sent. If you delete the conversation here
     before that, the copy stays until then.
   </p>
 

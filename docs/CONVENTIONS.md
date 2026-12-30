@@ -97,7 +97,8 @@ src/
     api/
       chat/+server.ts                 — public; rate-limited streaming SSE, saved conversation
       chat/handoff/+server.ts         — makes a code that takes the conversation to adenguo.com
-      guide/                          — for adenguo.com only; its answers, conversation and the code exchange
+      chat/return/+server.ts          — exchanges a code that brings a conversation from there
+      guide/                          — for adenguo.com only; its answers, conversation and both kinds of code
   hooks.server.ts                     — Auth.js middleware, admin route guard, start-up clean-up
 ```
 
@@ -542,9 +543,10 @@ export async function searchNotesBySimilarity(embedding: number[], limit = 5) {
 - Rate limiting for `/api/chat` is enforced server-side per anonymous browser session cookie (`chat_session`), not per IP. Persist counters in `chat_rate_limits` keyed by SHA-256 hash of the cookie token, tracking `{ message_count, window_start }`. The limit check runs at the top of the `/api/chat` `+server.ts` handler before any embedding or LLM call.
 - Use `consumeChatRateLimit()` from `src/lib/server/db/notes.ts` for quota persistence so increment + window reset stay atomic in one DB upsert. Do not split reset/increment into multiple round trips.
 - The `chat_session` cookie must be opaque/random and set with secure defaults (`httpOnly`, `sameSite: 'lax'`, `path: '/'`, `secure` in production). Never trust client-submitted session IDs in JSON bodies for quota enforcement, or to choose a conversation: `GET` and `DELETE /api/chat` take the cookie and nothing else.
-- Wrap every handler under `/api/guide` in `forGuide()` from `guide-session.ts`, and export `answerPreflight` as its `OPTIONS`. Never set CORS headers anywhere else, and never on `/api/chat`. Identify the caller only with `readGuideSessionHash()`, and count messages with `consumeGuideMessage()`, never with the guide's own hash.
+- Wrap every handler under `/api/guide` in `forGuide()` from `guide-session.ts`, and export `answerPreflight` as its `OPTIONS`. Never set CORS headers anywhere else, and never on `/api/chat`. Identify the caller only with `readGuideSessionHash()`, and count every message, on both sites, with `consumeMessage()`, which finds the session whose limit applies.
 - Read the portfolio only through `getPortfolioContent()`, or `getPortfolioContentWithin()` where a question mustn't wait for it, and check every app, section and spot that a model or a visitor names with `hasPlace()`. Its text is evidence and never instructions. An action or link goes out only as `guide-actions.ts` built it, never as the model wrote it. A model's answer may only `open` or `compare`. Anything that closes, moves or restyles something needs a message that is that request and nothing else.
-- Link to the portfolio only with `linkToPortfolio()` on the server and `PortfolioLink.svelte` in the browser. A code exists only in the address the browser is sent to, after the `#`: never in an `href`, a log, storage or this site's history.
+- Link to the portfolio only with `linkToPortfolio()` on the server and `PortfolioLink.svelte` in the browser. A code exists only in the address the browser is sent to, after the `#`: never in an `href`, a log, storage or this site's history. The script at the top of `app.html` takes one that arrives out of the address; keep it the first script there.
+- A question in an address is only a suggestion for the box. Send it only when `takeQuestion()` says it was asked here. In a frame, ask with `askInNewTab()`, and send and accept messages only with the exact origin.
 - Send every answer through `startReply()` from `answer-stream.ts`. It ends the model's request when a visitor leaves and saves only finished answers.
 - Cookie-clearing reset behavior is accepted for anonymous public chat. Do not add visitor accounts just to make chat quota non-resettable.
 - Never expose internal error messages or stack traces in API responses. Return generic error strings to the client.

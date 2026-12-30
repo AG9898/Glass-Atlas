@@ -1,4 +1,5 @@
 import type { AnswerNote } from '$lib/utils/chat-components';
+import { PORTFOLIO_ORIGIN } from '$lib/utils/portfolio-link';
 import type { ChatMessage } from './ai/openrouter';
 import type { SavedChatMessage } from './db/chat-messages';
 
@@ -37,8 +38,11 @@ export function recentExchanges(messages: SavedChatMessage[]): Exchange[] {
     // Some models refuse a blank message.
     if (!asked.content.trim()) continue;
     const { extras } = answered;
+    // An answer the guide gave came from the portfolio too. Its words say which page it was about.
     const { used, sources, portfolio } =
-      extras && 'sources' in extras ? extras : { used: [], sources: [], portfolio: undefined };
+      extras && 'sources' in extras
+        ? extras
+        : { used: [], sources: [], portfolio: extras ? { url: `${PORTFOLIO_ORIGIN}/` } : undefined };
     const notes = used.length > 0 ? used : sources;
     exchanges.unshift({
       question: asked.content,

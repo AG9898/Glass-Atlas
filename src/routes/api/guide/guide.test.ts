@@ -8,6 +8,7 @@ vi.mock('$lib/server/db/chat-messages', () => ({
   exchangeHandoffCode: vi.fn(),
   findLimitSessionHash: vi.fn(),
   listChatMessages: vi.fn(),
+  mergeHandoffCode: vi.fn(),
   saveHandoffCode: vi.fn(),
 }));
 
@@ -38,6 +39,8 @@ async function importMocks() {
       guide: await import('./+server'),
       exchange: await import('./handoff/+server'),
       handoff: await import('../chat/handoff/+server'),
+      wayBack: await import('./return/+server'),
+      arrival: await import('../chat/return/+server'),
     },
   };
 }
@@ -51,6 +54,7 @@ async function start(env: Record<string, string | undefined> = {}) {
   db.listChatMessages.mockReset().mockResolvedValue(SAVED);
   db.deleteChatMessages.mockReset().mockResolvedValue(undefined);
   db.exchangeHandoffCode.mockReset().mockResolvedValue(SAVED);
+  db.mergeHandoffCode.mockReset().mockResolvedValue(SAVED);
   db.saveHandoffCode.mockReset().mockResolvedValue(undefined);
   db.findLimitSessionHash.mockReset();
 }
@@ -63,6 +67,9 @@ beforeEach(async () => {
 
 type Handler = (typeof routes)['guide']['GET'];
 
+const setCookie = vi.fn();
+beforeEach(() => void setCookie.mockClear());
+
 function call(
   handler: Handler,
   method: string,
@@ -73,7 +80,7 @@ function call(
   const event = {
     request: new Request(url, { method, headers, body }),
     url,
-    cookies: { get: (name: string) => (name === 'chat_session' ? cookie : undefined) },
+    cookies: { get: (name: string) => (name === 'chat_session' ? cookie : undefined), set: setCookie },
   };
   return Promise.resolve(handler(event as unknown as Parameters<Handler>[0]));
 }
@@ -84,6 +91,11 @@ const exchange = (code: unknown = CODE) =>
   call(routes.exchange.POST, 'POST', { origin: PORTFOLIO }, { body: JSON.stringify({ code }) });
 const handOver = (cookie?: string, origin = 'https://glassatlas.dev') =>
   call(routes.handoff.POST, 'POST', { origin }, { cookie });
+const AS_GUIDE = { origin: PORTFOLIO, authorization: `Bearer ${TOKEN}` };
+const goBack = (headers: Record<string, string> = AS_GUIDE, cookie?: string) =>
+  call(routes.wayBack.POST, 'POST', headers, { cookie });
+const arrive = (cookie?: string, code: unknown = CODE, origin = 'https://glassatlas.dev') =>
+  call(routes.arrival.POST, 'POST', { origin }, { body: JSON.stringify({ code }), cookie });
 
 describe('which sites may call the guide', () => {
   const requests = (): [string, Handler][] => [
@@ -92,6 +104,8 @@ describe('which sites may call the guide', () => {
     ['DELETE', routes.guide.DELETE],
     ['OPTIONS', routes.exchange.OPTIONS],
     ['POST', routes.exchange.POST],
+    ['OPTIONS', routes.wayBack.OPTIONS],
+    ['POST', routes.wayBack.POST],
   ];
 
   async function expectAllowed(origin: string, isAllowed: boolean) {
@@ -101,7 +115,9 @@ describe('which sites may call the guide', () => {
       const label = `${method} from ${origin}`;
       expect(res.headers.get('vary'), label).toBe('Origin');
       if (isAllowed) {
-        expect(res.status, label).toBeLessThan(300);
+        // Without a token there is no conversation to make a code for.
+        if (handler === routes.wayBack.POST) expect(res.status, label).toBe(409);
+        else expect(res.status, label).toBeLessThan(300);
         expect(res.headers.get('access-control-allow-origin'), label).toBe(origin);
       } else {
         expect(res.status, label).toBe(403);
@@ -266,6 +282,86 @@ describe('the handoff', () => {
   });
 });
 
+describe('the way back', () => {
+  it("makes a code for the token's conversation, which only the exchange here takes", async () => {
+    const res = await goBack();
+    const { code } = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(code).toMatch(/^[a-f0-9]{32}$/);
+    const [sessionHash, codeHash] = db.saveHandoffCode.mock.calls[0];
+    expect(sessionHash).toBe(db.listChatMessages.mock.calls[0][0]);
+    expect(codeHash).toMatch(HASH);
+
+    await arrive(TOKEN, code);
+    await arrive(undefined, code);
+    await exchange(code);
+    expect(db.mergeHandoffCode.mock.calls[0][0]).toBe(codeHash);
+    expect(db.exchangeHandoffCode.mock.calls[0][0]).toBe(codeHash);
+    expect(db.exchangeHandoffCode.mock.calls[1][0]).not.toBe(codeHash);
+  });
+
+  it('makes no code without a token that has a conversation, whatever cookie comes with it', async () => {
+    expect((await goBack({ origin: PORTFOLIO }, TOKEN)).status).toBe(409);
+    expect((await goBack({ origin: PORTFOLIO, authorization: 'Bearer nonsense' }, TOKEN)).status).toBe(409);
+    expect(db.listChatMessages).not.toHaveBeenCalled();
+    db.listChatMessages.mockResolvedValue([]);
+    expect((await goBack()).status).toBe(409);
+    expect(db.saveHandoffCode).not.toHaveBeenCalled();
+  });
+
+  it("adds to the visitor's own conversation, and leaves their cookie", async () => {
+    const res = await arrive(TOKEN);
+
+    expect(res.status).toBe(204);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    await handOver(TOKEN);
+    expect(db.mergeHandoffCode.mock.calls[0][1]).toBe(db.listChatMessages.mock.calls[0][0]);
+    expect(db.exchangeHandoffCode).not.toHaveBeenCalled();
+    expect(setCookie).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, 'nonsense'])('gives a visitor with the cookie %s a session with the copy', async (cookie) => {
+    expect((await arrive(cookie)).status).toBe(204);
+
+    const [name, token, options] = setCookie.mock.calls[0];
+    expect(name).toBe('chat_session');
+    expect(options).toMatchObject({ httpOnly: true, sameSite: 'lax', secure: true, path: '/' });
+    await handOver(token);
+    expect(db.exchangeHandoffCode.mock.calls[0][1]).toBe(db.listChatMessages.mock.calls[0][0]);
+    expect(db.mergeHandoffCode).not.toHaveBeenCalled();
+  });
+
+  it.each([PORTFOLIO, 'https://evil.example', 'http://glassatlas.dev', 'null', ''])(
+    'takes no code from "%s"',
+    async (origin) => {
+      expect((await arrive(TOKEN, CODE, origin)).status).toBe(403);
+      expect(db.mergeHandoffCode).not.toHaveBeenCalled();
+    },
+  );
+
+  it('says the same about every code that does not work, and sets no cookie', async () => {
+    db.mergeHandoffCode.mockResolvedValue(null);
+    db.exchangeHandoffCode.mockResolvedValue(null);
+    const seen = [];
+    for (const cookie of [TOKEN, undefined]) {
+      for (const code of [CODE, 'nonsense', '']) {
+        const res = await arrive(cookie, code);
+        seen.push([res.status, await res.text(), [...res.headers]]);
+      }
+    }
+    expect(seen[0][0]).toBe(404);
+    for (const one of seen) expect(one).toEqual(seen[0]);
+    expect(setCookie).not.toHaveBeenCalled();
+  });
+
+  it.each([1, null, []])('refuses %j as a code', async (code) => {
+    expect((await arrive(TOKEN, code)).status).toBe(400);
+    expect(db.mergeHandoffCode).not.toHaveBeenCalled();
+  });
+});
+
 it('answers 503 when the database is down, and logs no token, code or hash', async () => {
   const fail = async (...params: string[]) => {
     throw new DrizzleQueryError('select', params, Object.assign(new Error('down'), { code: '57P03' }));
@@ -273,6 +369,7 @@ it('answers 503 when the database is down, and logs no token, code or hash', asy
   db.listChatMessages.mockImplementation(fail);
   db.deleteChatMessages.mockImplementation(fail);
   db.exchangeHandoffCode.mockImplementation(fail);
+  db.mergeHandoffCode.mockImplementation(fail);
   const headers = { origin: PORTFOLIO, authorization: `Bearer ${TOKEN}` };
 
   const responses = [
@@ -280,13 +377,17 @@ it('answers 503 when the database is down, and logs no token, code or hash', asy
     await call(routes.guide.DELETE, 'DELETE', headers),
     await exchange(),
     await handOver(TOKEN),
+    await goBack(),
+    await arrive(TOKEN),
+    await arrive(),
   ];
+  expect(setCookie).not.toHaveBeenCalled();
   db.listChatMessages.mockResolvedValue(SAVED);
   db.saveHandoffCode.mockImplementation(fail);
-  responses.push(await handOver(TOKEN));
+  responses.push(await handOver(TOKEN), await goBack());
 
-  expect(responses.map((res) => res.status)).toEqual([503, 503, 503, 503, 503]);
-  expect(errors).toHaveBeenCalledTimes(5);
+  expect(responses.map((res) => res.status)).toEqual(Array(9).fill(503));
+  expect(errors).toHaveBeenCalledTimes(9);
   for (const line of errors.mock.calls) {
     expect(line.join(' ')).toMatch(/^\[(guide|chat)\] Failed to [a-z ]+: Database query failed: 57P03$/);
   }
@@ -296,15 +397,17 @@ describe('the message limit', () => {
   it("counts against the visitor's limit after a handoff, and its own without one", async () => {
     const { consumeChatRateLimit } = await import('$lib/server/db/notes');
     const { consumeMessage } = await import('$lib/server/chat-session');
-    const { consumeGuideMessage } = await import('$lib/server/guide-session');
-    db.findLimitSessionHash.mockImplementation(async (hash) => (hash === 'guide-1' ? 'visitor-1' : hash));
+    const usesLimitOf: Record<string, string> = { 'guide-1': 'visitor-1', 'visitor-2': 'visitor-1' };
+    db.findLimitSessionHash.mockImplementation(async (hash) => usesLimitOf[hash] ?? hash);
 
     await consumeMessage('visitor-1');
-    await consumeGuideMessage('guide-1');
-    await consumeGuideMessage('guide-2');
+    await consumeMessage('guide-1');
+    await consumeMessage('visitor-2');
+    await consumeMessage('guide-2');
 
     const limit = { maxMessages: 50, windowMs: 24 * 60 * 60 * 1000 };
     expect(vi.mocked(consumeChatRateLimit).mock.calls).toEqual([
+      [{ sessionHash: 'visitor-1', ...limit }],
       [{ sessionHash: 'visitor-1', ...limit }],
       [{ sessionHash: 'visitor-1', ...limit }],
       [{ sessionHash: 'guide-2', ...limit }],

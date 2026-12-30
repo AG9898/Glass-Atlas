@@ -103,6 +103,7 @@ describe('How it works', () => {
   it('says what continuing on the portfolio copies, and when that is deleted', () => {
     const words = text.replace(/\s+/g, ' ');
     expect(words).toContain('your conversation is copied to my portfolio');
+    expect(words).toContain('when you come here from the chat on my portfolio, that conversation comes along');
     expect(words).toContain('deleted from both places at the same time, a day after it was sent');
     expect(words).toContain('the copy stays until then');
     expect(words).not.toContain('my published notes are all it gets');

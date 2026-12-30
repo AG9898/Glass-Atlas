@@ -196,6 +196,11 @@
 
     {#if done}
       {#key exchange.id}<AnswerComponent {exchange} isNew={arrivedId === exchange.id} />{/key}
+      {#if exchange.extras?.links?.length}
+        <div class="actions">
+          {#each exchange.extras.links as { label, url } (url)}<a class="pill" href={url}>{label}</a>{/each}
+        </div>
+      {/if}
       {#if exchange.extras?.portfolio}<PortfolioLink link={exchange.extras.portfolio} />{/if}
     {/if}
 

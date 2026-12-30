@@ -12,7 +12,7 @@ import type {
 import { isSafeNoteSlug } from './chat-format';
 import type { NoteConnection } from './note-connections';
 import { MAX_MAP_NOTES } from './note-panes';
-import { isLocalhost, isPortfolioOrigin } from './portfolio-link';
+import { isLocalhost, isPortfolioOrigin, PORTFOLIO_ORIGIN } from './portfolio-link';
 
 /** As in src/lib/server/chat-components.ts. */
 const MAX_STEPS = 20;
@@ -79,7 +79,8 @@ export function readFoundNotes(value: unknown): FoundNote[] {
 
 /** What comes after an answer's text, or null when `value` isn't that. */
 export function readExtras(value: unknown): AnswerExtras | null {
-  const { used, component, suggestions, portfolio } = fieldsOf(value);
+  const { used, component, suggestions, portfolio, links } = fieldsOf(value);
+  if (Array.isArray(links)) return readGuideExtras(links);
   if (!Array.isArray(used)) return null;
   const link = readPortfolioLink(portfolio);
   return {
@@ -89,6 +90,22 @@ export function readExtras(value: unknown): AnswerExtras | null {
       ? suggestions.filter((question) => typeof question === 'string' && question !== '')
       : [],
     ...(link && { portfolio: link }),
+  };
+}
+
+/** Saved with an answer that the guide on the portfolio gave, before the visitor came here. */
+function readGuideExtras(links: unknown[]): AnswerExtras {
+  return {
+    used: [],
+    component: null,
+    suggestions: [],
+    portfolio: { url: `${PORTFOLIO_ORIGIN}/`, isSource: true },
+    links: links.flatMap((link) => {
+      const { label, url } = fieldsOf(link);
+      if (!isText(label) || typeof url !== 'string' || !/^(https:\/\/|mailto:)/.test(url)) return [];
+      // The way here is of no use here.
+      return /^https:\/\/glassatlas\.dev\/?$/.test(url) ? [] : [{ label, url }];
+    }),
   };
 }
 

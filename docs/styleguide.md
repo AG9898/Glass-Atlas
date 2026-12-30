@@ -202,7 +202,10 @@ Heading, question box, suggested questions, then the answer: the question as a h
 
 - The notes used stick out of the chat pane's edge. The part inside names the section; the part outside names the note.
 - **The link to the portfolio** is one quiet row at 16px, right under the text and any component: "Continue on my portfolio: BFR", or "Continue on my portfolio" when it leads to the front page, in the pane's text colour, underlined, at least 43px tall, with the small outside-link arrow. Before it, in the softer colour, "This answer comes from my portfolio." when that is where it comes from; then there are no notes. One link at most. Never a card, a button or a banner. A folded earlier answer only says "From my portfolio."
-- Under every question box, a short text says that I keep questions and answers for 24 hours, without a name, and then delete them, and that my portfolio gets a copy for the same time if the visitor continues there. Once there is a conversation it can be deleted there, after a second question.
+- Under every question box, a short text says that I keep questions and answers for 24 hours, without a name, and then delete them, and that my portfolio gets a copy for the same time if the visitor continues there. When a conversation from the portfolio couldn't be fetched, a line above it says so. Once there is a conversation it can be deleted there, after a second question.
+
+- In the portfolio's Glass Atlas window, a line at 16px right under every question box says "Your question opens in the full chat, in a new tab." The conversation isn't shown there.
+- **An answer the guide on the portfolio gave** shows its links as buttons in a row, then "This answer comes from my portfolio."
 
 ### 4.3 States
 

@@ -7,6 +7,7 @@ import type { AnswerComponent, AnswerExtras, FoundNote, UsedNote } from '$lib/ut
 import { formatChatLimitMessage } from '$lib/utils/chat-format';
 import { readChatStream, readExtras, readFoundNotes } from '$lib/utils/chat-stream';
 import { listInWords, minutesInWords, numberWord } from '$lib/utils/note-text';
+import { isFramed, takeHandoffCode } from './arrival';
 import { READ_KEY, ReadMarks } from './read-marks.svelte';
 
 /** One question and what came back. */
@@ -52,6 +53,8 @@ export type ExchangeState =
 const LONG_WAIT_MS = 3000;
 /** The longest a visitor who goes on to the portfolio waits for the code. */
 const HANDOFF_WAIT_MS = 2000;
+/** The longest a question waits for a conversation from the portfolio. */
+const ARRIVAL_WAIT_MS = 10_000;
 /** Tells the other tabs that the conversation was deleted. Holds a time, and nothing about the visitor. */
 const DELETED_KEY = 'chat-deleted';
 
@@ -67,6 +70,10 @@ export class Conversation {
   exchanges = $state<Exchange[]>([]);
   /** The saved conversation has been asked for, and is in `exchanges` if there is one. */
   isLoaded = $state(false);
+  /** The visitor has brought a conversation from the portfolio, which is being fetched. */
+  isArriving = $state(false);
+  /** Why that conversation isn't here. Goes with the next question. */
+  arrivalError = $state('');
   /** What is typed in the question box. Kept here so that it moves along to another page. */
   draft = $state('');
   /** Why the last question wasn't answered, when the day's messages are used up. */
@@ -87,11 +94,23 @@ export class Conversation {
   #saved: Promise<unknown> = Promise.resolve();
   #deleting: Promise<boolean> | undefined;
 
-  /** Brings back what the server has saved, once. Quiet when it fails: the chat works without it. */
+  /**
+   * Brings back what the server has saved, once, after adding what the visitor brings along. Quiet when
+   * there is nothing or the server is down: the chat works without it.
+   */
   load(): Promise<void> {
     if (!this.#loaded) {
       this.readMarks.load();
-      this.#loaded = this.#fetchSaved().then(() => void (this.isLoaded = true));
+      const code = takeHandoffCode();
+      const arrived = code ? this.#arrive(code) : undefined;
+      // A question asked meanwhile belongs to the same conversation, and to the cookie that comes with it.
+      if (arrived) this.#saved = Promise.all([this.#saved, arrived]);
+      this.#loaded = (arrived ? arrived.then(() => this.#fetchSaved()) : this.#fetchSaved()).then(
+        () => {
+          this.isLoaded = true;
+          this.isArriving = false;
+        },
+      );
       addEventListener('storage', ({ key }) => {
         if (key === READ_KEY) this.readMarks.load();
         if (key !== DELETED_KEY) return;
@@ -109,11 +128,26 @@ export class Conversation {
     return this.#loaded;
   }
 
+  /** Exchanges a code from the portfolio, so that the saved conversation has that one too. */
+  async #arrive(code: string): Promise<void> {
+    this.isArriving = true;
+    const response = await fetch('/api/chat/return', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code }),
+      signal: AbortSignal.timeout(ARRIVAL_WAIT_MS),
+    }).catch(() => null);
+    if (response?.ok) return;
+    this.arrivalError = 'Your conversation on my portfolio couldn’t be opened here.';
+    this.announcement = this.arrivalError;
+  }
+
   /** Sends a question. One that is still being answered is stopped first. */
   async ask(question: string, noteSlug: string | null = null): Promise<void> {
     const asked = question.trim();
     if (!asked) return;
     this.stop();
+    this.arrivalError = '';
     this.pickedId = undefined;
     this.#dropUnanswered();
     this.exchanges.push({
@@ -305,6 +339,8 @@ export class Conversation {
 
   /** `replace` also takes away what the server no longer has. */
   async #fetchSaved(replace = false): Promise<void> {
+    // The portfolio shows the conversation beside the frame already.
+    if (isFramed) return;
     try {
       const response = await fetch('/api/chat', { cache: 'no-store' });
       if (!response.ok) return;

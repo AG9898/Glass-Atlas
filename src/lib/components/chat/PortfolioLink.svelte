@@ -3,6 +3,7 @@
   // press asks for a code first, so that the conversation comes along.
   import type { PortfolioLink } from '$lib/utils/chat-components';
   import { withHandoffCode } from '$lib/utils/portfolio-link';
+  import { isFramed } from './arrival';
   import { conversation } from './conversation.svelte';
 
   let { link }: { link: PortfolioLink } = $props();
@@ -11,12 +12,9 @@
   const LEAVING_MS = 8000;
   let isLeaving = $state(false);
 
-  // The portfolio shows this site in a frame, and can't be framed itself, so it needs a window of its
-  // own from there. The chat's cookie doesn't reach a frame on another site: there is no code to make.
-  const isFramed = typeof window !== 'undefined' && window.top !== window;
-
   async function leave(event: MouseEvent) {
-    // A new tab or window gets the plain address.
+    // A new tab or window gets the plain address. So does the portfolio's own window: the portfolio can't be
+    // framed, and in its frame there is no conversation to bring along.
     if (isFramed || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     if (isLeaving) return;

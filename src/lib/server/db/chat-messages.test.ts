@@ -19,17 +19,27 @@ const table = vi.hoisted(() => ({
 
 const T = '"glass_atlas"."chat_messages"';
 const H = '"glass_atlas"."chat_handoffs"';
-/** Uses a code and copies the conversation, in one statement. The database itself settles a race. */
-const EXCHANGE =
-  `with "used" as (update ${H} set "code_hash" = $1, "guide_session_hash" = $2 ` +
-  `where (${H}."code_hash" = $3 and ${H}."created_at" > $4) returning "session_hash"), ` +
+/** Copies what is missing from the session of the used code. `n` is the number of the first parameter. */
+const copy = (n: number) =>
   `"copied" as (insert into ${T} ("id", "session_hash", "role", "content", "note_slug", "extras", "created_at") ` +
-  `select nextval(pg_get_serial_sequence('glass_atlas.chat_messages', 'id')) as "id", $5 as "session_hash", ` +
+  `select nextval(pg_get_serial_sequence('glass_atlas.chat_messages', 'id')) as "id", $${n} as "session_hash", ` +
   `${T}."role", ${T}."content", ${T}."note_slug", ${T}."extras", ${T}."created_at" from ${T} ` +
-  `inner join "used" on ${T}."session_hash" = "used"."session_hash" where ${T}."created_at" > $6 ` +
-  `order by ${T}."created_at" asc, ${T}."id" asc returning "id", "role", "content", "created_at") ` +
-  `select "copied"."role", "copied"."content", "copied"."created_at" from "used" left join "copied" on true ` +
-  `order by "copied"."created_at" asc, "copied"."id" asc`;
+  `inner join "used" on ${T}."session_hash" = "used"."session_hash" where (${T}."created_at" > $${n + 1} ` +
+  `and not exists (select "id" from ${T} "own" where ("own"."session_hash" = $${n + 2} and ` +
+  `"own"."created_at" = ${T}."created_at" and "own"."role" = ${T}."role" and "own"."content" = ${T}."content"))) ` +
+  `order by ${T}."created_at" asc, ${T}."id" asc returning "id", "role", "content", "extras", "created_at") ` +
+  `select "copied"."role", "copied"."content", "copied"."extras", "copied"."created_at" from "used" ` +
+  `left join "copied" on true order by "copied"."created_at" asc, "copied"."id" asc`;
+/** Uses a code for a new session, or for one that exists. The database itself settles a race. */
+const EXCHANGE =
+  `with "used" as (update ${H} set "session_hash" = coalesce("origin"."session_hash", "code"."session_hash"), ` +
+  `"code_hash" = $1, "guide_session_hash" = $2 from ${H} "code" ` +
+  `left join ${H} "origin" on "origin"."guide_session_hash" = "code"."session_hash" ` +
+  `where (${H}."id" = "code"."id" and (${H}."code_hash" = $3 and ${H}."created_at" > $4)) ` +
+  `returning "code"."session_hash"), ${copy(5)}`;
+const MERGE =
+  `with "used" as (delete from ${H} where (${H}."code_hash" = $1 and ${H}."created_at" > $2) ` +
+  `returning "session_hash"), ${copy(3)}`;
 
 vi.mock('./index', () => ({
   db: drizzle(async (sql, params) => {
@@ -37,6 +47,7 @@ vi.mock('./index', () => ({
     const p = params as string[];
     const selectsOldest = sql === `select min("created_at") from ${T}`;
     // Answered from the rows as they were when the query was sent.
+    const rowsBefore = [...table.rows];
     const oldest = table.rows.map((row) => row.at).sort()[0] ?? null;
     await table.before(sql);
 
@@ -100,15 +111,28 @@ vi.mock('./index', () => ({
     if (sql === `select "session_hash" from ${H} where ${H}."guide_session_hash" = $1`) {
       return { rows: table.handoffs.filter((row) => row.guide === p[0]).map((row) => [row.visitor]) };
     }
-    if (sql === EXCHANGE) {
-      const used = table.handoffs.find((row) => row.code === p[2] && row.at > p[3]);
+    if (sql === EXCHANGE || sql === MERGE) {
+      const [codeHash, cutoff, hash, oldestKept] = sql === MERGE ? p : p.slice(2);
+      const used = table.handoffs.find((row) => row.code === codeHash && row.at > cutoff);
       if (!used) return { rows: [] };
-      Object.assign(used, { code: p[0], guide: p[1] });
+      const from = used.visitor;
+      if (sql === MERGE) table.handoffs = table.handoffs.filter((row) => row !== used);
+      else {
+        const origin = table.handoffs.find((row) => row.guide === from);
+        Object.assign(used, { code: p[0], guide: p[1], visitor: origin?.visitor ?? from });
+      }
+      const key = (row: Row) => [row.at, row.role, row.content].join();
+      const own = new Set(rowsBefore.filter((row) => row.hash === hash).map(key));
       const copies = table.rows
-        .filter((row) => row.hash === used.visitor && row.at > p[5])
-        .map((row, i) => ({ ...row, id: table.rows.length + 1 + i, hash: p[4] }));
+        .filter((row) => row.hash === from && row.at > oldestKept && !own.has(key(row)))
+        .map((row, i) => ({ ...row, id: table.rows.length + 1 + i, hash }));
       table.rows.push(...copies);
-      return { rows: copies.length > 0 ? copies.map((r) => [r.role, r.content, r.at]) : [[null, null, null]] };
+      return {
+        rows:
+          copies.length > 0
+            ? copies.map((r) => [r.role, r.content, r.extras && JSON.parse(r.extras), r.at])
+            : [[null, null, null, null]],
+      };
     }
     throw new Error(`Unexpected query: ${sql}`);
   }),
@@ -279,7 +303,7 @@ describe('starting over while another tab waits for an answer', () => {
   });
 });
 
-describe('handing a conversation over to the guide', () => {
+describe('handing a conversation over', () => {
   const MINUTE = 60 * 1000;
   const contents = async (hash: string) =>
     (await chat.listChatMessages(hash)).map((message) => message.content);
@@ -295,10 +319,10 @@ describe('handing a conversation over to the guide', () => {
     await chat.saveHandoffCode('visitor-1', 'code-1');
 
     expect(await chat.exchangeHandoffCode('code-1', 'guide-1')).toEqual([
-      { role: 'user', content: 'First', createdAt: first },
-      { role: 'assistant', content: 'Answer to: First', createdAt: first },
-      { role: 'user', content: 'Second', createdAt: second },
-      { role: 'assistant', content: 'Answer to: Second', createdAt: second },
+      { role: 'user', content: 'First', extras: null, createdAt: first },
+      { role: 'assistant', content: 'Answer to: First', extras: EXTRAS, createdAt: first },
+      { role: 'user', content: 'Second', extras: null, createdAt: second },
+      { role: 'assistant', content: 'Answer to: Second', extras: null, createdAt: second },
     ]);
     expect(await chat.listChatMessages('guide-1')).toEqual(await chat.listChatMessages('visitor-1'));
     expect(await chat.exchangeHandoffCode('code-1', 'guide-2')).toBeNull();
@@ -404,6 +428,93 @@ describe('handing a conversation over to the guide', () => {
     await chat.deleteChatMessages('visitor-1');
 
     expect(table.handoffs.map((row) => row.code)).toEqual(['code-2']);
+  });
+
+  it('gives a whole chain of sessions the limit of the first', async () => {
+    await save('visitor-1');
+    const chain = ['visitor-1', 'guide-1', 'visitor-2', 'guide-2'];
+    for (const [i, next] of chain.slice(1).entries()) {
+      await chat.saveHandoffCode(chain[i], `code-${i}`);
+      expect(await chat.exchangeHandoffCode(`code-${i}`, next)).toHaveLength(2);
+    }
+
+    for (const hash of chain) expect(await chat.findLimitSessionHash(hash)).toBe('visitor-1');
+  });
+
+  describe('to somebody who has one', () => {
+    /** The guide's conversation goes on after the handoff, and so does the visitor's own. */
+    async function goOnInBoth() {
+      await save('visitor-1', 'First');
+      await chat.saveHandoffCode('visitor-1', 'code-1');
+      await chat.exchangeHandoffCode('code-1', 'guide-1');
+      for (const [hash, question] of [['guide-1', 'Second'], ['visitor-1', 'Third'], ['guide-1', 'Fourth']]) {
+        await vi.advanceTimersByTimeAsync(MINUTE);
+        await save(hash, question);
+      }
+    }
+    const questions = async (hash: string) =>
+      (await chat.listChatMessages(hash)).filter(({ role }) => role === 'user').map(({ content }) => content);
+
+    it('adds what is missing, once, in the order it was sent', async () => {
+      await goOnInBoth();
+      const inOrder = ['First', 'Second', 'Third', 'Fourth'];
+      await chat.saveHandoffCode('guide-1', 'code-2');
+      expect((await chat.mergeHandoffCode('code-2', 'visitor-1'))?.map(({ content }) => content)).toEqual([
+        'Second',
+        'Answer to: Second',
+        'Fourth',
+        'Answer to: Fourth',
+      ]);
+      expect(await questions('visitor-1')).toEqual(inOrder);
+
+      await chat.saveHandoffCode('guide-1', 'code-3');
+      expect(await chat.mergeHandoffCode('code-3', 'visitor-1')).toEqual([]);
+      expect(await chat.listChatMessages('visitor-1')).toHaveLength(8);
+      expect(await chat.mergeHandoffCode('code-3', 'visitor-1')).toBeNull();
+    });
+
+    it('adds nothing twice when two codes are used at the same moment', async () => {
+      await goOnInBoth();
+      await chat.saveHandoffCode('guide-1', 'code-2');
+      await chat.saveHandoffCode('guide-1', 'code-3');
+      table.before = async (sql) => {
+        if (sql === MERGE) await new Promise((resolve) => setTimeout(resolve, 100));
+      };
+
+      const merged = Promise.all(['code-2', 'code-3'].map((code) => chat.mergeHandoffCode(code, 'visitor-1')));
+      await vi.advanceTimersByTimeAsync(200);
+
+      expect((await merged).map((messages) => messages?.length)).toEqual([4, 0]);
+      expect(await chat.listChatMessages('visitor-1')).toHaveLength(8);
+    });
+
+    it('goes on after an exchange that failed', async () => {
+      await goOnInBoth();
+      await chat.saveHandoffCode('guide-1', 'code-2');
+      table.before = async () => {
+        table.before = async () => {};
+        throw new Error('database is down');
+      };
+
+      const [first, second] = await Promise.allSettled([
+        chat.mergeHandoffCode('code-2', 'visitor-1'),
+        chat.mergeHandoffCode('code-2', 'visitor-1'),
+      ]);
+
+      expect(first.status).toBe('rejected');
+      expect(second).toMatchObject({ status: 'fulfilled', value: { length: 4 } });
+    });
+
+    it('leaves them their own message limit, and no trace of the code', async () => {
+      await save('visitor-1');
+      await save('guide-1');
+      await chat.saveHandoffCode('guide-1', 'code-1');
+
+      await chat.mergeHandoffCode('code-1', 'visitor-1');
+
+      expect(table.handoffs).toEqual([]);
+      expect(await chat.findLimitSessionHash('visitor-1')).toBe('visitor-1');
+    });
   });
 });
 

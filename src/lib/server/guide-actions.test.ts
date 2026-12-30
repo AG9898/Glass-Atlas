@@ -128,7 +128,7 @@ describe('requests for the windows and the theme', () => {
     expect(extras).toEqual({ action, links: [] });
     expect(comesAlone(action as GuideAction)).toBe(true);
     // Only saved, for the model. It can't know what came of it.
-    expect(reply).toMatch(/^The site was asked to [^.]+\.$/);
+    expect(reply).toMatch(/^My portfolio was asked to [^.]+\.$/);
   });
 
   // Each looks like one of the requests above.

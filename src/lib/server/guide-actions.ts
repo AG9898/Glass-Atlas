@@ -194,7 +194,7 @@ export function readCommand(
   }
 
   function alone(action: GuideAction): GuideCommand {
-    return say(`The site was asked to ${describeRequest(content, action)}.`, action);
+    return say(`My portfolio was asked to ${describeRequest(content, action)}.`, action);
   }
 
   function switchView(next: GuideView, to: ({ type: 'open' } & PortfolioPlace) | null): GuideCommand {

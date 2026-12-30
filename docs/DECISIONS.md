@@ -28,6 +28,7 @@ Tracks open questions and resolved design decisions for Glass Atlas.
 - A conversation moves by a one-time code after the `#` of the link, which no server gets to see, and is copied rather than shared.
 - Code decides which of the two answers, before the model is asked. In doubt, the notes do.
 - Both sites share the limit of 50 messages a day once a conversation has been handed over.
+- **2026-12-30:** the same works the other way. A conversation from the portfolio is added to the one a visitor has here, by a code of its own kind, and a new session made from it uses the same limit. The portfolio's Glass Atlas window is for reading: a question asked there opens the full chat in a new tab.
 
 **Why:** Visitors ask the chat about the author's work, and the portfolio is the better place to show it. One backend means one model key and one limit. A code in the link works in Safari, which blocks cookies between two sites.
 **Alternatives rejected:** A second chat backend in the portfolio; a cookie shared by both sites; the conversation itself in the address; searching the content file with embeddings, which would add a request to every question for a file that is small enough to choose from directly.

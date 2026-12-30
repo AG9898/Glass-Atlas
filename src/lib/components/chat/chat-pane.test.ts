@@ -64,6 +64,10 @@ describe('chat pane', () => {
     expect(show()).toMatch(/<noscript>.*The chat needs JavaScript\..*href="\/notes".*<\/noscript>/);
   });
 
+  it('says next to the box what happens to a question in the portfolio’s window', () => {
+    expect(show()).toMatch(/<p class="framed[^>]*>Your question opens in the full chat, in a new tab\.<\/p>/);
+  });
+
   it('leads to the full chat', () => {
     expect(show()).toMatch(/<a href="\/ask"[^>]*>Open the full chat<\/a>/);
   });
@@ -165,6 +169,15 @@ describe('chat pane', () => {
       const html = show(answered({ sources: [], extras: { ...nothing, portfolio } }), answered());
       expect(html).toContain('From my portfolio.');
       expect(html).not.toContain('adenguo.com');
+    });
+
+    it('goes with the buttons of an answer that was given there', () => {
+      const links = [{ label: 'Cloo on GitHub', url: 'https://github.com/x/cloo' }];
+      const itself = { url: 'https://adenguo.com/', isSource: true };
+      const html = show(answered({ sources: [], extras: { ...nothing, portfolio: itself, links } }));
+      expect(html).toMatch(/<a[^>]* href="https:\/\/github\.com\/x\/cloo"[^>]*>Cloo on GitHub<\/a>/);
+      expect(html).toContain('This answer comes from my portfolio.');
+      expect(html).not.toContain('See all notes');
     });
 
     it('is said in the storage notice, with how long the copy is kept', () => {

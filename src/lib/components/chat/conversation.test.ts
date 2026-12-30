@@ -663,3 +663,65 @@ describe('going on at the portfolio', () => {
     expect(next.exchanges[0].extras).toEqual(extras);
   });
 });
+
+describe('coming from the portfolio', () => {
+  /** Answers POST /api/chat/return with `reply`, and everything else as before. */
+  function onReturn(reply: () => Promise<Response>) {
+    const others = fetch as unknown as (url: string, init?: RequestInit) => Promise<Response>;
+    const requested = vi.fn<(body: unknown) => Promise<Response>>(reply);
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+      url === '/api/chat/return' ? requested(JSON.parse(String(init!.body))) : others(url, init),
+    );
+    return requested;
+  }
+  const classes = { remove: vi.fn() };
+  beforeEach(() => {
+    vi.stubGlobal('arrival', { code: 'abc', question: null });
+    vi.stubGlobal('document', { documentElement: { classList: classes } });
+  });
+
+  it('exchanges the code once, and only then loads and asks', async () => {
+    let answer: (response: Response) => void;
+    const requested = onReturn(() => new Promise((resolve) => (answer = resolve)));
+    const load = vi.fn(saved(['What is Cloo?', 'A terminal.']));
+    server.onLoad(load);
+
+    const loaded = chat.load();
+    void chat.load();
+    void chat.ask('Is it Rust?');
+    await settle();
+    expect(requested.mock.calls).toEqual([[{ code: 'abc' }]]);
+    expect(chat.isArriving).toBe(true);
+    expect(classes.remove).toHaveBeenCalledWith('arriving');
+    expect(load).not.toHaveBeenCalled();
+    expect(server.questions).toEqual([]);
+
+    answer!(new Response(null, { status: 204 }));
+    await loaded;
+    await settle();
+    expect(chat.isArriving).toBe(false);
+    expect(chat.arrivalError).toBe('');
+    expect(chat.exchanges.map(({ question }) => question)).toEqual(['What is Cloo?', 'Is it Rust?']);
+    expect(server.questions).toHaveLength(1);
+    await new Conversation().load();
+    expect(requested).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['the code no longer works', async () => Response.json({ error: 'Unknown code' }, { status: 404 })],
+    ['the server cannot be reached', async () => Promise.reject(new TypeError('offline'))],
+  ])('says so when %s, shows what there is, and goes on with the next question', async (_, reply) => {
+    onReturn(reply);
+    server.onLoad(saved(['Own question', 'Own answer']));
+
+    await chat.load();
+
+    expect(chat.arrivalError).toBe('Your conversation on my portfolio couldn’t be opened here.');
+    expect(chat.announcement).toBe(chat.arrivalError);
+    expect(chat.exchanges.map(({ question }) => question)).toEqual(['Own question']);
+    void chat.ask('Next?');
+    await settle();
+    expect(chat.arrivalError).toBe('');
+    expect(server.questions).toHaveLength(1);
+  });
+});

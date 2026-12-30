@@ -1,9 +1,8 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 import { stripWikiLinks } from '$lib/utils/wiki-links';
-import { consumeMessage, isValidSessionToken, sha256Hex } from './chat-session';
-import { findLimitSessionHash, type SavedChatMessage } from './db/chat-messages';
-import type { ChatRateLimitResult } from './db/notes';
+import { isValidSessionToken, sha256Hex } from './chat-session';
+import type { SavedChatMessage } from './db/chat-messages';
 import { comesAlone } from './guide-actions';
 
 // Who may call /api/guide, and who is asking. The contract is docs/GUIDE_API.md.
@@ -60,21 +59,16 @@ export async function readGuideSessionHash(request: Request): Promise<string | n
   return token && isValidSessionToken(token) ? hashGuideToken(token) : null;
 }
 
-/** Counts one message. After a handoff it counts against the visitor's limit on Glass Atlas. */
-export async function consumeGuideMessage(guideSessionHash: string): Promise<ChatRateLimitResult> {
-  return consumeMessage(await findLimitSessionHash(guideSessionHash));
-}
-
 /**
  * Messages as the guide gets them, with what an answer of its own did and offered. It has no note
  * pages, so a link to a note becomes its words. The time lets its own copy expire with this one.
  * What is saved about an action that went out alone is for the model, so that has no words here either.
  */
 export function toGuideMessages(
-  messages: (Pick<SavedChatMessage, 'role' | 'content' | 'createdAt'> & Partial<Pick<SavedChatMessage, 'extras'>>)[],
+  messages: Pick<SavedChatMessage, 'role' | 'content' | 'extras' | 'createdAt'>[],
 ) {
   return messages.map(({ role, content, extras, createdAt }) => {
-    const { action, links = [] } = extras && 'links' in extras ? extras : {};
+    const { action, links = [] } = extras && 'action' in extras ? extras : {};
     const isAlone = action && comesAlone(action);
     return {
       role,

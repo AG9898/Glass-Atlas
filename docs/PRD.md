@@ -64,6 +64,7 @@ Where this phase differs from an earlier one, this phase wins.
 See DECISIONS.md RESOLVED-37 and [GUIDE_API.md](GUIDE_API.md).
 
 - The chat can answer questions about the author's projects and work history, in the same first-person voice, from content the portfolio publishes. Such an answer offers one link that continues the conversation on adenguo.com, at the project it was about.
+- A conversation with the assistant on adenguo.com comes along to this site when the visitor follows a link here, and a question asked in the portfolio's Glass Atlas window opens in the full chat.
 - The assistant on adenguo.com is answered from here. It opens the project being discussed, compares two, switches views and gives tours, and can point to published notes.
 - Questions about salary or availability are pointed to the contact page. The phone number is never sent to either site's chat.
 - If the portfolio's content can't be read, the chat works from the notes as before.
@@ -97,7 +98,7 @@ See DECISIONS.md RESOLVED-37 and [GUIDE_API.md](GUIDE_API.md).
 | 9 | A note leads to others | Open a linked note; notes the author linked and similar notes are shown after the body, labelled separately |
 | 10 | Admin editor quality checks warn without blocking | Open an imperfect draft; warnings appear, but save and publish remain available |
 | 11 | Technical diagrams/code blocks are readable and usable | Open a note with Mermaid and code fences; diagram renders and code controls work |
-| 12 | `/how-it-works` explains the site without portfolio framing or quota detail | Open `/how-it-works` without auth; page loads, covers notes/chat/stack/architecture, says what continuing on the portfolio copies and when that is deleted, and omits the message limit |
+| 12 | `/how-it-works` explains the site without portfolio framing or quota detail | Open `/how-it-works` without auth; page loads, covers notes/chat/stack/architecture, says what changing between the two sites copies and when that is deleted, and omits the message limit |
 | 13 | The Notes map explains how notes link | Open `/notes#map`; choose notes, press an overlap and read the linking sentence; confirm `/node-view` redirects there |
 | 14 | A new note needs no design work | Publish a note; it takes a topic colour and appears on home, in the list and on the map with no code change |
 | 15 | The conversation follows the visitor | Ask on home, open `/ask` and a note page, reload; the conversation is there. After 24 hours it is gone |

@@ -42,6 +42,8 @@ export type AnswerExtras = {
   suggestions: string[];
   /** Where to go on, for an answer about the author's work. */
   portfolio?: PortfolioLink;
+  /** The buttons under an answer that the guide on the portfolio gave. */
+  links?: { label: string; url: string }[];
 };
 
 /** The portfolio, or a page of it from the content file it publishes. */

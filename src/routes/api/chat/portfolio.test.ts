@@ -21,6 +21,7 @@ vi.mock('$lib/server/db/notes', async (importOriginal) => ({
 }));
 vi.mock('$lib/server/db/chat-messages', () => ({
   deleteChatMessages: vi.fn(),
+  findLimitSessionHash: vi.fn(async (hash: string) => hash),
   listChatMessages: vi.fn(),
   saveChatExchange: vi.fn(),
 }));

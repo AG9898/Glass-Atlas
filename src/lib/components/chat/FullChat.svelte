@@ -7,6 +7,7 @@
   import { phoneKeyboard } from '$lib/utils/phone-keyboard.svelte';
   import { loadAnswerParser } from './answer-parser.svelte';
   import Answer from './Answer.svelte';
+  import { askInNewTab, isFramed, takeQuestion } from './arrival';
   import { conversation } from './conversation.svelte';
   import LimitReached from './LimitReached.svelte';
   import QuestionBox from './QuestionBox.svelte';
@@ -17,7 +18,9 @@
   let { mayHaveChat }: { mayHaveChat: boolean } = $props();
 
   const isEmpty = $derived(conversation.exchanges.length === 0 && !conversation.limit);
-  const isLoading = $derived(isEmpty && mayHaveChat && !conversation.isLoaded);
+  const isLoading = $derived(
+    isEmpty && (conversation.isArriving || (mayHaveChat && !conversation.isLoaded)),
+  );
   const isOpening = $derived(isEmpty && !isLoading);
 
   let thread = $state<HTMLElement>();
@@ -31,8 +34,15 @@
 
   afterNavigate(({ type }) => {
     // Back has already returned to the place the reader left, unless there was no conversation yet.
-    if (type !== 'popstate' || !conversation.isLoaded) void openAtNewest();
+    if (type !== 'popstate' || !conversation.isLoaded) void openAtNewest().then(takeUpQuestion);
   });
+
+  /** A question from the portfolio's window. One from a link only waits in the box. */
+  function takeUpQuestion() {
+    const brought = takeQuestion();
+    if (brought?.isAsked) void ask(brought.question, brought.noteSlug);
+    else if (brought) conversation.draft ||= brought.question;
+  }
 
   async function openAtNewest() {
     await conversation.load();
@@ -55,11 +65,15 @@
     else window.scrollTo({ top: 0, behavior });
   }
 
-  async function ask(question: string) {
+  async function ask(question: string, noteSlug: string | null = null) {
+    if (isFramed) {
+      if (!askInNewTab(question)) conversation.draft = question;
+      return;
+    }
     // A phone's keyboard would cover the answer.
     const staysInBox = box.hasFocus() && keyboard.height === 0;
     void loadAnswerParser();
-    const answered = conversation.ask(question);
+    const answered = conversation.ask(question, noteSlug);
     await tick();
     if (!staysInBox) focusNewest();
     toNewest(canUseSpatialMotion() ? 'smooth' : 'auto');
@@ -173,6 +187,11 @@
       --out: 236px;
       --pad: 40px;
     }
+  }
+
+  /* Until the scripts know that a conversation is on its way. Set in app.html */
+  :global(html.arriving) .opening .front {
+    visibility: hidden;
   }
 
   .pane.opening {

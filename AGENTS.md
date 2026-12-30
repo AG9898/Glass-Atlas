@@ -621,3 +621,9 @@ Employers and schools are read from the content file's own lines (`findNamedOrga
 
 ### 2026-12-24 — A small model writes the ids it was given into its answer
 The guide's model wrote "You can play it at bfr-site", though the prompt gives ids for the first line only. `createIdCheck()` turns them into addresses. When a prompt gets a new kind of id, check what a reader sees if it ends up in the text.
+
+### 2026-12-30 — `POST /api/chat` counts against `findLimitSessionHash()`, not against the cookie's own session
+A chat session can be made from a conversation on the portfolio, and then uses that one's 50 messages. So the chat reads `chat_handoffs` before counting, a test that mocks `chat-messages.ts` needs `findLimitSessionHash`, and `guide_session_hash` holds sessions of either site although its name says otherwise.
+
+### 2026-12-30 — A tab opened with `window.open('')` starts with a copy of the opener's session storage
+In a frame on another site, that tab gets this site's ordinary storage once it is here, so `arrival.ts` can leave a mark there that no link can fake. On the portfolio it means the opposite: a tab opened by its own page also gets the guide's token, which has to be removed from it.

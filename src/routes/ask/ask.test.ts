@@ -50,6 +50,7 @@ const headings = (body: string) =>
 beforeEach(() => {
   conversation.limit = null;
   conversation.isLoaded = false;
+  conversation.isArriving = false;
   conversation.announcement = '';
   delete env.CHAT_SESSION_COOKIE_NAME;
 });
@@ -79,6 +80,11 @@ describe('/ask without a conversation', () => {
     expect(body).toMatch(/<noscript>.*The chat needs JavaScript\..*href="\/notes".*<\/noscript>/);
     expect(body).toMatch(/<(ul|p) class="[^"]*needs-script/);
   });
+});
+
+it('/ask waits for a conversation from the portfolio too, also without the cookie', () => {
+  conversation.isArriving = true;
+  expect(show().body).not.toContain('What do you want to know?');
 });
 
 describe('/ask with a conversation', () => {

@@ -51,6 +51,13 @@ describe('recentExchanges', () => {
     expect(exchanges.map(({ portfolioUrl }) => portfolioUrl)).toEqual([link.url, undefined, link.url]);
   });
 
+  it('takes an answer the guide on the portfolio gave for one from there', () => {
+    const answered = { ...message('assistant', 'A terminal.'), extras: { action: null, links: [] } };
+    expect(recentExchanges([message('user', 'What is Cloo?'), answered])).toEqual([
+      { question: 'What is Cloo?', answer: 'A terminal.', notes: [], portfolioUrl: 'https://adenguo.com/' },
+    ]);
+  });
+
   it('cuts each earlier answer to 800 characters and leaves shorter ones alone', () => {
     const [long, exact] = recentExchanges(conversation([5, 5000], [5, 800]));
 

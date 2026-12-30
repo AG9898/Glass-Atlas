@@ -221,12 +221,12 @@ describe('without a model', () => {
   });
 
   it.each<[string, object, string]>([
-    ['close everything', { type: 'close', all: true }, 'The site was asked to close every window.'],
-    ['close BFR and Cloo', { type: 'close', apps: ['bfr', 'cloo'] }, 'The site was asked to close BFR and Cloo.'],
-    ['minimise BFR', { type: 'minimize', apps: ['bfr'] }, 'The site was asked to minimize BFR.'],
-    ['make BFR bigger', { type: 'maximize', app: 'bfr' }, 'The site was asked to maximize BFR.'],
-    ['tidy up', { type: 'arrange', layout: 'tidy' }, 'The site was asked to tidy up the windows.'],
-    ['dark mode', { type: 'theme', theme: 'dark' }, 'The site was asked to switch to dark mode.'],
+    ['close everything', { type: 'close', all: true }, 'My portfolio was asked to close every window.'],
+    ['close BFR and Cloo', { type: 'close', apps: ['bfr', 'cloo'] }, 'My portfolio was asked to close BFR and Cloo.'],
+    ['minimise BFR', { type: 'minimize', apps: ['bfr'] }, 'My portfolio was asked to minimize BFR.'],
+    ['make BFR bigger', { type: 'maximize', app: 'bfr' }, 'My portfolio was asked to maximize BFR.'],
+    ['tidy up', { type: 'arrange', layout: 'tidy' }, 'My portfolio was asked to tidy up the windows.'],
+    ['dark mode', { type: 'theme', theme: 'dark' }, 'My portfolio was asked to switch to dark mode.'],
   ])('sends the action for "%s" without a word, and saves what was asked', async (message, action, answer) => {
     const res = await post(message);
     expect(await res.text()).toBe(`data: ${JSON.stringify({ action })}\n\ndata: [DONE]\n\n`);
@@ -290,7 +290,7 @@ describe('what the model is told', () => {
       saved('user', 'What is Cloo?'),
       saved('assistant', 'A terminal.'),
       saved('user', 'tidy up'),
-      saved('assistant', 'The site was asked to tidy up the windows.', {
+      saved('assistant', 'My portfolio was asked to tidy up the windows.', {
         action: { type: 'arrange', layout: 'tidy' },
         links: [],
       }),
@@ -298,7 +298,7 @@ describe('what the model is told', () => {
     await ask("What's it built with?", { body: { place: { app: 'bfr' } } });
     expect(asked[0].messages.slice(3, 5)).toEqual([
       { role: 'user', content: 'tidy up' },
-      { role: 'assistant', content: 'The site was asked to tidy up the windows.' },
+      { role: 'assistant', content: 'My portfolio was asked to tidy up the windows.' },
     ]);
     expect(lastMessage()).toContain('[cloo/stack]');
   });
@@ -443,11 +443,18 @@ describe('saving', () => {
     ]);
   });
 
+  it('marks an answer that had nothing but words as its own, for when it is read on Glass Atlas', async () => {
+    model = writes(`${line({ covered: true, open: null, links: [] })}I like it.`);
+    await ask('Do you like Rust?');
+
+    expect(vi.mocked(saveChatExchange).mock.calls[0][0].extras).toEqual({ action: null, links: [] });
+  });
+
   it('gives back an action that came alone as it was sent, without the words that are for the model', async () => {
     const action = { type: 'close', all: true } as const;
     vi.mocked(listChatMessages).mockResolvedValue([
       saved('user', 'close everything'),
-      saved('assistant', 'The site was asked to close every window.', { action, links: [] }),
+      saved('assistant', 'My portfolio was asked to close every window.', { action, links: [] }),
       saved('user', 'close BFR'),
       saved('assistant', 'Closing BFR.', { action: { type: 'close', app: 'bfr' }, links: [] }),
     ]);

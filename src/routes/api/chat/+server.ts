@@ -35,11 +35,10 @@ import {
   saveChatExchange,
 } from '$lib/server/db/chat-messages';
 import {
-  CHAT_SESSION_COOKIE_NAME,
   consumeMessage,
   generateSessionToken,
-  isValidSessionToken,
   readSessionHash,
+  setSessionCookie,
   sha256Hex,
 } from '$lib/server/chat-session';
 import { describeError } from '$lib/server/db/describe-error';
@@ -50,7 +49,6 @@ import type { AnswerExtras, FoundNote } from '$lib/utils/chat-components';
 import { isSafeNoteSlug, SUGGESTED_CHAT_PROMPT } from '$lib/utils/chat-format';
 
 const MAX_MESSAGE_LENGTH = 2000;
-const CHAT_SESSION_COOKIE_TTL_SECONDS = 60 * 60 * 24 * 365;
 const LIMITED_COVERAGE_INSTRUCTION =
   "Limited coverage: these notes touch on the question but don't answer it directly. Say that plainly in half a sentence of everyday words, answer only what the notes support, avoid filling gaps, paraphrase instead of copying their wording, and steer toward the closest documented angle.";
 /** Added to the system prompt when no note covers the question. See RESOLVED-28 in docs/DECISIONS.md. */
@@ -145,32 +143,6 @@ async function loadRecentExchanges(sessionHash: string): Promise<Exchange[]> {
   }
 }
 
-function setChatSessionCookie(
-  cookies: {
-    set: (
-      name: string,
-      value: string,
-      options: {
-        httpOnly: boolean;
-        sameSite: 'lax';
-        secure: boolean;
-        path: string;
-        maxAge: number;
-      },
-    ) => void;
-  },
-  url: URL,
-  sessionToken: string,
-): void {
-  cookies.set(CHAT_SESSION_COOKIE_NAME, sessionToken, {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: url.protocol === 'https:',
-    path: '/',
-    maxAge: CHAT_SESSION_COOKIE_TTL_SECONDS,
-  });
-}
-
 // ---------------------------------------------------------------------------
 // GET and DELETE /api/chat: the visitor's own conversation
 // ---------------------------------------------------------------------------
@@ -234,14 +206,14 @@ export const POST: RequestHandler = async ({ request, cookies, url, platform }) 
   }
 
   // --- 2. Read or issue anonymous chat session cookie ---
-  let sessionToken = cookies.get(CHAT_SESSION_COOKIE_NAME);
-  if (!sessionToken || !isValidSessionToken(sessionToken)) {
-    sessionToken = generateSessionToken();
-    setChatSessionCookie(cookies, url, sessionToken);
+  let sessionHash = await readSessionHash(cookies);
+  if (!sessionHash) {
+    const token = generateSessionToken();
+    setSessionCookie(cookies, url, token);
+    sessionHash = await sha256Hex(token);
   }
 
   // --- 3. Enforce per-session quota before retrieval/LLM work ---
-  const sessionHash = await sha256Hex(sessionToken);
   let quota: Awaited<ReturnType<typeof consumeMessage>>;
   try {
     quota = await consumeMessage(sessionHash);

@@ -158,6 +158,29 @@ describe('the link to the portfolio', () => {
   });
 });
 
+it('reads an answer the guide on the portfolio gave, without what it did there', () => {
+  const links = [
+    { label: 'Cloo on GitHub', url: 'https://github.com/x/cloo' },
+    { label: 'Email', url: 'mailto:me@example.com' },
+    { label: 'The Inspiration', url: 'https://glassatlas.dev/notes/the-inspiration' },
+  ];
+  const itself = ['https://glassatlas.dev', 'https://glassatlas.dev/'].map((url) => ({ label: 'Glass Atlas', url }));
+  const unusable = [
+    { label: 'x', url: 'javascript:alert(1)' },
+    { label: '', url: 'https://x.example' },
+    ...itself,
+    null,
+    'x',
+  ];
+  expect(readExtras({ action: { type: 'open', app: 'cloo' }, links: [...links, ...unusable] })).toEqual({
+    used: [],
+    component: null,
+    suggestions: [],
+    portfolio: { url: 'https://adenguo.com/', isSource: true },
+    links,
+  });
+});
+
 describe('the component of an answer', () => {
   const OTHER = { ...NOTE, slug: 'loop', title: 'The Loop' };
   const QUOTE = { text: 'Plain text.', section: { id: 'section-why', title: 'Why' } };

@@ -1,6 +1,6 @@
 import { env } from '$env/dynamic/private';
 import type { PortfolioLink } from '$lib/utils/chat-components';
-import { isPortfolioOrigin } from '$lib/utils/portfolio-link';
+import { isPortfolioOrigin, PORTFOLIO_ORIGIN } from '$lib/utils/portfolio-link';
 import { stripWikiLinks } from '$lib/utils/wiki-links';
 import type { ChatMessage } from './ai/openrouter';
 import type { CoverageTier } from './chat';
@@ -30,7 +30,6 @@ import {
 /** How long a question that the notes don't answer waits for the content file. Usually it is in memory. */
 const CONTENT_WAIT_MS = 1500;
 
-const PORTFOLIO_SITE = 'https://adenguo.com';
 
 /** For a visitor who only wants the portfolio. The link comes under it. */
 export const PORTFOLIO_REPLY =
@@ -155,7 +154,7 @@ export function linkToPortfolio(
 /** The link under PORTFOLIO_REPLY. The address is known without the content file, so nobody waits for that. */
 export async function linkToPortfolioItself(): Promise<PortfolioLink> {
   const content = await readContentWithin(0);
-  return { url: `${content?.site ?? PORTFOLIO_SITE}/`, isSource: false };
+  return { url: `${content?.site ?? PORTFOLIO_ORIGIN}/`, isSource: false };
 }
 
 /** The request for an answer from the portfolio. As in guide.ts, all evidence is in the last message. */

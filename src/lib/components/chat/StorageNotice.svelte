@@ -32,6 +32,7 @@
   }
 </script>
 
+{#if conversation.arrivalError}<p class="notice">{conversation.arrivalError}</p>{/if}
 <p class="notice">
   I keep questions and answers for 24 hours, without your name, then delete them. If you continue on my
   portfolio, it gets a copy, deleted after the same 24 hours.
